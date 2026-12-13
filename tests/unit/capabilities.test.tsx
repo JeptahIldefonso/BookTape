@@ -56,4 +56,20 @@ describe('storage capability detection & warnings', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent(/Private Browsing|in-app browser/i);
   });
+
+  it('does not misclassify Capacitor native Android APK shell as an embedded WebView', async () => {
+    const caps = await detectStorageCapabilities({
+      userAgent:
+        'Mozilla/5.0 (Linux; Android 14; POVA 4 Build/UP1A; wv) AppleWebKit/537.36 Version/4.0 Chrome/128.0 Mobile Safari/537.36',
+      hasWorker: true,
+      hasOffscreenCanvas: true,
+      standalone: false,
+      isNativeApp: true,
+      getDirectory: () => Promise.resolve({} as FileSystemDirectoryHandle),
+    });
+
+    expect(caps.opfsAvailable).toBe(true);
+    expect(caps.isEmbeddedWebView).toBe(false);
+    expect(caps.isStandalonePwa).toBe(true);
+  });
 });

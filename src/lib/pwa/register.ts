@@ -1,8 +1,15 @@
+import { Capacitor } from '@capacitor/core';
 import { registerSW } from 'virtual:pwa-register';
 import { usePwaStore, type BeforeInstallPromptEvent } from '../../stores/pwa-store';
 
 export function initPwaRegistration(): void {
   if (typeof window === 'undefined') {
+    return;
+  }
+
+  if (Capacitor.isNativePlatform()) {
+    usePwaStore.getState().setIsInstalled(true);
+    usePwaStore.getState().setSwCached(true);
     return;
   }
 

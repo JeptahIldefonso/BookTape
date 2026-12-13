@@ -47,8 +47,18 @@ Thumbs.db
 .obsidian/
 docs/.obsidian/
 
-# Deployment, logs & local test media
+# Deployment, logs, local media & mobile binaries
 .vercel
 *.log
 npm-debug.log*
 imports/
+*.apk
+*.aab
+release/
+
+# Native Android Gradle & synced web artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/public/

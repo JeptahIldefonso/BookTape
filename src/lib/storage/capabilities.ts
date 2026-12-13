@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+
 export interface StorageCapabilities {
   opfsAvailable: boolean;
   workerAvailable: boolean;
@@ -19,6 +21,7 @@ export interface CapabilityProbeInput {
   hasWorker?: boolean;
   hasOffscreenCanvas?: boolean;
   standalone?: boolean;
+  isNativeApp?: boolean;
   getDirectory?: () => Promise<FileSystemDirectoryHandle>;
   persisted?: () => Promise<boolean>;
 }
@@ -43,8 +46,9 @@ export async function detectStorageCapabilities(
   const workerAvailable = input.hasWorker ?? typeof Worker !== 'undefined';
   const offscreenCanvasAvailable =
     input.hasOffscreenCanvas ?? typeof OffscreenCanvas !== 'undefined';
-  const isStandalonePwa = input.standalone ?? isStandaloneDisplayMode();
-  const isEmbeddedWebView = EMBEDDED_WEBVIEW_RE.test(ua);
+  const isNativeApp = input.isNativeApp ?? Capacitor.isNativePlatform();
+  const isStandalonePwa = isNativeApp || (input.standalone ?? isStandaloneDisplayMode());
+  const isEmbeddedWebView = !isNativeApp && EMBEDDED_WEBVIEW_RE.test(ua);
   const isIosDevice = IOS_DEVICE_RE.test(ua);
   const isIosSafariTab = isIosDevice && !isStandalonePwa && !isEmbeddedWebView;
 
