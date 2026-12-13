@@ -17,6 +17,8 @@ interface LibraryPageProps {
   onOpenImport: () => void;
   onOpenPlaylists: () => void;
   onPlayBook?: (itemId: string) => void;
+  initialCategory?: CategoryFilter;
+  initialProgress?: ProgressFilter;
 }
 
 const CATEGORY_TABS: ReadonlyArray<{ id: CategoryFilter; label: string }> = [
@@ -38,13 +40,15 @@ export function LibraryPage({
   onOpenImport,
   onOpenPlaylists,
   onPlayBook,
+  initialCategory = 'all',
+  initialProgress = 'all',
 }: LibraryPageProps) {
   const items = useLibraryStore((s) => s.items);
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
   const progressByItem = useLibraryStore((s) => s.progressByItem);
 
-  const [category, setCategory] = useState<CategoryFilter>('all');
-  const [progress, setProgress] = useState<ProgressFilter>('all');
+  const [category, setCategory] = useState<CategoryFilter>(initialCategory);
+  const [progress, setProgress] = useState<ProgressFilter>(initialProgress);
   const [author, setAuthor] = useState<string>('all');
   const [year, setYear] = useState<number | 'all'>('all');
   const [estimate, setEstimate] = useState<StorageEstimateInfo>({

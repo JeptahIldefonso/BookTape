@@ -43,7 +43,7 @@ test.describe('Slice 5 Offline PWA Import, Playback & Export E2E', () => {
 
     const zipBuffer = await createSampleZipBuffer();
 
-    await page.getByRole('button', { name: /^Import/i }).first().click();
+    await page.locator('button:visible', { hasText: /^Import/i }).first().click();
     const fileInput = page.locator('input[type="file"]');
     await fileInput.setInputFiles({
       name: 'OfflineTale.zip',
@@ -62,9 +62,9 @@ test.describe('Slice 5 Offline PWA Import, Playback & Export E2E', () => {
     await context.setOffline(true);
     await page.reload();
 
-    await page.getByRole('button', { name: /^Library$/i }).first().click();
-    await expect(page.getByText('OfflineTale').first()).toBeVisible();
-    await page.getByText('OfflineTale').first().click();
+    await page.locator('button:visible', { hasText: /^Library$/i }).first().click();
+    await expect(page.locator('main').getByText('OfflineTale').first()).toBeVisible();
+    await page.locator('main').getByText('OfflineTale').first().click();
 
     await page.getByRole('button', { name: /^Play$/i }).first().click();
     const videoEl = page.locator('video');

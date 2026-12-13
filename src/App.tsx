@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ImportModal } from './components/import/ImportModal';
-import { AppShell, type NavTab } from './components/layout/AppShell';
+import { AppShell, type LibraryPreset, type NavTab } from './components/layout/AppShell';
 import { PlayerChrome } from './components/player/PlayerChrome';
 import { PlayerProvider } from './components/player/PlayerProvider';
 import { PwaUpdateToast } from './components/pwa/PwaUpdateToast';
@@ -24,6 +24,11 @@ import type { LibraryItem, TrackChapter } from './types/media';
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
+  const [libraryPreset, setLibraryPreset] = useState<LibraryPreset>({
+    category: 'all',
+    progress: 'all',
+    nonce: 0,
+  });
   const [importOpen, setImportOpen] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [readyExportFile, setReadyExportFile] = useState<File | null>(null);
@@ -34,6 +39,8 @@ export function App() {
   const items = useLibraryStore((s) => s.items);
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
   const progressByItem = useLibraryStore((s) => s.progressByItem);
+  const playlists = useLibraryStore((s) => s.playlists);
+  const hasActivePlayer = usePlayerStore((s) => Boolean(s.activeItem));
 
   useEffect(() => {
     let cancelled = false;
@@ -49,6 +56,12 @@ export function App() {
   function handleSelectTab(tab: NavTab) {
     setSelectedBookId(null);
     setActiveTab(tab);
+  }
+
+  function handleSelectLibraryPreset(preset: Omit<LibraryPreset, 'nonce'>) {
+    setSelectedBookId(null);
+    setLibraryPreset((prev) => ({ ...preset, nonce: prev.nonce + 1 }));
+    setActiveTab('library');
   }
 
   function handlePlayBookById(itemId: string) {
@@ -128,7 +141,12 @@ export function App() {
       <AppShell
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
+        onSelectLibraryPreset={handleSelectLibraryPreset}
         onOpenImport={() => setImportOpen(true)}
+        onOpenBook={(id) => setSelectedBookId(id)}
+        items={items}
+        playlists={playlists}
+        hasActivePlayer={hasActivePlayer}
       >
         {capabilities ? <StorageWarningBanner capabilities={capabilities} /> : null}
         {exportNotice ? (
@@ -178,6 +196,9 @@ export function App() {
           <SearchPage onOpenBook={setSelectedBookId} onPlayBook={handlePlayBookById} />
         ) : activeTab === 'library' ? (
           <LibraryPage
+            key={libraryPreset.nonce}
+            initialCategory={libraryPreset.category}
+            initialProgress={libraryPreset.progress}
             onOpenBook={setSelectedBookId}
             onOpenImport={() => setImportOpen(true)}
             onOpenPlaylists={() => handleSelectTab('playlists')}

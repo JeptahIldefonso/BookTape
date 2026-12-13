@@ -32,6 +32,21 @@ describe('Books on Port AppShell & PWA Update Toast', () => {
     expect(screen.getByRole('heading', { name: /Your Library/i })).toBeInTheDocument();
   });
 
+  it('omits sidebar search inputs and user account switchers, and opens mobile translucent sidepanel', () => {
+    render(<App />);
+
+    const primarySidebar = screen.getByLabelText('Primary sidebar');
+    expect(primarySidebar.querySelector('input')).toBeNull();
+    expect(primarySidebar.textContent).not.toMatch(/Create new profile|administrator/i);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Open sidepanel$/i }));
+    const mobileDrawer = screen.getByRole('dialog', { name: /Mobile navigation sidepanel/i });
+    expect(mobileDrawer).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Close sidepanel$/i }));
+    expect(screen.queryByRole('dialog', { name: /Mobile navigation sidepanel/i })).not.toBeInTheDocument();
+  });
+
   it('shows non-disruptive PWA update toast and triggers update only when confirmed', () => {
     const applyUpdate = vi.fn().mockResolvedValue(undefined);
     usePwaStore.setState({

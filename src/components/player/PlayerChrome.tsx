@@ -138,8 +138,8 @@ export function PlayerChrome() {
 
   return (
     <>
-      {/* Mobile Sticky Mini-Player directly above bottom navigation */}
-      <div className="fixed inset-x-2 bottom-16 z-30 overflow-hidden rounded-xl border border-white/10 bg-surface-hover shadow-2xl md:hidden">
+      {/* Mobile Sticky Mini-Player directly above floating translucent dock */}
+      <div className="fixed inset-x-3 bottom-[calc(4.65rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-2xl border border-white/12 bg-[#181818]/80 shadow-2xl backdrop-blur-xl md:hidden">
         <div className="flex items-center gap-2.5 px-3 py-2">
           <button
             type="button"

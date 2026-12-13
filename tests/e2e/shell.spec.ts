@@ -16,11 +16,17 @@ test.describe('Slice 0 App Shell Smoke', () => {
     });
     expect(overflow).toBe(false);
 
-    await page.getByRole('button', { name: /^Library$/i }).first().click();
+    await page.locator('button:visible', { hasText: /^Library$/i }).first().click();
     await expect(page.getByRole('heading', { name: /Your Library/i })).toBeVisible();
 
-    await page.getByRole('button', { name: /^Search$/i }).first().click();
+    await page.locator('button:visible', { hasText: /^Search$/i }).first().click();
     await expect(page.getByRole('heading', { name: /Search/i })).toBeVisible();
+
+    if (test.info().project.name === 'mobile') {
+      await page.getByRole('button', { name: 'Open sidepanel', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: /Mobile navigation sidepanel/i })).toBeVisible();
+      await page.getByRole('button', { name: 'Close sidepanel', exact: true }).click();
+    }
 
     expect(errors).toEqual([]);
   });

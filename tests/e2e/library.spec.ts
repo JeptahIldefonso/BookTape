@@ -114,28 +114,32 @@ test.describe('Slice 3 Library Filtering, Playlists & Detail E2E', () => {
     });
 
     await page.reload();
-    await expect(page.getByText('The Time Machine').first()).toBeVisible();
+    await expect(page.locator('main').getByText('The Time Machine').first()).toBeVisible();
 
-    await page.getByRole('button', { name: /^Library$/i }).first().click();
+    await page.locator('button:visible', { hasText: /^Library$/i }).first().click();
     await expect(page.getByRole('heading', { name: /Your Library/i })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Completed' }).click();
-    await expect(page.getByText('The Time Machine')).toBeVisible();
-    await expect(page.getByText('Tech Video Show')).toHaveCount(0);
+    await page.locator('main').getByRole('button', { name: 'Completed' }).click();
+    await expect(page.locator('main').getByText('The Time Machine')).toBeVisible();
+    await expect(page.locator('main').getByText('Tech Video Show')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'All Status' }).click();
     await page.getByLabel('Filter by release year').selectOption('2025');
-    await expect(page.getByText('Tech Video Show')).toBeVisible();
+    await expect(page.locator('main').getByText('Tech Video Show')).toBeVisible();
 
     await page.getByLabel('Filter by release year').selectOption('all');
-    await page.getByText('The Time Machine').first().click();
+    await page.locator('main').getByText('The Time Machine').first().click();
     await expect(page.getByText('Chapter 1: Time Traveler')).toBeVisible();
 
     await page.getByRole('button', { name: 'Back' }).click();
-    await page.getByRole('button', { name: 'Playlists' }).first().click();
+    if (test.info().project.name === 'mobile') {
+      await page.getByRole('button', { name: 'Playlists', exact: true }).click();
+    } else {
+      await page.locator('aside button:visible', { hasText: /^Playlists$/i }).first().click();
+    }
     await page.getByPlaceholder(/New playlist name/i).fill('Morning Walk');
     await page.getByRole('button', { name: /Create Playlist/i }).click();
-    await expect(page.getByText('Morning Walk')).toBeVisible();
+    await expect(page.locator('main').getByRole('heading', { name: 'Morning Walk' })).toBeVisible();
 
     const overflow = await page.evaluate(() => {
       return document.documentElement.scrollWidth > document.documentElement.clientWidth;
