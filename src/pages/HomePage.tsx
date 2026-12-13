@@ -1,5 +1,4 @@
 import { Play, Upload } from 'lucide-react';
-import { useState } from 'react';
 import { BookCard } from '../components/library/BookCard';
 import { BookCover } from '../components/library/BookCover';
 import {
@@ -12,20 +11,18 @@ import {
 import { useLibraryStore } from '../stores/library-store';
 
 interface HomePageProps {
+  category?: CategoryFilter;
   onOpenBook: (itemId: string) => void;
   onOpenImport: () => void;
   onPlayBook?: (itemId: string) => void;
 }
 
-const HOME_FILTER_CHIPS: ReadonlyArray<{ id: CategoryFilter; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'music', label: 'Music' },
-  { id: 'podcasts', label: 'Podcasts' },
-  { id: 'audiobook', label: 'Audiobooks' },
-];
-
-export function HomePage({ onOpenBook, onOpenImport, onPlayBook }: HomePageProps) {
-  const [category, setCategory] = useState<CategoryFilter>('all');
+export function HomePage({
+  category = 'all',
+  onOpenBook,
+  onOpenImport,
+  onPlayBook,
+}: HomePageProps) {
   const items = useLibraryStore((s) => s.items);
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
   const progressByItem = useLibraryStore((s) => s.progressByItem);
@@ -66,39 +63,6 @@ export function HomePage({ onOpenBook, onOpenImport, onPlayBook }: HomePageProps
 
   return (
     <div className="space-y-6">
-      {/* Authentic Spotify Top Category Chip Bar + Clean Header */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Books on Port</h1>
-        </div>
-
-        <div
-          role="tablist"
-          aria-label="Filter home feed"
-          className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5"
-        >
-          {HOME_FILTER_CHIPS.map((chip) => {
-            const active = category === chip.id;
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setCategory(chip.id)}
-                className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                  active
-                    ? 'bg-accent text-on-accent'
-                    : 'border border-line bg-surface text-text-primary hover:bg-surface-hover'
-                }`}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
       {items.length === 0 ? (
         <section className="rounded-2xl border border-line bg-surface p-6">
           <h2 className="text-lg font-semibold">No media imported yet</h2>
@@ -117,7 +81,15 @@ export function HomePage({ onOpenBook, onOpenImport, onPlayBook }: HomePageProps
         </section>
       ) : visibleItems.length === 0 ? (
         <section className="rounded-2xl border border-line bg-surface p-5 text-sm text-text-secondary">
-          <p>No {category === 'podcasts' ? 'podcasts' : category} imported yet.</p>
+          <p>
+            No{' '}
+            {category === 'podcasts'
+              ? 'podcasts'
+              : category === 'audiobook'
+                ? 'audiobooks'
+                : category}{' '}
+            imported yet.
+          </p>
           <button
             type="button"
             onClick={onOpenImport}
@@ -129,7 +101,7 @@ export function HomePage({ onOpenBook, onOpenImport, onPlayBook }: HomePageProps
         </section>
       ) : (
         <>
-          {/* Compact 2-column Spotify Quick Picks Tile Grid */}
+          {/* Compact 2-column Spotify Quick Picks Tile Grid directly under global top chips */}
           <section aria-label="Quick picks" className="grid grid-cols-2 gap-2 lg:grid-cols-3">
             {quickGridItems.map((item) => (
               <div

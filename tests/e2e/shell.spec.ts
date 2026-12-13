@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Slice 0 App Shell Smoke', () => {
-  test('renders cleanly with zero horizontal overflow and working tab navigation', async ({ page }) => {
+  test('renders global top filter bar, desktop-only sidebar, and Settings theme toggle without overflow', async ({
+    page,
+  }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
     page.on('console', (msg) => {
@@ -9,15 +11,24 @@ test.describe('Slice 0 App Shell Smoke', () => {
     });
 
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Books on Port' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Books on Port' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'All' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Music' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Podcasts' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Audiobooks' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Switch to light mode' })).toHaveCount(0);
 
     const overflow = await page.evaluate(() => {
       return document.documentElement.scrollWidth > document.documentElement.clientWidth;
     });
     expect(overflow).toBe(false);
+
+    if (test.info().project.name === 'mobile') {
+      await expect(page.locator('aside[aria-label="Primary sidebar"]')).toBeHidden();
+      await expect(page.getByRole('button', { name: /Open sidepanel/i })).toHaveCount(0);
+    } else {
+      await expect(page.locator('aside[aria-label="Primary sidebar"]')).toBeVisible();
+    }
 
     await page.locator('button:visible', { hasText: /^Library$/i }).first().click();
     await expect(page.getByRole('heading', { name: /Your Library/i })).toBeVisible();
@@ -25,13 +36,10 @@ test.describe('Slice 0 App Shell Smoke', () => {
     await page.locator('button:visible', { hasText: /^Search$/i }).first().click();
     await expect(page.getByRole('heading', { name: /Search/i })).toBeVisible();
 
-    if (test.info().project.name === 'mobile') {
-      await page.getByRole('button', { name: 'Open sidepanel', exact: true }).click();
-      await expect(page.getByRole('dialog', { name: /Mobile navigation sidepanel/i })).toBeVisible();
-      await page.getByRole('button', { name: 'Close sidepanel', exact: true }).click();
-    }
+    // Navigate to Settings for Dark / Light mode toggle and persistence
+    await page.locator('button:visible', { hasText: /^Settings$/i }).first().click();
+    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
 
-    // Verify Dark / Light mode toggle and persistence
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.locator('button[aria-label="Switch to light mode"]:visible').first().click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -45,6 +53,7 @@ test.describe('Slice 0 App Shell Smoke', () => {
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
+    await page.locator('button:visible', { hasText: /^Settings$/i }).first().click();
     await page.locator('button[aria-label="Switch to dark mode"]:visible').first().click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 

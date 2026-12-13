@@ -17,12 +17,15 @@ import { HomePage } from './pages/HomePage';
 import { LibraryPage } from './pages/LibraryPage';
 import { PlaylistsPage } from './pages/PlaylistsPage';
 import { SearchPage } from './pages/SearchPage';
+import { SettingsPage } from './pages/SettingsPage';
+import type { CategoryFilter } from './lib/library/filters';
 import { useLibraryStore } from './stores/library-store';
 import { usePlayerStore } from './stores/player-store';
 import type { LibraryItem, TrackChapter } from './types/media';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [globalCategory, setGlobalCategory] = useState<CategoryFilter>('all');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [libraryPreset, setLibraryPreset] = useState<LibraryPreset>({
     category: 'all',
@@ -56,6 +59,17 @@ export function App() {
   function handleSelectTab(tab: NavTab) {
     setSelectedBookId(null);
     setActiveTab(tab);
+  }
+
+  function handleSelectGlobalCategory(category: CategoryFilter) {
+    setGlobalCategory(category);
+    setLibraryPreset((prev) => ({ ...prev, category }));
+    if (selectedBookId) {
+      setSelectedBookId(null);
+    }
+    if (activeTab === 'settings' || activeTab === 'playlists') {
+      setActiveTab('home');
+    }
   }
 
   function handleSelectLibraryPreset(preset: Omit<LibraryPreset, 'nonce'>) {
@@ -140,6 +154,8 @@ export function App() {
     <PlayerProvider>
       <AppShell
         activeTab={activeTab}
+        activeCategory={globalCategory}
+        onSelectCategory={handleSelectGlobalCategory}
         onSelectTab={handleSelectTab}
         onSelectLibraryPreset={handleSelectLibraryPreset}
         onOpenImport={() => setImportOpen(true)}
@@ -193,11 +209,15 @@ export function App() {
             onExportChapter={(_item, ch) => void handleExportChapter(ch)}
           />
         ) : activeTab === 'search' ? (
-          <SearchPage onOpenBook={setSelectedBookId} onPlayBook={handlePlayBookById} />
+          <SearchPage
+            category={globalCategory}
+            onOpenBook={setSelectedBookId}
+            onPlayBook={handlePlayBookById}
+          />
         ) : activeTab === 'library' ? (
           <LibraryPage
             key={libraryPreset.nonce}
-            initialCategory={libraryPreset.category}
+            initialCategory={globalCategory}
             initialProgress={libraryPreset.progress}
             onOpenBook={setSelectedBookId}
             onOpenImport={() => setImportOpen(true)}
@@ -209,8 +229,11 @@ export function App() {
             onOpenBook={setSelectedBookId}
             onPlayChapter={handlePlayPlaylistChapter}
           />
+        ) : activeTab === 'settings' ? (
+          <SettingsPage />
         ) : (
           <HomePage
+            category={globalCategory}
             onOpenBook={setSelectedBookId}
             onOpenImport={() => setImportOpen(true)}
             onPlayBook={handlePlayBookById}

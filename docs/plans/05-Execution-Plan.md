@@ -1,4 +1,4 @@
-# 05 — Vertical-Slice Execution Plan
+ t# 05 — Vertical-Slice Execution Plan
 
 > Execute **one slice at a time**. Every slice must compile, pass automated tests, and be committed before starting the next. Reference [03 — Data Contracts](../03-Data-Contracts.md) and [CLAUDE.md](../../CLAUDE.md).
 

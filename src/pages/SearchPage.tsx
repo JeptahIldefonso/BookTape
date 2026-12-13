@@ -5,15 +5,17 @@ import {
   filterLibraryItems,
   getAvailableAuthors,
   getAvailableYears,
+  type CategoryFilter,
 } from '../lib/library/filters';
 import { useLibraryStore } from '../stores/library-store';
 
 interface SearchPageProps {
+  category?: CategoryFilter;
   onOpenBook: (itemId: string) => void;
   onPlayBook?: (itemId: string) => void;
 }
 
-export function SearchPage({ onOpenBook, onPlayBook }: SearchPageProps) {
+export function SearchPage({ category = 'all', onOpenBook, onPlayBook }: SearchPageProps) {
   const [query, setQuery] = useState('');
   const items = useLibraryStore((s) => s.items);
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
@@ -23,7 +25,7 @@ export function SearchPage({ onOpenBook, onPlayBook }: SearchPageProps) {
   const years = getAvailableYears(items);
 
   const results = filterLibraryItems(items, progressByItem, chaptersByItem, {
-    category: 'all',
+    category,
     progress: 'all',
     author: 'all',
     year: 'all',

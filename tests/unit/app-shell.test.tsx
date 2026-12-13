@@ -13,10 +13,19 @@ describe('Books on Port AppShell & PWA Update Toast', () => {
     });
   });
 
-  it('renders Spotify-familiar navigation tabs and switches sections cleanly', () => {
+  it('renders global All/Music/Podcasts/Audiobooks bar without top title and switches tabs cleanly', () => {
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: 'Books on Port' })).toBeInTheDocument();
+    // Global top filter bar has All, Music, Podcasts, Audiobooks and NO top "Books on Port" heading
+    expect(screen.getByRole('tab', { name: 'All' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Music' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Podcasts' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Audiobooks' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Books on Port' })).not.toBeInTheDocument();
+
+    // Theme toggle is NOT on top bar by default — lives inside Settings
+    expect(screen.queryByRole('button', { name: 'Switch to light mode' })).not.toBeInTheDocument();
+
     expect(screen.getAllByRole('button', { name: /Import/i }).length).toBeGreaterThan(0);
 
     const searchBtns = screen.getAllByRole('button', { name: /^Search$/i });
@@ -32,7 +41,7 @@ describe('Books on Port AppShell & PWA Update Toast', () => {
     expect(screen.getByRole('heading', { name: /Your Library/i })).toBeInTheDocument();
   });
 
-  it('omits sidebar search inputs and user account switchers, and opens mobile translucent sidepanel', () => {
+  it('keeps sidebar desktop-only without mobile drawer triggers, and opens Settings with ThemeToggle', () => {
     render(<App />);
 
     const primarySidebar = screen.getByLabelText('Primary sidebar');
@@ -40,12 +49,16 @@ describe('Books on Port AppShell & PWA Update Toast', () => {
     expect(primarySidebar.textContent).not.toMatch(/Create new profile|administrator/i);
     expect(primarySidebar.textContent).not.toMatch(/All Media|Video Podcasts/i);
 
-    fireEvent.click(screen.getByRole('button', { name: /^Open sidepanel$/i }));
-    const mobileDrawer = screen.getByRole('dialog', { name: /Mobile navigation sidepanel/i });
-    expect(mobileDrawer).toBeInTheDocument();
+    // No mobile sidebar trigger anywhere in DOM
+    expect(screen.queryByRole('button', { name: /Open sidepanel/i })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Close sidepanel$/i }));
-    expect(screen.queryByRole('dialog', { name: /Mobile navigation sidepanel/i })).not.toBeInTheDocument();
+    const settingsBtns = screen.getAllByRole('button', { name: /^Settings$/i });
+    const firstSettings = settingsBtns[0];
+    expect(firstSettings).toBeDefined();
+    if (firstSettings) fireEvent.click(firstSettings);
+
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Switch to light mode' })).toBeInTheDocument();
   });
 
   it('shows non-disruptive PWA update toast and triggers update only when confirmed', () => {

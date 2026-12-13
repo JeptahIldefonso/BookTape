@@ -21,13 +21,6 @@ interface LibraryPageProps {
   initialProgress?: ProgressFilter;
 }
 
-const CATEGORY_TABS: ReadonlyArray<{ id: CategoryFilter; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'music', label: 'Music' },
-  { id: 'podcasts', label: 'Podcasts' },
-  { id: 'audiobook', label: 'Audiobooks' },
-];
-
 const PROGRESS_TABS: ReadonlyArray<{ id: ProgressFilter; label: string }> = [
   { id: 'all', label: 'All Status' },
   { id: 'continue', label: 'Continue' },
@@ -48,7 +41,7 @@ export function LibraryPage({
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
   const progressByItem = useLibraryStore((s) => s.progressByItem);
 
-  const [category, setCategory] = useState<CategoryFilter>(initialCategory);
+  const category = initialCategory;
   const [progress, setProgress] = useState<ProgressFilter>(initialProgress);
   const [author, setAuthor] = useState<string>('all');
   const [year, setYear] = useState<number | 'all'>('all');
@@ -114,72 +107,53 @@ export function LibraryPage({
         </div>
       </div>
 
-      {/* Sleek Single-Row Category + Filter Chips (Spotify Style) */}
-      <div className="space-y-2">
-        <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
-          {CATEGORY_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setCategory(tab.id)}
-              className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                category === tab.id
-                  ? 'bg-accent text-on-accent'
-                  : 'border border-line bg-surface text-text-primary hover:bg-surface-hover'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
-          {PROGRESS_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setProgress(tab.id)}
-              className={`h-8 shrink-0 rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors ${
-                progress === tab.id
-                  ? 'bg-contrast text-on-contrast'
-                  : 'bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-
-          <select
-            aria-label="Filter by author"
-            value={author}
-            onChange={(e) => setAuthor(e.target.value)}
-            className="h-8 shrink-0 rounded-full border border-line bg-surface px-3 text-xs text-text-primary focus:border-accent focus:outline-none"
+      {/* Sleek Single-Row Status + Author/Year Filter Chips */}
+      <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
+        {PROGRESS_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setProgress(tab.id)}
+            className={`h-8 shrink-0 rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors ${
+              progress === tab.id
+                ? 'bg-contrast text-on-contrast'
+                : 'bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+            }`}
           >
-            <option value="all">All Authors</option>
-            {authors.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
+            {tab.label}
+          </button>
+        ))}
 
-          <select
-            aria-label="Filter by release year"
-            value={year === 'all' ? 'all' : String(year)}
-            onChange={(e) => {
-              const val = e.target.value;
-              setYear(val === 'all' ? 'all' : Number.parseInt(val, 10));
-            }}
-            className="h-8 shrink-0 rounded-full border border-line bg-surface px-3 text-xs text-text-primary focus:border-accent focus:outline-none"
-          >
-            <option value="all">All Years</option>
-            {years.map((yr) => (
-              <option key={yr} value={String(yr)}>
-                {yr}
-              </option>
-            ))}
-          </select>
-        </div>
+        <select
+          aria-label="Filter by author"
+          value={author}
+          onChange={(e) => setAuthor(e.target.value)}
+          className="h-8 shrink-0 rounded-full border border-line bg-surface px-3 text-xs text-text-primary focus:border-accent focus:outline-none"
+        >
+          <option value="all">All Authors</option>
+          {authors.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter by release year"
+          value={year === 'all' ? 'all' : String(year)}
+          onChange={(e) => {
+            const val = e.target.value;
+            setYear(val === 'all' ? 'all' : Number.parseInt(val, 10));
+          }}
+          className="h-8 shrink-0 rounded-full border border-line bg-surface px-3 text-xs text-text-primary focus:border-accent focus:outline-none"
+        >
+          <option value="all">All Years</option>
+          {years.map((yr) => (
+            <option key={yr} value={String(yr)}>
+              {yr}
+            </option>
+          ))}
+        </select>
       </div>
 
       {filtered.length === 0 ? (
