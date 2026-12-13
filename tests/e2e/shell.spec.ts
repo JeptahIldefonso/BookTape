@@ -25,9 +25,14 @@ test.describe('Slice 0 App Shell Smoke', () => {
 
     if (test.info().project.name === 'mobile') {
       await expect(page.locator('aside[aria-label="Primary sidebar"]')).toBeHidden();
+      await expect(page.locator('header[aria-label="Desktop top header"]')).toBeHidden();
       await expect(page.getByRole('button', { name: /Open sidepanel/i })).toHaveCount(0);
     } else {
       await expect(page.locator('aside[aria-label="Primary sidebar"]')).toBeVisible();
+      await expect(page.locator('header[aria-label="Desktop top header"]')).toBeVisible();
+      await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+      await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+      await page.getByRole('button', { name: 'Expand sidebar' }).click();
     }
 
     await page.locator('button:visible', { hasText: /^Library$/i }).first().click();

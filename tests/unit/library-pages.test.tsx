@@ -112,6 +112,10 @@ describe('LibraryPage and PlaylistsPage', () => {
     });
     expect(screen.queryByText('Dracula')).not.toBeInTheDocument();
     expect(screen.getByText('Design Talk Live')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to list view' }));
+    expect(screen.getByRole('button', { name: 'Switch to grid view' })).toBeInTheDocument();
+    expect(screen.getByText('Design Talk Live')).toBeInTheDocument();
   });
 
   it('creates a custom playlist cleanly', async () => {

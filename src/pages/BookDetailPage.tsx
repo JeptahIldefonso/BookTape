@@ -181,6 +181,15 @@ export function BookDetailPage({
         </div>
       </div>
 
+      {item.narrator || item.description.trim() ? (
+        <div className="rounded-xl border border-line bg-surface/70 px-4 py-3 text-xs leading-relaxed text-text-secondary">
+          {item.narrator ? (
+            <p className="font-medium text-text-primary">Narrated by {item.narrator}</p>
+          ) : null}
+          {item.description.trim() ? <p className="mt-1 max-w-prose">{item.description}</p> : null}
+        </div>
+      ) : null}
+
       {/* Minimal Spotify Tracklist Table (# | Title | Duration) */}
       <div>
         <div className="grid grid-cols-[1.75rem_1fr_auto] items-center gap-3 border-b border-line px-3 pb-2 text-[11px] font-medium uppercase tracking-wider text-text-secondary">

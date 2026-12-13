@@ -26,6 +26,7 @@ import type { LibraryItem, TrackChapter } from './types/media';
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [globalCategory, setGlobalCategory] = useState<CategoryFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [libraryPreset, setLibraryPreset] = useState<LibraryPreset>({
     category: 'all',
@@ -155,6 +156,8 @@ export function App() {
       <AppShell
         activeTab={activeTab}
         activeCategory={globalCategory}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
         onSelectCategory={handleSelectGlobalCategory}
         onSelectTab={handleSelectTab}
         onSelectLibraryPreset={handleSelectLibraryPreset}
@@ -211,6 +214,9 @@ export function App() {
         ) : activeTab === 'search' ? (
           <SearchPage
             category={globalCategory}
+            query={searchQuery}
+            onQueryChange={setSearchQuery}
+            onSelectCategory={handleSelectGlobalCategory}
             onOpenBook={setSelectedBookId}
             onPlayBook={handlePlayBookById}
           />

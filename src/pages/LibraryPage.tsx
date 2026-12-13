@@ -1,9 +1,11 @@
-import { HardDrive, ListMusic, Upload } from 'lucide-react';
+import { Check, HardDrive, LayoutGrid, List, ListMusic, Play, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { BookCard } from '../components/library/BookCard';
+import { BookCover } from '../components/library/BookCover';
 import {
   filterLibraryItems,
   formatBytesHuman,
+  formatDurationHuman,
   getAvailableAuthors,
   getAvailableYears,
   type CategoryFilter,
@@ -45,6 +47,7 @@ export function LibraryPage({
   const [progress, setProgress] = useState<ProgressFilter>(initialProgress);
   const [author, setAuthor] = useState<string>('all');
   const [year, setYear] = useState<number | 'all'>('all');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [estimate, setEstimate] = useState<StorageEstimateInfo>({
     usageBytes: null,
     quotaBytes: null,
@@ -90,12 +93,27 @@ export function LibraryPage({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={() => setViewMode((m) => (m === 'grid' ? 'list' : 'grid'))}
+            aria-label={viewMode === 'grid' ? 'Switch to list view' : 'Switch to grid view'}
+            title={viewMode === 'grid' ? 'List view' : 'Grid view'}
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+          >
+            {viewMode === 'grid' ? (
+              <List className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={onOpenPlaylists}
             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover"
           >
             <ListMusic className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
             <span>Playlists</span>
           </button>
+
           <button
             type="button"
             onClick={onOpenImport}
@@ -107,8 +125,8 @@ export function LibraryPage({
         </div>
       </div>
 
-      {/* Sleek Single-Row Status + Author/Year Filter Chips */}
-      <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
+      {/* Single-Row Status + Author/Year Filter Chips */}
+      <div className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
         {PROGRESS_TABS.map((tab) => (
           <button
             key={tab.id}
@@ -161,6 +179,55 @@ export function LibraryPage({
           {items.length === 0
             ? 'No imported audiobooks, music, or podcasts yet.'
             : 'No titles match the current filters.'}
+        </div>
+      ) : viewMode === 'list' ? (
+        <div className="divide-y divide-line rounded-xl border border-line bg-surface">
+          {filtered.map((item) => (
+            <div
+              key={item.id}
+              className="flex items-center gap-3 px-3 py-2 transition-colors hover:bg-tint"
+            >
+              <button
+                type="button"
+                onClick={() => onOpenBook(item.id)}
+                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+              >
+                <BookCover
+                  coverSource={item.coverSource}
+                  coverMimeType={item.coverMimeType}
+                  mediaCategory={item.mediaCategory}
+                  title={item.title}
+                  className="h-12 w-12 shrink-0 rounded-md"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-text-primary">{item.title}</p>
+                  <p className="truncate text-xs text-text-secondary">
+                    {item.author}
+                    {item.year ? ` · ${item.year}` : ''} · {item.chapterCount} ch ·{' '}
+                    {formatDurationHuman(item.totalDurationSec)}
+                  </p>
+                </div>
+              </button>
+
+              {item.completionState === 'completed' ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent">
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Done</span>
+                </span>
+              ) : null}
+
+              {onPlayBook ? (
+                <button
+                  type="button"
+                  onClick={() => onPlayBook(item.id)}
+                  aria-label={`Play ${item.title}`}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-hover"
+                >
+                  <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+          ))}
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">

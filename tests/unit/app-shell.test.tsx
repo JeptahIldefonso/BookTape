@@ -52,6 +52,11 @@ describe('Books on Port AppShell & PWA Update Toast', () => {
     // No mobile sidebar trigger anywhere in DOM
     expect(screen.queryByRole('button', { name: /Open sidepanel/i })).not.toBeInTheDocument();
 
+    // Desktop global top header search & sidebar collapse toggle exist without bloating sidebar
+    expect(screen.getByLabelText('Global desktop search')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument();
+
     const settingsBtns = screen.getAllByRole('button', { name: /^Settings$/i });
     const firstSettings = settingsBtns[0];
     expect(firstSettings).toBeDefined();

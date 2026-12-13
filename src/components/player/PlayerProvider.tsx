@@ -492,6 +492,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         registerMediaSessionHandlers();
       },
 
+      setVolume: (volume, muted) => {
+        const media = mediaRef.current;
+        if (media) {
+          media.volume = Math.max(0, Math.min(1, volume));
+          media.muted = muted;
+        }
+      },
+
       requestPiP: async () => {
         const media = mediaRef.current;
         if (!media) return;

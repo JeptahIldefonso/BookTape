@@ -59,7 +59,9 @@ export function HomePage({
     query: '',
   });
 
-  const quickGridItems = visibleItems.slice(0, 6);
+  const quickGridItems = visibleItems.slice(0, 8);
+  const showSpotlight =
+    (category === 'audiobook' || category === 'podcasts') && visibleItems.length > 0;
 
   return (
     <div className="space-y-6">
@@ -73,7 +75,7 @@ export function HomePage({
           <button
             type="button"
             onClick={onOpenImport}
-            className="mt-4 inline-flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
+            className="mt-4 inline-flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Import Files</span>
@@ -101,12 +103,12 @@ export function HomePage({
         </section>
       ) : (
         <>
-          {/* Compact 2-column Spotify Quick Picks Tile Grid directly under global top chips */}
-          <section aria-label="Quick picks" className="grid grid-cols-2 gap-2 lg:grid-cols-3">
+          {/* Quick Picks Grid: 2x4 Mobile, 4x2 Desktop */}
+          <section aria-label="Quick picks" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             {quickGridItems.map((item) => (
               <div
                 key={item.id}
-                className="group flex h-14 items-center overflow-hidden rounded-lg bg-surface/85 transition-colors hover:bg-surface-hover"
+                className="group flex h-13 items-center overflow-hidden rounded-lg border border-line/60 bg-surface/85 transition-colors hover:bg-surface-hover"
               >
                 <button
                   type="button"
@@ -118,7 +120,7 @@ export function HomePage({
                     coverMimeType={item.coverMimeType}
                     mediaCategory={item.mediaCategory}
                     title={item.title}
-                    className="h-14 w-14 shrink-0 rounded-none"
+                    className="h-13 w-13 shrink-0 rounded-none"
                   />
                   <span className="line-clamp-2 min-w-0 text-xs font-semibold leading-tight text-text-primary">
                     {item.title}
@@ -129,7 +131,7 @@ export function HomePage({
                     type="button"
                     onClick={() => onPlayBook(item.id)}
                     aria-label={`Play ${item.title}`}
-                    className="mr-2 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-md transition hover:scale-105 group-hover:flex"
+                    className="mr-2 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-sm transition-colors group-hover:flex"
                   >
                     <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
                   </button>
@@ -137,6 +139,85 @@ export function HomePage({
               </div>
             ))}
           </section>
+
+          {/* Filtered Editorial Spotlight for Audiobooks & Podcasts */}
+          {showSpotlight ? (
+            <section className="space-y-2.5">
+              <h2 className="text-lg font-bold">
+                {category === 'audiobook' ? 'Audiobooks for You' : 'Podcast Episodes'}
+              </h2>
+              <div className="grid gap-3 md:grid-cols-2">
+                {visibleItems.slice(0, 2).map((item) => {
+                  const prog = progressByItem.get(item.id);
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface p-4 transition-colors hover:bg-surface-hover"
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <button
+                          type="button"
+                          onClick={() => onOpenBook(item.id)}
+                          className="h-18 w-18 shrink-0"
+                        >
+                          <BookCover
+                            coverSource={item.coverSource}
+                            coverMimeType={item.coverMimeType}
+                            mediaCategory={item.mediaCategory}
+                            title={item.title}
+                            className="h-18 w-18 rounded-lg shadow-sm"
+                          />
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenBook(item.id)}
+                            className="text-left"
+                          >
+                            <h3 className="line-clamp-2 text-sm font-bold text-text-primary">
+                              {item.title}
+                            </h3>
+                          </button>
+                          <p className="mt-0.5 truncate text-xs text-text-secondary">
+                            {item.author}
+                            {item.year ? ` · ${item.year}` : ''} ·{' '}
+                            {formatDurationHuman(item.totalDurationSec)}
+                          </p>
+                          <p className="mt-1.5 line-clamp-2 text-xs text-text-secondary">
+                            {item.description.trim()
+                              ? item.description
+                              : `${item.chapterCount} ${
+                                  item.mediaCategory === 'podcast_video' ? 'episodes' : 'chapters'
+                                } ready for offline listening.`}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5">
+                        <button
+                          type="button"
+                          onClick={() => onOpenBook(item.id)}
+                          className="text-xs font-medium text-text-secondary hover:text-text-primary"
+                        >
+                          View details
+                        </button>
+                        {onPlayBook ? (
+                          <button
+                            type="button"
+                            onClick={() => onPlayBook(item.id)}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+                          >
+                            <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                            <span>{prog ? 'Resume' : 'Listen'}</span>
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
 
           {continueItems.length > 0 ? (
             <section className="space-y-2.5">
@@ -151,7 +232,7 @@ export function HomePage({
                   return (
                     <div
                       key={item.id}
-                      className="flex items-center gap-3 rounded-xl bg-surface/80 p-2.5 transition-colors hover:bg-surface-hover"
+                      className="flex items-center gap-3 rounded-xl border border-line/60 bg-surface p-2.5 transition-colors hover:bg-surface-hover"
                     >
                       <button
                         type="button"
@@ -190,7 +271,7 @@ export function HomePage({
                           type="button"
                           onClick={() => onPlayBook(item.id)}
                           aria-label={`Resume ${item.title}`}
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition hover:scale-105 hover:bg-accent-hover"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-hover"
                         >
                           <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
                         </button>
@@ -204,16 +285,17 @@ export function HomePage({
 
           <section className="space-y-2.5">
             <h2 className="text-lg font-bold">Recently Imported</h2>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-3 md:overflow-visible lg:grid-cols-4 xl:grid-cols-5">
               {visibleItems.slice(0, 10).map((item) => (
-                <BookCard
-                  key={item.id}
-                  item={item}
-                  chapters={chaptersByItem.get(item.id) ?? []}
-                  progress={progressByItem.get(item.id)}
-                  onOpen={onOpenBook}
-                  onPlay={onPlayBook}
-                />
+                <div key={item.id} className="w-36 shrink-0 md:w-auto">
+                  <BookCard
+                    item={item}
+                    chapters={chaptersByItem.get(item.id) ?? []}
+                    progress={progressByItem.get(item.id)}
+                    onOpen={onOpenBook}
+                    onPlay={onPlayBook}
+                  />
+                </div>
               ))}
             </div>
           </section>
@@ -221,16 +303,17 @@ export function HomePage({
           {unfinishedItems.length > 0 ? (
             <section className="space-y-2.5">
               <h2 className="text-lg font-bold">Unfinished</h2>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-3 md:overflow-visible lg:grid-cols-4 xl:grid-cols-5">
                 {unfinishedItems.map((item) => (
-                  <BookCard
-                    key={item.id}
-                    item={item}
-                    chapters={chaptersByItem.get(item.id) ?? []}
-                    progress={progressByItem.get(item.id)}
-                    onOpen={onOpenBook}
-                    onPlay={onPlayBook}
-                  />
+                  <div key={item.id} className="w-36 shrink-0 md:w-auto">
+                    <BookCard
+                      item={item}
+                      chapters={chaptersByItem.get(item.id) ?? []}
+                      progress={progressByItem.get(item.id)}
+                      onOpen={onOpenBook}
+                      onPlay={onPlayBook}
+                    />
+                  </div>
                 ))}
               </div>
             </section>
@@ -239,16 +322,17 @@ export function HomePage({
           {completedItems.length > 0 ? (
             <section className="space-y-2.5">
               <h2 className="text-lg font-bold">Completed</h2>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-3 md:overflow-visible lg:grid-cols-4 xl:grid-cols-5">
                 {completedItems.map((item) => (
-                  <BookCard
-                    key={item.id}
-                    item={item}
-                    chapters={chaptersByItem.get(item.id) ?? []}
-                    progress={progressByItem.get(item.id)}
-                    onOpen={onOpenBook}
-                    onPlay={onPlayBook}
-                  />
+                  <div key={item.id} className="w-36 shrink-0 md:w-auto">
+                    <BookCard
+                      item={item}
+                      chapters={chaptersByItem.get(item.id) ?? []}
+                      progress={progressByItem.get(item.id)}
+                      onOpen={onOpenBook}
+                      onPlay={onPlayBook}
+                    />
+                  </div>
                 ))}
               </div>
             </section>

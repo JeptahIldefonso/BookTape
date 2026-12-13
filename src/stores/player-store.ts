@@ -11,6 +11,7 @@ export interface PlayerMediaActions {
   prevChapter: () => Promise<void>;
   selectChapterIndex: (index: number) => Promise<void>;
   setPlaybackRate: (rate: number) => void;
+  setVolume: (volume: number, muted: boolean) => void;
   requestPiP: () => Promise<void>;
   stopAndClear: () => void;
 }
@@ -23,6 +24,8 @@ interface PlayerState {
   isBuffering: boolean;
   errorMessage: string | null;
   playbackRate: number;
+  volume: number;
+  muted: boolean;
   autoNext: boolean;
   sleepMode: SleepTimerMode;
   sleepEndsAtMs: number | null;
@@ -35,6 +38,8 @@ interface PlayerState {
   setAutoNext: (autoNext: boolean) => void;
   setSleepMode: (mode: SleepTimerMode) => void;
   setPlaybackRateState: (rate: number) => void;
+  setVolumeState: (volume: number) => void;
+  toggleMuteState: () => void;
   setPlayingState: (isPlaying: boolean) => void;
   setBufferingState: (isBuffering: boolean) => void;
   setError: (errorMessage: string | null) => void;
@@ -55,6 +60,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   isBuffering: false,
   errorMessage: null,
   playbackRate: 1,
+  volume: 1,
+  muted: false,
   autoNext: true,
   sleepMode: 'off',
   sleepEndsAtMs: null,
@@ -74,6 +81,19 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setPlaybackRateState: (playbackRate) => {
     set({ playbackRate });
     get().actions?.setPlaybackRate(playbackRate);
+  },
+  setVolumeState: (volume) => {
+    const safe = Math.max(0, Math.min(1, volume));
+    const muted = safe === 0;
+    set({ volume: safe, muted });
+    get().actions?.setVolume(safe, muted);
+  },
+  toggleMuteState: () => {
+    const { muted, volume } = get();
+    const nextMuted = !muted;
+    const nextVol = !nextMuted && volume === 0 ? 1 : volume;
+    set({ muted: nextMuted, volume: nextVol });
+    get().actions?.setVolume(nextVol, nextMuted);
   },
   setPlayingState: (isPlaying) => set({ isPlaying }),
   setBufferingState: (isBuffering) => set({ isBuffering }),
