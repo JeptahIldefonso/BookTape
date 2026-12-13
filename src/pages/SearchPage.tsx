@@ -78,7 +78,7 @@ export function SearchPage({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search books, authors, years, or chapter titles…"
+            placeholder="Search books, authors, chapters…"
             aria-label="Search library"
             className="h-10 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-sm text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
           />

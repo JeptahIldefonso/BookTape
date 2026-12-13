@@ -33,6 +33,15 @@ export function applyThemeToDom(theme: ThemeMode): void {
   if (meta) {
     meta.setAttribute('content', THEME_META_COLOR[theme]);
   }
+
+  try {
+    const win = window as Window & {
+      BookTapeNative?: { setLightTheme?: (isLight: boolean) => void };
+    };
+    win.BookTapeNative?.setLightTheme?.(theme === 'light');
+  } catch {
+    // Ignore when running outside native Android shell
+  }
 }
 
 function persistTheme(theme: ThemeMode): void {

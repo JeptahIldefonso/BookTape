@@ -87,7 +87,7 @@ export function AppShell({
     : activeItem;
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-canvas text-text-primary">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-text-primary">
       {/* Desktop Top Global Header (PC >= 768px only) */}
       <header
         aria-label="Desktop top header"
@@ -253,7 +253,7 @@ export function AppShell({
           {/* Global Top Filter Bar: All | Music | Podcasts | Audiobooks ONLY */}
           <header
             aria-label="Global media filter bar"
-            className="no-scrollbar sticky top-0 z-20 flex shrink-0 items-center gap-2 overflow-x-auto bg-canvas/95 px-4 py-2.5 md:bg-transparent md:px-6 md:pt-3 md:pb-2"
+            className="no-scrollbar sticky top-0 z-20 flex shrink-0 items-center gap-2 overflow-x-auto bg-canvas/95 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:bg-transparent md:px-6 md:pt-3 md:pb-2"
           >
             <div role="tablist" aria-label="Global media filter" className="flex items-center gap-1.5">
               {GLOBAL_CATEGORY_CHIPS.map((chip) => {
@@ -265,7 +265,7 @@ export function AppShell({
                     role="tab"
                     aria-selected={active}
                     onClick={() => onSelectCategory?.(chip.id)}
-                    className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    className={`h-8 shrink-0 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-colors sm:px-3.5 ${
                       active
                         ? 'bg-accent text-on-accent'
                         : 'bg-tint text-text-primary hover:bg-tint-strong'
@@ -278,7 +278,13 @@ export function AppShell({
             </div>
           </header>
 
-          <main className="min-w-0 flex-1 overflow-y-auto px-4 pt-2 pb-36 md:px-6 md:pb-6">
+          <main
+            className={`min-w-0 flex-1 overflow-y-auto px-3 pt-2 sm:px-4 md:px-6 md:pb-6 ${
+              hasActivePlayer
+                ? 'pb-[calc(9.5rem+env(safe-area-inset-bottom))]'
+                : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]'
+            }`}
+          >
             {children}
           </main>
         </div>
@@ -357,69 +363,69 @@ export function AppShell({
       {/* Transparent Mobile Bottom Navigation ONLY (< 768px, Zero Sidepanel on Phone) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around bg-gradient-to-t from-canvas via-canvas/95 to-transparent px-1 pt-5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around bg-gradient-to-t from-canvas via-canvas/95 to-transparent px-1 pt-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
       >
         <button
           type="button"
           onClick={() => onSelectTab('home')}
           aria-current={activeTab === 'home' ? 'page' : undefined}
-          className={`flex min-h-11 min-w-14 flex-col items-center justify-center gap-0.5 px-2 py-1 text-[11px] font-medium transition-colors ${
+          className={`flex min-h-11 min-w-0 flex-1 max-w-[5.25rem] flex-col items-center justify-center gap-0.5 px-1 py-1 text-[10px] font-medium transition-colors sm:text-[11px] ${
             activeTab === 'home' ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'
           }`}
         >
           <LayoutGrid className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-          <span>Home</span>
+          <span className="truncate">Home</span>
         </button>
 
         <button
           type="button"
           onClick={() => onSelectTab('search')}
           aria-current={activeTab === 'search' ? 'page' : undefined}
-          className={`flex min-h-11 min-w-14 flex-col items-center justify-center gap-0.5 px-2 py-1 text-[11px] font-medium transition-colors ${
+          className={`flex min-h-11 min-w-0 flex-1 max-w-[5.25rem] flex-col items-center justify-center gap-0.5 px-1 py-1 text-[10px] font-medium transition-colors sm:text-[11px] ${
             activeTab === 'search'
               ? 'text-text-primary'
               : 'text-text-secondary hover:text-text-primary'
           }`}
         >
           <Search className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-          <span>Search</span>
+          <span className="truncate">Search</span>
         </button>
 
         <button
           type="button"
           onClick={() => onSelectTab('library')}
           aria-current={activeTab === 'library' ? 'page' : undefined}
-          className={`flex min-h-11 min-w-14 flex-col items-center justify-center gap-0.5 px-2 py-1 text-[11px] font-medium transition-colors ${
+          className={`flex min-h-11 min-w-0 flex-1 max-w-[5.25rem] flex-col items-center justify-center gap-0.5 px-1 py-1 text-[10px] font-medium transition-colors sm:text-[11px] ${
             activeTab === 'library'
               ? 'text-text-primary'
               : 'text-text-secondary hover:text-text-primary'
           }`}
         >
           <LibraryBig className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-          <span>Library</span>
+          <span className="truncate">Library</span>
         </button>
 
         <button
           type="button"
           onClick={onOpenImport}
-          className="flex min-h-11 min-w-14 flex-col items-center justify-center gap-0.5 px-2 py-1 text-[11px] font-medium text-text-secondary transition-colors hover:text-text-primary"
+          className="flex min-h-11 min-w-0 flex-1 max-w-[5.25rem] flex-col items-center justify-center gap-0.5 px-1 py-1 text-[10px] font-medium text-text-secondary transition-colors hover:text-text-primary sm:text-[11px]"
         >
           <PlusCircle className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-          <span>Import</span>
+          <span className="truncate">Import</span>
         </button>
 
         <button
           type="button"
           onClick={() => onSelectTab('settings')}
           aria-current={activeTab === 'settings' ? 'page' : undefined}
-          className={`flex min-h-11 min-w-14 flex-col items-center justify-center gap-0.5 px-2 py-1 text-[11px] font-medium transition-colors ${
+          className={`flex min-h-11 min-w-0 flex-1 max-w-[5.25rem] flex-col items-center justify-center gap-0.5 px-1 py-1 text-[10px] font-medium transition-colors sm:text-[11px] ${
             activeTab === 'settings'
               ? 'text-text-primary'
               : 'text-text-secondary hover:text-text-primary'
           }`}
         >
           <SlidersHorizontal className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-          <span>Settings</span>
+          <span className="truncate">Settings</span>
         </button>
       </nav>
     </div>

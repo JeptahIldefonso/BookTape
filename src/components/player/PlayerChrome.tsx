@@ -150,7 +150,7 @@ export function PlayerChrome() {
       {!expanded ? (
         <>
           {/* Mobile Sticky Mini-Player (Zero heavy GPU blur lag, crisp 24/7 legibility) */}
-          <div className="fixed inset-x-2.5 bottom-[calc(4.15rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-xl border border-line bg-surface/95 shadow-lg md:hidden">
+          <div className="fixed inset-x-2 bottom-[calc(4.15rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-xl border border-line bg-surface/95 shadow-lg sm:inset-x-3 md:hidden">
         <div className="flex items-center gap-2.5 px-2.5 py-1.5">
           <button
             type="button"
@@ -368,7 +368,7 @@ export function PlayerChrome() {
           role="dialog"
           aria-modal="true"
           aria-label="Now Playing"
-          className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-canvas px-5 pb-8 pt-4"
+          className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-canvas px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-5"
         >
           <div className="mx-auto flex w-full max-w-xl items-center justify-between">
             <button
@@ -401,7 +401,7 @@ export function PlayerChrome() {
                 coverMimeType={activeItem.coverMimeType}
                 mediaCategory={activeItem.mediaCategory}
                 title={activeItem.title}
-                className="aspect-square w-56 max-w-full shadow-2xl sm:w-64"
+                className="aspect-square w-44 max-w-full shadow-2xl sm:w-64"
               />
             )}
 

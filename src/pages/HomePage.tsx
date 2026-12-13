@@ -89,11 +89,11 @@ export function HomePage({
   return (
     <div className="space-y-6">
       {items.length === 0 ? (
-        <section className="rounded-2xl border border-line bg-surface p-6">
+        <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
           <h2 className="text-lg font-semibold">No media imported yet</h2>
           <p className="mt-1 max-w-xl text-sm text-text-secondary">
-            Import `.zip` audiobooks, `.mp3`/`.m4a`/`.m4b` albums, or `.mp4` podcasts directly from
-            your device for offline playback.
+            Import .zip audiobooks, .mp3/.m4a/.m4b albums, or .mp4 podcasts directly from your
+            device for offline playback.
           </p>
           <button
             type="button"

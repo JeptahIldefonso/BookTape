@@ -64,7 +64,7 @@ export function LibraryPage({
       <h1 className="sr-only">Your Library</h1>
 
       {/* Single-Row Status + Author/Year Filter Chips & View Toggle */}
-      <div className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
+      <div className="no-scrollbar -mx-3 flex items-center gap-1.5 overflow-x-auto px-3 pb-0.5 sm:-mx-4 sm:px-4 md:-mx-6 md:px-6">
         {PROGRESS_TABS.map((tab) => (
           <button
             key={tab.id}

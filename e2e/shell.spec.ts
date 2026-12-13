@@ -81,6 +81,19 @@ test.describe('Slice 0 App Shell Smoke', () => {
     await page.locator('button[aria-label="Switch to dark mode"]:visible').first().click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
+    // Verify 320px ultra-compact phone viewport fits top filter bar, 5 bottom nav items, and Import sheet without horizontal overflow
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.locator('button:visible', { hasText: /^Home$/i }).first().click();
+    const smallPhoneOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(smallPhoneOverflow).toBe(false);
+
+    // Ensure Import modal opens cleanly without clipping on compact phones
+    await page.locator('button:visible', { hasText: /^Import$/i }).first().click();
+    await expect(page.getByRole('dialog', { name: /Import Audiobooks/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Close import modal' }).click();
+
     expect(errors).toEqual([]);
   });
 });

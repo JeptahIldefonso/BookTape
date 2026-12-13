@@ -299,8 +299,8 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
       aria-label="Import Audiobooks and Video Podcasts"
       className="fixed inset-0 z-50 flex items-end justify-center bg-overlay p-0 md:items-center md:p-4"
     >
-      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-surface md:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-line px-5 py-4">
+      <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-surface pb-[env(safe-area-inset-bottom)] md:rounded-2xl md:pb-0">
+        <div className="flex items-center justify-between border-b border-line px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="flex items-center gap-2.5">
             <FileArchive className="h-5 w-5 text-accent" aria-hidden="true" />
             <h2 className="text-lg font-bold">Import Audiobooks &amp; Podcasts</h2>
@@ -316,21 +316,21 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
           </button>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
+        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
           {phase === 'pick' ? (
             <>
               <div
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={handleDrop}
-                className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-line bg-canvas/60 p-8 text-center"
+                className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-line bg-canvas/60 p-5 text-center sm:p-8"
               >
                 <Upload className="h-8 w-8 text-accent" aria-hidden="true" />
                 <p className="mt-3 text-base font-semibold">
-                  Select a `.zip` book or audio/video files
+                  Select a .zip book or audio/video files
                 </p>
                 <p className="mt-1 max-w-md text-xs text-text-secondary">
-                  Supports `.zip` archives, `.mp3`, `.m4a`, `.m4b`, `.aac`, and `.mp4`/`.webm` video
-                  podcasts. Everything stays offline on your device.
+                  Supports .zip archives, .mp3, .m4a, .m4b, .aac, and .mp4/.webm video podcasts.
+                  Everything stays offline on your device.
                 </p>
                 <input
                   ref={fileInputRef}
