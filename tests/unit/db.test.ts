@@ -1,0 +1,137 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  deleteItem,
+  deletePlaylist,
+  findItemByFingerprint,
+  getItem,
+  getProgress,
+  listChaptersByItem,
+  listItems,
+  listPlaylists,
+  resetDatabaseForTests,
+  saveItemWithChapters,
+  savePlaylist,
+  saveProgress,
+} from '../../src/lib/storage/db';
+import type { LibraryItem, Playlist, PlaybackProgress, TrackChapter } from '../../src/types/media';
+
+function makeItem(overrides: Partial<LibraryItem> = {}): LibraryItem {
+  return {
+    id: 'book-1',
+    sourceType: 'local_import',
+    mediaCategory: 'audiobook',
+    title: 'Frankenstein',
+    author: 'Mary Shelley',
+    narrator: 'LibriVox Volunteer',
+    year: 1818,
+    description: 'Classic novel',
+    coverSource: { kind: 'opfs', path: 'books/book-1/cover.jpg' },
+    coverMimeType: 'image/jpeg',
+    totalDurationSec: 3600,
+    chapterCount: 2,
+    fingerprint: 'fp-frankenstein',
+    completionState: 'not_started',
+    createdAt: 1000,
+    updatedAt: 1000,
+    ...overrides,
+  };
+}
+
+function makeChapters(itemId: string): TrackChapter[] {
+  return [
+    {
+      id: `${itemId}-ch2`,
+      itemId,
+      chapterNumber: 2,
+      title: 'Chapter 2',
+      durationSec: 1800,
+      fileSizeBytes: 2048,
+      mimeType: 'audio/mpeg',
+      source: { kind: 'opfs', path: `books/${itemId}/ch2.mp3` },
+      hasVideo: false,
+      startTimeSec: null,
+      endTimeSec: null,
+      transferState: 'verified',
+      updatedAt: 1000,
+    },
+    {
+      id: `${itemId}-ch1`,
+      itemId,
+      chapterNumber: 1,
+      title: 'Chapter 1',
+      durationSec: 1800,
+      fileSizeBytes: 2048,
+      mimeType: 'audio/mpeg',
+      source: { kind: 'opfs', path: `books/${itemId}/ch1.mp3` },
+      hasVideo: false,
+      startTimeSec: null,
+      endTimeSec: null,
+      transferState: 'verified',
+      updatedAt: 1000,
+    },
+  ];
+}
+
+describe('IndexedDB repositories', () => {
+  beforeEach(async () => {
+    await resetDatabaseForTests();
+  });
+
+  it('saves item + chapters atomically and returns chapters sorted by chapterNumber', async () => {
+    const item = makeItem();
+    const chapters = makeChapters(item.id);
+    await saveItemWithChapters(item, chapters);
+
+    const fetched = await getItem(item.id);
+    expect(fetched?.title).toBe('Frankenstein');
+
+    const storedChapters = await listChaptersByItem(item.id);
+    expect(storedChapters.map((c) => c.chapterNumber)).toEqual([1, 2]);
+    expect(await findItemByFingerprint('fp-frankenstein')).toMatchObject({ id: 'book-1' });
+  });
+
+  it('lists items and cascades deletion across chapters, progress, and playlists', async () => {
+    await saveItemWithChapters(makeItem(), makeChapters('book-1'));
+    await saveItemWithChapters(
+      makeItem({ id: 'book-2', title: 'Moby Dick', fingerprint: 'fp-moby' }),
+      makeChapters('book-2'),
+    );
+
+    const progress: PlaybackProgress = {
+      itemId: 'book-1',
+      chapterId: 'book-1-ch1',
+      chapterNumber: 1,
+      positionSec: 125,
+      playbackRate: 1.25,
+      completedChapterIds: [],
+      updatedAt: 2000,
+    };
+    await saveProgress(progress);
+
+    const playlist: Playlist = {
+      id: 'pl-1',
+      name: 'Commute Mix',
+      description: 'Daily commute',
+      chapterIds: ['book-1-ch1', 'book-2-ch1'],
+      createdAt: 1000,
+      updatedAt: 1000,
+    };
+    await savePlaylist(playlist);
+
+    expect((await listItems()).length).toBe(2);
+    expect((await getProgress('book-1'))?.positionSec).toBe(125);
+
+    await deleteItem('book-1');
+
+    expect(await getItem('book-1')).toBeUndefined();
+    expect(await listChaptersByItem('book-1')).toEqual([]);
+    expect(await getProgress('book-1')).toBeUndefined();
+
+    const updatedPlaylists = await listPlaylists();
+    expect(updatedPlaylists[0]?.chapterIds).toEqual(['book-2-ch1']);
+
+    await deletePlaylist('pl-1');
+    expect(await listPlaylists()).toEqual([]);
+  });
+});

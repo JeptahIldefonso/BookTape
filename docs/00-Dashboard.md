@@ -23,7 +23,7 @@
 - [x] Pivoted v1 cleanly to Import/Export-only PWA (removed `/admin` & server contradictions)
 - [x] Locked zero-drop `.zip`/audio/video-podcast pipeline, mobile WebKit fixes, and v2 remote-library extension slot
 - [x] **Slice 0:** Vite + React 19 + TS strict + Tailwind v4 `@theme` tokens + Zustand + Vitest + Playwright + PWA `registerType: 'prompt'`
-- [ ] **Slice 1:** IndexedDB schema (`idb`) + Dedicated Web Worker OPFS (`createSyncAccessHandle()`) + capability detection
+- [x] **Slice 1:** IndexedDB schema (`idb`) + Dedicated Web Worker OPFS (`createSyncAccessHandle()`) + capability detection
 - [ ] **Slice 2:** Zero-drop Import Inspector (`@zip.js/zip.js` + lazy `music-metadata` + JPEG cover resize), natural chapter sorting, duplicate checks & atomic transfer
 - [ ] **Slice 3:** Spotify-style Library UI, Author/Year/Completion/Type filters, Custom Playlists & Continue Listening
 - [ ] **Slice 4:** Persistent Audio + Video Podcast Player, Zustand transient scrubbers, iOS lock-screen loop-and-swap auto-next, `mediaSession`, `timeupdate` sleep timer

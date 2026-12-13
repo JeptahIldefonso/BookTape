@@ -12,10 +12,10 @@
 - [x] **Exit Gate:** `npm run typecheck && npm run lint && npm test` pass cleanly; empty shell loads on mobile (`390x844`) and desktop (`1280x800`).
 
 ## Slice 1: IndexedDB Repositories & Dedicated Web Worker OPFS
-- [ ] Implement IndexedDB schema (`items`, `chapters`, `playlists`, `progress`) via `idb` in `src/lib/storage/db.ts`.
-- [ ] Implement Dedicated Web Worker (`src/workers/media-worker.ts`) using **`createSyncAccessHandle()`** for OPFS writes/reads (preserving file extensions, writing via `.part`, cleaning up on abort/error).
-- [ ] Implement storage capability detector (`detectStorageCapabilities()`) catching Safari Private Browsing / embedded WebView limitations + calling `navigator.storage.persist()` + `navigator.storage.estimate()`.
-- [ ] **Exit Gate:** Vitest suites verify IndexedDB CRUD/indexes, capability detection fallback, and `.part` atomic commit/cleanup logic.
+- [x] Implement IndexedDB schema (`items`, `chapters`, `playlists`, `progress`) via `idb` in `src/lib/storage/db.ts`.
+- [x] Implement Dedicated Web Worker (`src/workers/media-worker.ts`) using **`createSyncAccessHandle()`** for OPFS writes/reads (preserving file extensions, writing via `.part`, cleaning up on abort/error).
+- [x] Implement storage capability detector (`detectStorageCapabilities()`) catching Safari Private Browsing / embedded WebView limitations + calling `navigator.storage.persist()` + `navigator.storage.estimate()`.
+- [x] **Exit Gate:** Vitest suites verify IndexedDB CRUD/indexes, capability detection fallback, and `.part` atomic commit/cleanup logic.
 
 ## Slice 2: Zero-Drop Format Detection, ZIP Streaming & Atomic Import
 - [ ] Implement `src/lib/import/classifier.ts` (junk filter for `__MACOSX/`, `._*`, `.DS_Store`; audio/video vs cover image vs explicit `.ogg`/`.aax` unsupported reporting; natural numeric sorting).

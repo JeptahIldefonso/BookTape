@@ -1,6 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppShell, type NavTab } from './components/layout/AppShell';
 import { PwaUpdateToast } from './components/pwa/PwaUpdateToast';
+import { StorageWarningBanner } from './components/storage/StorageWarningBanner';
+import {
+  detectStorageCapabilities,
+  type StorageCapabilities,
+} from './lib/storage/capabilities';
 
 function PlaceholderSection({ tab, onOpenImport }: { tab: NavTab; onOpenImport: () => void }) {
   if (tab === 'search') {
@@ -66,6 +71,17 @@ function PlaceholderSection({ tab, onOpenImport }: { tab: NavTab; onOpenImport: 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [importNoticeOpen, setImportNoticeOpen] = useState(false);
+  const [capabilities, setCapabilities] = useState<StorageCapabilities | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void detectStorageCapabilities().then((caps) => {
+      if (!cancelled) setCapabilities(caps);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <>
@@ -74,6 +90,7 @@ export function App() {
         onSelectTab={setActiveTab}
         onOpenImport={() => setImportNoticeOpen(true)}
       >
+        {capabilities ? <StorageWarningBanner capabilities={capabilities} /> : null}
         <PlaceholderSection tab={activeTab} onOpenImport={() => setImportNoticeOpen(true)} />
         {importNoticeOpen ? (
           <div
