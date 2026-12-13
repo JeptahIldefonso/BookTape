@@ -5,11 +5,11 @@
 ---
 
 ## Slice 0: Workspace, Strict Tooling & PWA Shell
-- [ ] Initialize `Vite + React + TypeScript` project with `tsconfig.json` (`strict: true`, `noUncheckedIndexedAccess: true`).
-- [ ] Configure Tailwind CSS v4 (`@tailwindcss/vite` CSS-first `@import "tailwindcss"` + `@theme` dark Spotify-familiar tokens `#121212`, `#181818`, `#282828`, `#1DB954`), `zustand`, and `lucide-react`.
-- [ ] Configure `vite-plugin-pwa` with `registerType: 'prompt'`, `navigateFallbackDenylist: [/^\/api\//]`, manifest, and non-disruptive update toast UI.
-- [ ] Configure ESLint, Vitest, and Playwright; create `src/types/media.ts` from [03 — Data Contracts](../03-Data-Contracts.md).
-- [ ] **Exit Gate:** `npm run typecheck && npm run lint && npm test` pass cleanly; empty shell loads on mobile (`390x844`) and desktop (`1280x800`).
+- [x] Initialize `Vite + React + TypeScript` project with `tsconfig.json` (`strict: true`, `noUncheckedIndexedAccess: true`).
+- [x] Configure Tailwind CSS v4 (`@tailwindcss/vite` CSS-first `@import "tailwindcss"` + `@theme` dark Spotify-familiar tokens `#121212`, `#181818`, `#282828`, `#1DB954`), `zustand`, and `lucide-react`.
+- [x] Configure `vite-plugin-pwa` with `registerType: 'prompt'`, `navigateFallbackDenylist: [/^\/api\//]`, manifest, and non-disruptive update toast UI.
+- [x] Configure ESLint, Vitest, and Playwright; create `src/types/media.ts` from [03 — Data Contracts](../03-Data-Contracts.md).
+- [x] **Exit Gate:** `npm run typecheck && npm run lint && npm test` pass cleanly; empty shell loads on mobile (`390x844`) and desktop (`1280x800`).
 
 ## Slice 1: IndexedDB Repositories & Dedicated Web Worker OPFS
 - [ ] Implement IndexedDB schema (`items`, `chapters`, `playlists`, `progress`) via `idb` in `src/lib/storage/db.ts`.
