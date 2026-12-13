@@ -1,4 +1,4 @@
-# CLAUDE.md — Books on Port Agent Rulebook
+# CLAUDE.md — BookTape Agent Rulebook
 
 > Read [docs/00-Dashboard.md](docs/00-Dashboard.md) and [docs/03-Data-Contracts.md](docs/03-Data-Contracts.md) before writing feature code. Execute [docs/plans/05-Execution-Plan.md](docs/plans/05-Execution-Plan.md) one slice at a time.
 
@@ -22,21 +22,23 @@ npm run test:e2e     # Playwright browser + offline E2E tests
 ## 2. Folder Structure
 
 ```text
-BookOnTape/
-├── CLAUDE.md                     # This rulebook
-├── README.md                     # Project overview & setup
+BookTape/
+├── .github/                      # GitHub Actions CI & PR template
 ├── docs/                         # Specs, contracts, UX, ADRs, plans
+├── e2e/                          # Playwright browser & offline PWA E2E tests
+├── public/                       # Static PWA icons (PNG + SVG)
 ├── src/
+│   ├── components/               # Domain-grouped UI (import, layout, library, player, pwa, storage, theme)
+│   ├── lib/                      # Pure utilities (classifier, filters, shuffle, sleep-timer, storage)
+│   ├── pages/                    # Page views (Home, Search, BookDetail, Library, Playlists, Settings)
+│   ├── stores/                   # Zustand state (library, player, pwa, theme)
 │   ├── types/                    # Canonical TS domain contracts (single source of truth)
-│   ├── workers/                  # Dedicated Web Worker for ZIP streaming + OPFS SyncAccessHandle
-│   ├── lib/
-│   │   ├── import/               # Format detection, junk filter, natural sort, metadata parser
-│   │   ├── export/               # Single-file share/download + streaming ZIP export
-│   │   ├── storage/              # IndexedDB (idb) repos + OPFS Worker client + quota checks
-│   │   └── player/               # Media source resolver, mediaSession, sleep timer, auto-next
-│   ├── components/               # AppShell, Player UI (audio + video), Import Preview, Library filters
-│   └── pages/                    # Home, Search, Book/Show Detail, Library, Playlists
-└── tests/                        # Vitest unit suites, Playwright E2E, and sample audio/zip fixtures
+│   └── workers/                  # Dedicated Web Worker for ZIP streaming + OPFS SyncAccessHandle
+├── tests/                        # Vitest unit, Worker, storage, and UI regression tests
+├── .env.example                  # Optional Vite build flags template
+├── .gitignore                    # Repo hygiene & local media/editor ignores
+├── CLAUDE.md                     # This rulebook
+└── README.md                     # Project overview & setup
 ```
 
 ## 3. Non-Negotiable Rules (Guardrails)

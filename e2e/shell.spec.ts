@@ -11,7 +11,8 @@ test.describe('Slice 0 App Shell Smoke', () => {
     });
 
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Books on Port' })).toHaveCount(0);
+    await expect(page).toHaveTitle('BookTape');
+    await expect(page.getByRole('heading', { name: 'BookTape' })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'All' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Music' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Podcasts' })).toBeVisible();
@@ -44,7 +45,11 @@ test.describe('Slice 0 App Shell Smoke', () => {
     await page.locator('button:visible', { hasText: /^Library$/i }).first().click();
     await expect(page.getByRole('heading', { name: /Your Library/i })).toBeVisible();
 
-    await page.locator('button:visible', { hasText: /^Search$/i }).first().click();
+    if (test.info().project.name === 'mobile') {
+      await page.locator('button:visible', { hasText: /^Search$/i }).first().click();
+    } else {
+      await page.getByLabel('Global desktop search').click();
+    }
     await expect(page.getByRole('heading', { name: /Search/i })).toBeVisible();
 
     // Navigate to Settings for Dark / Light mode toggle and persistence

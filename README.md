@@ -1,6 +1,6 @@
-# Books on Port
+# BookTape
 
-An installable, Spotify-familiar **audiobook & video podcast PWA** built for reliable phone and desktop playback. In v1, **Books on Port** runs 100% locally on your device: import your own `.zip` archives, audiobook files (`.mp3`, `.m4a`, `.m4b`, `.aac`), or podcast videos (`.mp4`, `.webm`), organize chapters cleanly with zero dropped files, listen offline anywhere, and export books or chapters back out anytime.
+An installable, Spotify-familiar **audiobook & video podcast PWA** built for reliable phone and desktop playback. In v1, **BookTape** runs 100% locally on your device: import your own `.zip` archives, audiobook files (`.mp3`, `.m4a`, `.m4b`, `.aac`), or podcast videos (`.mp4`, `.webm`), organize chapters cleanly with zero dropped files, listen offline anywhere, and export books or chapters back out anytime.
 
 > **No Backend Required in v1:** There is no `/admin` portal or pre-loaded server catalog in v1—users import their own public-domain (e.g., LibriVox) or personal files directly on their device. A clean `BookSourceType` + `MediaSourceResolver` extension slot is reserved for a future ready-to-use remote library in v2.
 
@@ -25,22 +25,22 @@ An installable, Spotify-familiar **audiobook & video podcast PWA** built for rel
 - **npm:** v11+ (verified `11.12.1`)
 - **Git:** v2.5+
 
-## Quickstart *(Planned Commands — Available After Slice 0 Scaffold)*
+## Quickstart
 
 ```bash
 # 1. Install dependencies
 npm install
 
-# 2. Run local PWA dev server (static HTTPS/localhost)
+# 2. Run local dev server
 npm run dev
 
 # 3. Run full quality gates
-npm run typecheck && npm run lint && npm test
+npm run typecheck && npm run lint && npm test && npm run build && npm run test:e2e
 ```
 
 ## Environment Variables
 
-**None required for v1.** Books on Port v1 is a static client-first PWA with zero backend secrets or database connections. Optional build flags (e.g., `VITE_APP_BASE_PATH`) are documented in [docs/02-Architecture-and-Risks.md](docs/02-Architecture-and-Risks.md).
+**None required for runtime.** BookTape v1 is a static client-first PWA with zero backend secrets or database connections. Optional Vite build variables (`VITE_APP_NAME`, `VITE_BASE_PATH`) are listed in [.env.example](.env.example).
 
 ## Documentation & Agent Guide
 

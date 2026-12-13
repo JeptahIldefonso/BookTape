@@ -1,9 +1,13 @@
 # Dependencies
 node_modules/
+.pnp
+.pnp.js
 
 # Build outputs
 dist/
 build/
+out/
+.next/
 .vite/
 dev-dist/
 *.tsbuildinfo
@@ -11,18 +15,40 @@ dev-dist/
 # Environment & secrets
 .env
 .env.*
+.env*.local
+.env.production
 !.env.example
 
-# Testing & coverage
+# Local databases & cache
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Test & verification artifacts
 coverage/
 playwright-report/
 test-results/
+blob-report/
 
-# Logs & OS files
-*.log
+# Editors, IDEs & OS files
+.cursor/
+.claude/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
 .DS_Store
 Thumbs.db
 
 # Obsidian local workspace state
 .obsidian/
 docs/.obsidian/
+
+# Deployment, logs & local test media
+.vercel
+*.log
+npm-debug.log*
+imports/
