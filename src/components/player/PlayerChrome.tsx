@@ -1,0 +1,480 @@
+import {
+  ChevronDown,
+  ListMusic,
+  Moon,
+  Pause,
+  PictureInPicture2,
+  Play,
+  RotateCcw,
+  RotateCw,
+  SkipBack,
+  SkipForward,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { formatTimestamp } from '../../lib/library/filters';
+import type { SleepTimerMode } from '../../lib/player/sleep-timer';
+import { usePlayerStore } from '../../stores/player-store';
+import { BookCover } from '../library/BookCover';
+
+const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5];
+const SLEEP_OPTIONS: ReadonlyArray<{ id: SleepTimerMode; label: string }> = [
+  { id: 'off', label: 'Off' },
+  { id: '15m', label: '15m' },
+  { id: '30m', label: '30m' },
+  { id: '45m', label: '45m' },
+  { id: 'end_of_chapter', label: 'End Ch.' },
+];
+
+function TransientMiniProgress() {
+  const barRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const update = (cur: number, dur: number) => {
+      if (!barRef.current) return;
+      const pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
+      barRef.current.style.width = `${pct}%`;
+    };
+    const init = usePlayerStore.getState();
+    update(init.currentTimeSec, init.durationSec);
+    return usePlayerStore.subscribe((s) => update(s.currentTimeSec, s.durationSec));
+  }, []);
+
+  return (
+    <div className="h-0.5 w-full bg-white/15">
+      <div ref={barRef} className="h-full bg-accent" style={{ width: '0%' }} />
+    </div>
+  );
+}
+
+function TransientScrubber({ compact = false }: { compact?: boolean }) {
+  const rangeRef = useRef<HTMLInputElement | null>(null);
+  const elapsedRef = useRef<HTMLSpanElement | null>(null);
+  const totalRef = useRef<HTMLSpanElement | null>(null);
+  const draggingRef = useRef(false);
+
+  useEffect(() => {
+    const sync = (cur: number, dur: number) => {
+      if (elapsedRef.current && !draggingRef.current) {
+        elapsedRef.current.textContent = formatTimestamp(cur);
+      }
+      if (totalRef.current) {
+        totalRef.current.textContent = formatTimestamp(dur);
+      }
+      if (rangeRef.current && !draggingRef.current) {
+        rangeRef.current.max = String(Math.max(1, Math.floor(dur)));
+        rangeRef.current.value = String(Math.floor(cur));
+      }
+    };
+    const init = usePlayerStore.getState();
+    sync(init.currentTimeSec, init.durationSec);
+    return usePlayerStore.subscribe((s) => sync(s.currentTimeSec, s.durationSec));
+  }, []);
+
+  return (
+    <div className={`flex items-center gap-2 ${compact ? 'w-full max-w-md' : 'w-full'}`}>
+      <span
+        ref={elapsedRef}
+        data-testid="player-elapsed-time"
+        className="w-12 shrink-0 text-right text-[11px] tabular-nums text-text-secondary"
+      >
+        00:00
+      </span>
+      <input
+        ref={rangeRef}
+        type="range"
+        min={0}
+        max={1}
+        defaultValue={0}
+        aria-label="Seek audio position"
+        onMouseDown={() => {
+          draggingRef.current = true;
+        }}
+        onTouchStart={() => {
+          draggingRef.current = true;
+        }}
+        onChange={(e) => {
+          const val = Number(e.target.value);
+          if (elapsedRef.current) elapsedRef.current.textContent = formatTimestamp(val);
+          usePlayerStore.getState().actions?.seekTo(val);
+        }}
+        onMouseUp={() => {
+          draggingRef.current = false;
+        }}
+        onTouchEnd={() => {
+          draggingRef.current = false;
+        }}
+        className="h-1.5 flex-1 cursor-pointer accent-accent"
+      />
+      <span
+        ref={totalRef}
+        className="w-12 shrink-0 text-[11px] tabular-nums text-text-secondary"
+      >
+        00:00
+      </span>
+    </div>
+  );
+}
+
+export function PlayerChrome() {
+  const activeItem = usePlayerStore((s) => s.activeItem);
+  const queue = usePlayerStore((s) => s.queue);
+  const activeIndex = usePlayerStore((s) => s.activeChapterIndex);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const errorMessage = usePlayerStore((s) => s.errorMessage);
+  const playbackRate = usePlayerStore((s) => s.playbackRate);
+  const autoNext = usePlayerStore((s) => s.autoNext);
+  const sleepMode = usePlayerStore((s) => s.sleepMode);
+  const expanded = usePlayerStore((s) => s.expanded);
+  const actions = usePlayerStore((s) => s.actions);
+  const setExpanded = usePlayerStore((s) => s.setExpanded);
+  const setAutoNext = usePlayerStore((s) => s.setAutoNext);
+  const setSleepMode = usePlayerStore((s) => s.setSleepMode);
+  const setPlaybackRateState = usePlayerStore((s) => s.setPlaybackRateState);
+
+  const [showChapters, setShowChapters] = useState(false);
+
+  const chapter = queue[activeIndex];
+  if (!activeItem || !chapter) return null;
+
+  return (
+    <>
+      {/* Mobile Sticky Mini-Player directly above bottom navigation */}
+      <div className="fixed inset-x-2 bottom-16 z-30 overflow-hidden rounded-xl border border-white/10 bg-surface-hover shadow-2xl md:hidden">
+        <div className="flex items-center gap-2.5 px-3 py-2">
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+          >
+            <BookCover
+              coverSource={activeItem.coverSource}
+              coverMimeType={activeItem.coverMimeType}
+              mediaCategory={activeItem.mediaCategory}
+              title={activeItem.title}
+              className="h-10 w-10 shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-text-primary">{activeItem.title}</p>
+              <p className="truncate text-[11px] text-text-secondary">{chapter.title}</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => actions?.seekBy(-15)}
+            aria-label="Rewind 15 seconds"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-primary hover:bg-white/10"
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void actions?.togglePlayPause()}
+            aria-label={isPlaying ? 'Pause' : 'Play'}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-white text-black"
+          >
+            {isPlaying ? (
+              <Pause className="h-5 w-5 fill-current" aria-hidden="true" />
+            ) : (
+              <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+        <TransientMiniProgress />
+      </div>
+
+      {/* Desktop Fixed Bottom Playback Bar */}
+      <footer
+        aria-label="Playback bar"
+        className="fixed inset-x-0 bottom-0 z-30 hidden h-22 items-center justify-between gap-4 border-t border-white/10 bg-bar px-4 md:flex"
+      >
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="flex w-64 min-w-0 items-center gap-3 text-left"
+        >
+          <BookCover
+            coverSource={activeItem.coverSource}
+            coverMimeType={activeItem.coverMimeType}
+            mediaCategory={activeItem.mediaCategory}
+            title={activeItem.title}
+            className="h-12 w-12 shrink-0"
+          />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">{activeItem.title}</p>
+            <p className="truncate text-xs text-text-secondary">{chapter.title}</p>
+          </div>
+        </button>
+
+        <div className="flex flex-1 flex-col items-center gap-1.5">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void actions?.prevChapter()}
+              aria-label="Previous chapter"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:text-text-primary"
+            >
+              <SkipBack className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => actions?.seekBy(-15)}
+              aria-label="Rewind 15 seconds"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:text-text-primary"
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void actions?.togglePlayPause()}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-white text-black hover:scale-105"
+            >
+              {isPlaying ? (
+                <Pause className="h-5 w-5 fill-current" aria-hidden="true" />
+              ) : (
+                <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => actions?.seekBy(30)}
+              aria-label="Forward 30 seconds"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:text-text-primary"
+            >
+              <RotateCw className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void actions?.nextChapter()}
+              aria-label="Next chapter"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:text-text-primary"
+            >
+              <SkipForward className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          <TransientScrubber compact />
+        </div>
+
+        <div className="flex w-64 items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const idx = SPEED_OPTIONS.indexOf(playbackRate);
+              const nextRate = SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length] ?? 1;
+              setPlaybackRateState(nextRate);
+            }}
+            className="min-h-11 rounded-full bg-surface px-3 text-xs font-semibold tabular-nums hover:bg-surface-hover"
+          >
+            {playbackRate}x
+          </button>
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            className="min-h-11 rounded-full bg-surface px-3 text-xs font-medium text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+          >
+            Player
+          </button>
+        </div>
+      </footer>
+
+      {/* Expandable Full-Screen Now Playing Sheet */}
+      {expanded ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Now Playing"
+          className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-base px-5 pb-8 pt-4"
+        >
+          <div className="mx-auto flex w-full max-w-xl items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              aria-label="Collapse player"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-white/10 hover:text-text-primary"
+            >
+              <ChevronDown className="h-6 w-6" aria-hidden="true" />
+            </button>
+            <span className="truncate text-xs font-semibold uppercase tracking-wider text-text-secondary">
+              {activeItem.title}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowChapters((s) => !s)}
+              aria-label="Toggle chapter list"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-white/10 hover:text-text-primary"
+            >
+              <ListMusic className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="mx-auto mt-4 flex w-full max-w-xl flex-1 flex-col items-center gap-5">
+            {chapter.hasVideo ? (
+              <div className="aspect-video w-full" aria-hidden="true" />
+            ) : (
+              <BookCover
+                coverSource={activeItem.coverSource}
+                coverMimeType={activeItem.coverMimeType}
+                mediaCategory={activeItem.mediaCategory}
+                title={activeItem.title}
+                className="aspect-square w-56 max-w-full shadow-2xl sm:w-64"
+              />
+            )}
+
+            <div className="w-full text-center">
+              <h2 className="truncate text-xl font-bold">{chapter.title}</h2>
+              <p className="mt-1 truncate text-sm text-text-secondary">
+                {activeItem.title} · {activeItem.author}
+              </p>
+              {errorMessage ? (
+                <p role="alert" className="mt-2 text-xs text-red-400">
+                  {errorMessage}
+                </p>
+              ) : null}
+            </div>
+
+            <TransientScrubber />
+
+            <div className="flex items-center justify-center gap-4">
+              <button
+                type="button"
+                onClick={() => void actions?.prevChapter()}
+                aria-label="Previous chapter"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:text-text-primary"
+              >
+                <SkipBack className="h-6 w-6" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => actions?.seekBy(-15)}
+                aria-label="Rewind 15 seconds"
+                className="flex min-h-12 min-w-12 flex-col items-center justify-center rounded-full text-text-primary hover:bg-white/10"
+              >
+                <RotateCcw className="h-5 w-5" aria-hidden="true" />
+                <span className="text-[10px]">-15s</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void actions?.togglePlayPause()}
+                aria-label={isPlaying ? 'Pause' : 'Play'}
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-black shadow-lg hover:bg-accent-hover"
+              >
+                {isPlaying ? (
+                  <Pause className="h-7 w-7 fill-current" aria-hidden="true" />
+                ) : (
+                  <Play className="ml-1 h-7 w-7 fill-current" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => actions?.seekBy(30)}
+                aria-label="Forward 30 seconds"
+                className="flex min-h-12 min-w-12 flex-col items-center justify-center rounded-full text-text-primary hover:bg-white/10"
+              >
+                <RotateCw className="h-5 w-5" aria-hidden="true" />
+                <span className="text-[10px]">+30s</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void actions?.nextChapter()}
+                aria-label="Next chapter"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:text-text-primary"
+              >
+                <SkipForward className="h-6 w-6" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface p-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {SPEED_OPTIONS.map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    onClick={() => setPlaybackRateState(rate)}
+                    className={`min-h-11 rounded-full px-3 text-xs font-semibold tabular-nums ${
+                      playbackRate === rate
+                        ? 'bg-accent text-black'
+                        : 'bg-surface-hover text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    {rate}x
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {chapter.hasVideo ? (
+                  <button
+                    type="button"
+                    onClick={() => void actions?.requestPiP()}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface-hover px-3 text-xs font-medium"
+                  >
+                    <PictureInPicture2 className="h-4 w-4 text-accent" aria-hidden="true" />
+                    <span>PiP</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setAutoNext(!autoNext)}
+                  className={`min-h-11 rounded-full px-3 text-xs font-semibold ${
+                    autoNext ? 'bg-accent/20 text-accent' : 'bg-surface-hover text-text-secondary'
+                  }`}
+                >
+                  Auto-Next: {autoNext ? 'On' : 'Off'}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex w-full flex-wrap items-center gap-2 rounded-2xl bg-surface p-3">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-text-secondary">
+                <Moon className="h-4 w-4 text-accent" aria-hidden="true" />
+                Sleep:
+              </span>
+              {SLEEP_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSleepMode(opt.id)}
+                  className={`min-h-11 rounded-full px-3 text-xs font-medium ${
+                    sleepMode === opt.id
+                      ? 'bg-white text-black'
+                      : 'bg-surface-hover text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {showChapters ? (
+              <div className="w-full space-y-1 rounded-2xl border border-white/10 bg-surface p-3">
+                {queue.map((ch, idx) => (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => {
+                      void actions?.selectChapterIndex(idx);
+                      setShowChapters(false);
+                    }}
+                    className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left text-xs ${
+                      idx === activeIndex
+                        ? 'bg-surface-hover font-semibold text-accent'
+                        : 'text-text-primary hover:bg-surface-hover'
+                    }`}
+                  >
+                    <span className="truncate">
+                      {ch.chapterNumber}. {ch.title}
+                    </span>
+                    <span className="ml-2 shrink-0 tabular-nums text-text-secondary">
+                      {formatTimestamp(ch.durationSec)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}

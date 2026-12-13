@@ -26,5 +26,5 @@
 - [x] **Slice 1:** IndexedDB schema (`idb`) + Dedicated Web Worker OPFS (`createSyncAccessHandle()`) + capability detection
 - [x] **Slice 2:** Zero-drop Import Inspector (`@zip.js/zip.js` + lazy `music-metadata` + JPEG cover resize), natural chapter sorting, duplicate checks & atomic transfer
 - [x] **Slice 3:** Spotify-style Library UI, Author/Year/Completion/Type filters, Custom Playlists & Continue Listening
-- [ ] **Slice 4:** Persistent Audio + Video Podcast Player, Zustand transient scrubbers, iOS lock-screen loop-and-swap auto-next, `mediaSession`, `timeupdate` sleep timer
+- [x] **Slice 4:** Persistent Audio + Video Podcast Player, Zustand transient scrubbers, iOS lock-screen loop-and-swap auto-next, `mediaSession`, `timeupdate` sleep timer
 - [ ] **Slice 5:** Single-file Share Sheet / Download & streaming `.zip` Book Export, Wake Lock, and Playwright + physical iPhone QA

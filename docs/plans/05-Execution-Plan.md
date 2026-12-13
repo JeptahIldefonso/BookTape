@@ -30,10 +30,10 @@
 - [x] **Exit Gate:** Playwright desktop & mobile viewport tests confirm filtering (`author`, `year`, `completed`, `unfinished`), playlist creation, and zero horizontal overflow.
 
 ## Slice 4: Unified Audio/Video Player, Lock-Screen Auto-Next & Device Sync
-- [ ] Implement `MediaSourceResolver` (`source.kind === 'opfs'` reading typed Blob URLs via `file.slice(0, file.size, mimeType)` without `#t=` fragments; `source.kind === 'remote'` reserved for v2).
-- [ ] Build `PlayerProvider` + Zustand transient `store.subscribe()` scrubber refs holding one persistent `<video playsInline>`/`<audio>` element (no `AudioContext`) with native `play`/`pause`/`ended`/`error` event binding as UI truth, PiP toggle for video podcasts, and seamless mini-player collapse.
-- [ ] Implement iOS lock-screen **loop-and-swap** auto-next progression, `timeupdate`-evaluated `sleepEndsAt` sleep timer, throttled progress saves + auto-mark complete (`>= 98%` of final chapter), and `navigator.mediaSession` (`setPositionState()` + skip handlers inside `playing`).
-- [ ] **Exit Gate:** Vitest verifies sleep-timer math, completion transitions, and source resolver; Playwright verifies progress survives navigation and reload, and video collapses cleanly to mini-player.
+- [x] Implement `MediaSourceResolver` (`source.kind === 'opfs'` reading typed Blob URLs via `file.slice(0, file.size, mimeType)` without `#t=` fragments; `source.kind === 'remote'` reserved for v2).
+- [x] Build `PlayerProvider` + Zustand transient `store.subscribe()` scrubber refs holding one persistent `<video playsInline>`/`<audio>` element (no `AudioContext`) with native `play`/`pause`/`ended`/`error` event binding as UI truth, PiP toggle for video podcasts, and seamless mini-player collapse.
+- [x] Implement iOS lock-screen **loop-and-swap** auto-next progression, `timeupdate`-evaluated `sleepEndsAt` sleep timer, throttled progress saves + auto-mark complete (`>= 98%` of final chapter), and `navigator.mediaSession` (`setPositionState()` + skip handlers inside `playing`).
+- [x] **Exit Gate:** Vitest verifies sleep-timer math, completion transitions, and source resolver; Playwright verifies progress survives navigation and reload, and video collapses cleanly to mini-player.
 
 ## Slice 5: Clean Device Export & Airplane-Mode E2E Verification
 - [ ] Implement single-chapter export (`navigator.canShare?.({ files })` → `navigator.share({ files })` on iOS PWAs, `<a download>` on Desktop/Android).

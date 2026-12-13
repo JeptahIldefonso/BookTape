@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ImportModal } from './components/import/ImportModal';
 import { AppShell, type NavTab } from './components/layout/AppShell';
+import { PlayerChrome } from './components/player/PlayerChrome';
+import { PlayerProvider } from './components/player/PlayerProvider';
 import { PwaUpdateToast } from './components/pwa/PwaUpdateToast';
 import { StorageWarningBanner } from './components/storage/StorageWarningBanner';
 import {
@@ -13,6 +15,8 @@ import { LibraryPage } from './pages/LibraryPage';
 import { PlaylistsPage } from './pages/PlaylistsPage';
 import { SearchPage } from './pages/SearchPage';
 import { useLibraryStore } from './stores/library-store';
+import { usePlayerStore } from './stores/player-store';
+import type { LibraryItem, TrackChapter } from './types/media';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
@@ -21,6 +25,8 @@ export function App() {
   const [capabilities, setCapabilities] = useState<StorageCapabilities | null>(null);
 
   const loadLibrary = useLibraryStore((s) => s.loadLibrary);
+  const items = useLibraryStore((s) => s.items);
+  const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,8 +44,30 @@ export function App() {
     setActiveTab(tab);
   }
 
+  function handlePlayBookById(itemId: string) {
+    const item = items.find((i) => i.id === itemId);
+    const chapters = chaptersByItem.get(itemId) ?? [];
+    if (!item || chapters.length === 0) return;
+    void usePlayerStore.getState().actions?.playBook(item, chapters);
+  }
+
+  function handlePlayBook(item: LibraryItem, chapter?: TrackChapter) {
+    const chapters = chaptersByItem.get(item.id) ?? [];
+    if (chapters.length === 0) return;
+    void usePlayerStore.getState().actions?.playBook(item, chapters, chapter);
+  }
+
+  function handlePlayPlaylistChapter(
+    item: LibraryItem,
+    chapter: TrackChapter,
+    queueChapters?: TrackChapter[],
+  ) {
+    const queue = queueChapters && queueChapters.length > 0 ? queueChapters : [chapter];
+    void usePlayerStore.getState().actions?.playBook(item, queue, chapter);
+  }
+
   return (
-    <>
+    <PlayerProvider>
       <AppShell
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
@@ -51,24 +79,32 @@ export function App() {
           <BookDetailPage
             itemId={selectedBookId}
             onBack={() => setSelectedBookId(null)}
+            onPlayBook={handlePlayBook}
           />
         ) : activeTab === 'search' ? (
-          <SearchPage onOpenBook={setSelectedBookId} />
+          <SearchPage onOpenBook={setSelectedBookId} onPlayBook={handlePlayBookById} />
         ) : activeTab === 'library' ? (
           <LibraryPage
             onOpenBook={setSelectedBookId}
             onOpenImport={() => setImportOpen(true)}
             onOpenPlaylists={() => handleSelectTab('playlists')}
+            onPlayBook={handlePlayBookById}
           />
         ) : activeTab === 'playlists' ? (
-          <PlaylistsPage onOpenBook={setSelectedBookId} />
+          <PlaylistsPage
+            onOpenBook={setSelectedBookId}
+            onPlayChapter={handlePlayPlaylistChapter}
+          />
         ) : (
           <HomePage
             onOpenBook={setSelectedBookId}
             onOpenImport={() => setImportOpen(true)}
+            onPlayBook={handlePlayBookById}
           />
         )}
       </AppShell>
+
+      <PlayerChrome />
 
       <ImportModal
         open={importOpen}
@@ -81,7 +117,7 @@ export function App() {
         }}
       />
       <PwaUpdateToast />
-    </>
+    </PlayerProvider>
   );
 }
 

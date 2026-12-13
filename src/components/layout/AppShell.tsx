@@ -84,7 +84,7 @@ export function AppShell({ activeTab, onSelectTab, onOpenImport, children }: App
           </button>
         </header>
 
-        <main className="min-w-0 flex-1 overflow-y-auto px-4 py-5 pb-24 md:px-8 md:py-6 md:pb-8">
+        <main className="min-w-0 flex-1 overflow-y-auto px-4 py-5 pb-36 md:px-8 md:py-6 md:pb-28">
           {children}
         </main>
 
