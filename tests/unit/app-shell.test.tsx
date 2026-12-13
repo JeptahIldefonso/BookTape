@@ -49,13 +49,12 @@ describe('Books on Port AppShell & PWA Update Toast', () => {
     expect(primarySidebar.textContent).not.toMatch(/Create new profile|administrator/i);
     expect(primarySidebar.textContent).not.toMatch(/All Media|Video Podcasts/i);
 
-    // No mobile sidebar trigger anywhere in DOM
+    // No mobile sidebar trigger or manual collapse toggle button in hover rail
     expect(screen.queryByRole('button', { name: /Open sidepanel/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Collapse sidebar/i })).not.toBeInTheDocument();
 
-    // Desktop global top header search & sidebar collapse toggle exist without bloating sidebar
+    // Desktop global top header search exists outside sidebar
     expect(screen.getByLabelText('Global desktop search')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
-    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument();
 
     const settingsBtns = screen.getAllByRole('button', { name: /^Settings$/i });
     const firstSettings = settingsBtns[0];

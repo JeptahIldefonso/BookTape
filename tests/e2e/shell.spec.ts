@@ -28,11 +28,17 @@ test.describe('Slice 0 App Shell Smoke', () => {
       await expect(page.locator('header[aria-label="Desktop top header"]')).toBeHidden();
       await expect(page.getByRole('button', { name: /Open sidepanel/i })).toHaveCount(0);
     } else {
-      await expect(page.locator('aside[aria-label="Primary sidebar"]')).toBeVisible();
+      const sidebar = page.locator('aside[aria-label="Primary sidebar"]');
+      await expect(sidebar).toBeVisible();
       await expect(page.locator('header[aria-label="Desktop top header"]')).toBeVisible();
-      await page.getByRole('button', { name: 'Collapse sidebar' }).click();
-      await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
-      await page.getByRole('button', { name: 'Expand sidebar' }).click();
+      // Hover-to-expand rail grows smoothly from 64px to 240px on pointer hover
+      const collapsedBox = await sidebar.boundingBox();
+      expect(collapsedBox?.width).toBeLessThan(80);
+      await sidebar.hover();
+      await expect
+        .poll(async () => (await sidebar.boundingBox())?.width ?? 0)
+        .toBeGreaterThan(200);
+      await page.mouse.move(600, 100);
     }
 
     await page.locator('button:visible', { hasText: /^Library$/i }).first().click();
