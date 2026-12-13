@@ -11,12 +11,17 @@ import {
   scanInputFiles,
   type ScannedImportSession,
 } from './import-ops';
+import { configure } from '@zip.js/zip.js';
 import {
   deleteOpfsDirectory,
   readTypedOpfsFile,
   writeStreamAtomicSync,
   type OpfsDirHandleLike,
 } from './opfs-ops';
+
+// media-worker already runs off the main thread; disable nested codec child workers
+// which fail in bundled ES module workers across Vite/Safari/restricted CSP builds.
+configure({ useWebWorkers: false });
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -171,7 +176,26 @@ async function handleWorkerMessage(req: WorkerRequest): Promise<void> {
     }
   } catch (err) {
     const errorName = err instanceof Error ? err.name : 'WorkerError';
-    const errorMessage = err instanceof Error ? err.message : String(err);
+    const rawMsg =
+      err instanceof Error
+        ? err.message
+        : err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+          ? err.message
+          : typeof err === 'string'
+            ? err
+            : '';
+
+    let errorMessage = rawMsg && rawMsg !== 'undefined' ? rawMsg : '';
+    if (errorName === 'QuotaExceededError') {
+      errorMessage =
+        'Device storage quota exceeded (or Private/Incognito storage cap reached). Free space or exit Private mode and retry.';
+    } else if (!errorMessage) {
+      errorMessage =
+        req.type === 'EXPORT_BOOK_ZIP'
+          ? `ZIP export stopped unexpectedly (${errorName}). Ensure sufficient free device space or export individual chapters.`
+          : `Transfer stopped unexpectedly (${errorName}; storage quota or Private/Incognito memory limit may have been reached). Tap Retry Remaining Chapters or exit Private mode.`;
+    }
+
     const reply: WorkerResponse = {
       id: req.id,
       ok: false,

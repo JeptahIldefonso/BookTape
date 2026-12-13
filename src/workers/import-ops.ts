@@ -328,6 +328,17 @@ export async function scanInputFiles(
     }
 
     let totalDur = meta?.format.duration ?? 0;
+    if (
+      params.sizeBytes > sampleBlob.size &&
+      !meta?.format.numberOfSamples &&
+      meta?.format.bitrate &&
+      meta.format.bitrate > 0
+    ) {
+      const bitrateEstimatedSec = (params.sizeBytes * 8) / meta.format.bitrate;
+      if (totalDur <= 0 || totalDur < bitrateEstimatedSec * 0.5) {
+        totalDur = bitrateEstimatedSec;
+      }
+    }
     const m4bChapters: Array<{ title: string; startTimeSec: number; endTimeSec: number }> = [];
     if (meta?.common.chapters && meta.common.chapters.length > 1) {
       for (let i = 0; i < meta.common.chapters.length; i += 1) {
@@ -464,16 +475,32 @@ export async function scanInputFiles(
     const suggestedCategory: MediaCategory =
       manifest?.mediaCategory ?? (anyVideo ? 'podcast_video' : 'audiobook');
 
+    const rawSuggestedTitle =
+      manifest?.title ??
+      suggestedTitle ??
+      inferTitleFromZipOrFiles(
+        files,
+        sortedReady.map((r) => r.originalPath),
+      );
+    let finalSuggestedTitle = rawSuggestedTitle;
+    let finalSuggestedAuthor = manifest?.author ?? suggestedAuthor ?? null;
+
+    if (!finalSuggestedAuthor && !files.some((f) => isZipFile(f)) && sortedReady.length === 1) {
+      const sepIdx = rawSuggestedTitle.indexOf(' - ');
+      if (sepIdx > 1 && sepIdx < 50) {
+        const leftPart = rawSuggestedTitle.slice(0, sepIdx).trim();
+        const rightPart = rawSuggestedTitle.slice(sepIdx + 3).trim();
+        if (rightPart && !/^(?:ch(?:apter)?\s*|part\s*)?\d+$/i.test(leftPart)) {
+          finalSuggestedAuthor = leftPart;
+          finalSuggestedTitle = rightPart;
+        }
+      }
+    }
+
     const report: ImportScanReport = {
       scanId,
-      suggestedTitle:
-        manifest?.title ??
-        suggestedTitle ??
-        inferTitleFromZipOrFiles(
-          files,
-          sortedReady.map((r) => r.originalPath),
-        ),
-      suggestedAuthor: manifest?.author ?? suggestedAuthor ?? 'Unknown Author',
+      suggestedTitle: finalSuggestedTitle,
+      suggestedAuthor: finalSuggestedAuthor ?? 'Unknown Author',
       suggestedYear: manifest?.year ?? suggestedYear ?? null,
       suggestedCategory,
       coverPreviewBlobUrl: null,

@@ -121,6 +121,13 @@ export async function saveItemWithChapters(
   const tx = db.transaction(['items', 'chapters'], 'readwrite');
   await tx.objectStore('items').put(item);
   const chapterStore = tx.objectStore('chapters');
+  const existingKeys = await chapterStore.index('itemId').getAllKeys(item.id);
+  const nextIds = new Set(chapters.map((ch) => ch.id));
+  for (const key of existingKeys) {
+    if (!nextIds.has(String(key))) {
+      await chapterStore.delete(key);
+    }
+  }
   for (const chapter of chapters) {
     await chapterStore.put(chapter);
   }

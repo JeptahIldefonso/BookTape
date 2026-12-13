@@ -134,4 +134,26 @@ describe('IndexedDB repositories', () => {
     await deletePlaylist('pl-1');
     expect(await listPlaylists()).toEqual([]);
   });
+
+  it('removes stale chapters when saveItemWithChapters replaces an existing item chapter list', async () => {
+    const item = makeItem({ id: 'book-replace', fingerprint: 'fp-replace' });
+    await saveItemWithChapters(item, makeChapters('book-replace'));
+    expect(await listChaptersByItem('book-replace')).toHaveLength(2);
+
+    const firstChapter = makeChapters('book-replace')[0];
+    expect(firstChapter).toBeDefined();
+    if (!firstChapter) return;
+    const replacementOnly = [
+      {
+        ...firstChapter,
+        id: 'book-replace-new-ch1',
+        title: 'Revised Opening',
+      },
+    ];
+    await saveItemWithChapters({ ...item, chapterCount: 1 }, replacementOnly);
+
+    const stored = await listChaptersByItem('book-replace');
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.id).toBe('book-replace-new-ch1');
+  });
 });

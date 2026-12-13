@@ -57,6 +57,19 @@ export function SearchPage({
     query,
   });
 
+  const allCategoryResults =
+    category === 'all'
+      ? results
+      : filterLibraryItems(items, progressByItem, chaptersByItem, {
+          category: 'all',
+          progress: 'all',
+          author: 'all',
+          year: 'all',
+          query,
+        });
+
+  const activeCategoryLabel = BROWSE_TILES.find((tile) => tile.id === category)?.label ?? category;
+
   return (
     <section className="space-y-6">
       <div className="space-y-3">
@@ -156,23 +169,63 @@ export function SearchPage({
       ) : null}
 
       {results.length === 0 ? (
-        <p className="text-sm text-text-secondary">
-          {items.length === 0
-            ? 'Your library is empty. Import a book or podcast first.'
-            : `No matches found for "${query}".`}
-        </p>
+        <div className="space-y-3 rounded-xl border border-line bg-surface p-4">
+          <p className="text-sm text-text-secondary">
+            {items.length === 0
+              ? 'Your library is empty. Import a book or podcast first.'
+              : !query.trim() && category !== 'all'
+                ? `No items in ${activeCategoryLabel} yet.`
+                : category !== 'all'
+                  ? `No matches found for "${query}" in ${activeCategoryLabel}.`
+                  : `No matches found for "${query}".`}
+          </p>
+          {category !== 'all' && allCategoryResults.length > 0 && onSelectCategory ? (
+            <button
+              type="button"
+              onClick={() => onSelectCategory('all')}
+              className="min-h-11 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+            >
+              Show {allCategoryResults.length}{' '}
+              {query.trim()
+                ? allCategoryResults.length === 1
+                  ? 'match'
+                  : 'matches'
+                : allCategoryResults.length === 1
+                  ? 'item'
+                  : 'items'}{' '}
+              across All Media
+            </button>
+          ) : null}
+        </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {results.map((item) => (
-            <BookCard
-              key={item.id}
-              item={item}
-              chapters={chaptersByItem.get(item.id) ?? []}
-              progress={progressByItem.get(item.id)}
-              onOpen={onOpenBook}
-              onPlay={onPlayBook}
-            />
-          ))}
+        <div className="space-y-3">
+          {category !== 'all' && allCategoryResults.length > results.length && onSelectCategory ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs">
+              <span className="text-text-secondary">
+                Showing {results.length} in {activeCategoryLabel} ({allCategoryResults.length} total
+                across All Media).
+              </span>
+              <button
+                type="button"
+                onClick={() => onSelectCategory('all')}
+                className="font-semibold text-accent hover:underline"
+              >
+                Show All Media
+              </button>
+            </div>
+          ) : null}
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {results.map((item) => (
+              <BookCard
+                key={item.id}
+                item={item}
+                chapters={chaptersByItem.get(item.id) ?? []}
+                progress={progressByItem.get(item.id)}
+                onOpen={onOpenBook}
+                onPlay={onPlayBook}
+              />
+            ))}
+          </div>
         </div>
       )}
     </section>

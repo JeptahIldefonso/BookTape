@@ -1,4 +1,5 @@
 import { RefreshCw, X } from 'lucide-react';
+import { useEffect } from 'react';
 import { usePwaStore } from '../../stores/pwa-store';
 
 export function PwaUpdateToast() {
@@ -6,6 +7,16 @@ export function PwaUpdateToast() {
   const offlineReady = usePwaStore((state) => state.offlineReady);
   const applyUpdate = usePwaStore((state) => state.applyUpdate);
   const dismiss = usePwaStore((state) => state.dismiss);
+
+  useEffect(() => {
+    if (!offlineReady || needRefresh) return;
+    const timer = window.setTimeout(() => {
+      dismiss();
+    }, 4000);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [offlineReady, needRefresh, dismiss]);
 
   if (!needRefresh && !offlineReady) {
     return null;
@@ -15,7 +26,7 @@ export function PwaUpdateToast() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 right-4 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-text-primary shadow-2xl md:bottom-6"
+      className="fixed bottom-36 right-4 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-text-primary shadow-2xl md:bottom-24 md:right-6"
     >
       <RefreshCw className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
       <p className="flex-1">

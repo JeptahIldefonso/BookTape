@@ -165,25 +165,42 @@ export function classifyImportFile(originalPath: string, sizeBytes: number): Fil
   };
 }
 
+function hasCompleteUniqueTrackTags<
+  T extends Pick<ScannedImportEntry, 'detectedDiscNumber' | 'detectedTrackNumber'>,
+>(entries: ReadonlyArray<T>): boolean {
+  if (entries.length === 0) return false;
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (entry.detectedTrackNumber === null || !Number.isFinite(entry.detectedTrackNumber)) {
+      return false;
+    }
+    const key = `${entry.detectedDiscNumber ?? 1}:${entry.detectedTrackNumber}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
+}
+
 export function sortImportEntriesNaturally<
   T extends Pick<
     ScannedImportEntry,
     'detectedDiscNumber' | 'detectedTrackNumber' | 'originalPath'
   >,
 >(entries: T[]): T[] {
+  const useTagOrder = hasCompleteUniqueTrackTags(entries);
   return [...entries].sort((a, b) => {
-    const aDisc = a.detectedDiscNumber ?? 1;
-    const bDisc = b.detectedDiscNumber ?? 1;
-    if (aDisc !== bDisc) {
-      return aDisc - bDisc;
+    if (useTagOrder) {
+      const aDisc = a.detectedDiscNumber ?? 1;
+      const bDisc = b.detectedDiscNumber ?? 1;
+      if (aDisc !== bDisc) {
+        return aDisc - bDisc;
+      }
+      const aTrack = a.detectedTrackNumber ?? 0;
+      const bTrack = b.detectedTrackNumber ?? 0;
+      if (aTrack !== bTrack) {
+        return aTrack - bTrack;
+      }
     }
-    const aTrack = a.detectedTrackNumber;
-    const bTrack = b.detectedTrackNumber;
-    if (aTrack !== null && bTrack !== null && aTrack !== bTrack) {
-      return aTrack - bTrack;
-    }
-    if (aTrack !== null && bTrack === null) return -1;
-    if (aTrack === null && bTrack !== null) return 1;
     return naturalCollator.compare(a.originalPath, b.originalPath);
   });
 }

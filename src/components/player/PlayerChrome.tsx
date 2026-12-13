@@ -145,8 +145,10 @@ export function PlayerChrome() {
 
   return (
     <>
-      {/* Mobile Sticky Mini-Player (Zero heavy GPU blur lag, crisp 24/7 legibility) */}
-      <div className="fixed inset-x-2.5 bottom-[calc(4.15rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-xl border border-line bg-surface/95 shadow-lg md:hidden">
+      {!expanded ? (
+        <>
+          {/* Mobile Sticky Mini-Player (Zero heavy GPU blur lag, crisp 24/7 legibility) */}
+          <div className="fixed inset-x-2.5 bottom-[calc(4.15rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-xl border border-line bg-surface/95 shadow-lg md:hidden">
         <div className="flex items-center gap-2.5 px-2.5 py-1.5">
           <button
             type="button"
@@ -341,6 +343,8 @@ export function PlayerChrome() {
           </button>
         </div>
       </footer>
+        </>
+      ) : null}
 
       {/* Expandable Full-Screen Now Playing Sheet */}
       {expanded ? (

@@ -15,6 +15,8 @@ import { formatDurationHuman, formatTimestamp } from '../lib/library/filters';
 import { useLibraryStore } from '../stores/library-store';
 import type { LibraryItem, TrackChapter } from '../types/media';
 
+const EMPTY_CHAPTERS: TrackChapter[] = [];
+
 interface BookDetailPageProps {
   itemId: string;
   onBack: () => void;
@@ -31,7 +33,7 @@ export function BookDetailPage({
   onExportChapter,
 }: BookDetailPageProps) {
   const item = useLibraryStore((s) => s.items.find((i) => i.id === itemId));
-  const chapters = useLibraryStore((s) => s.chaptersByItem.get(itemId) ?? []);
+  const chapters = useLibraryStore((s) => s.chaptersByItem.get(itemId) ?? EMPTY_CHAPTERS);
   const progress = useLibraryStore((s) => s.progressByItem.get(itemId));
   const playlists = useLibraryStore((s) => s.playlists);
   const setCompletionState = useLibraryStore((s) => s.setCompletionState);

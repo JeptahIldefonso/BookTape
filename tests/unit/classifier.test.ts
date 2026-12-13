@@ -96,6 +96,41 @@ describe('zero-drop import classifier & natural sorting', () => {
     expect(sorted.map((e) => e.fileName)).toEqual(['ch1.mp3', 'ch2.mp3', 'ch10.mp3']);
   });
 
+  it('falls back to natural path ordering when ID3 track tags are only partially present', () => {
+    const mk = (fileName: string, track: number | null): ScannedImportEntry => ({
+      tempId: fileName,
+      originalPath: `Kant/${fileName}`,
+      fileName,
+      sizeBytes: 100,
+      mimeType: 'audio/mpeg',
+      status: 'ready',
+      reason: null,
+      detectedDiscNumber: null,
+      detectedTrackNumber: track,
+      detectedTitle: fileName,
+      detectedDurationSec: 60,
+      hasVideo: false,
+    });
+
+    // Matches real LibriVox archive where chapters 05 & 09 have ID3 track tags while 01, 02, 44 do not
+    const entries = [
+      mk('critique_09_kant.mp3', 9),
+      mk('critique_44_kant.mp3', null),
+      mk('critique_02_kant.mp3', null),
+      mk('critique_05_kant.mp3', 5),
+      mk('critique_01_kant.mp3', null),
+    ];
+
+    const sorted = sortImportEntriesNaturally(entries);
+    expect(sorted.map((e) => e.fileName)).toEqual([
+      'critique_01_kant.mp3',
+      'critique_02_kant.mp3',
+      'critique_05_kant.mp3',
+      'critique_09_kant.mp3',
+      'critique_44_kant.mp3',
+    ]);
+  });
+
   it('computes order-independent fingerprint for duplicate detection', async () => {
     const a = await computeImportFingerprint([
       { name: 'ch2.mp3', size: 200 },

@@ -1,9 +1,11 @@
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDatabaseForTests, saveItemWithChapters } from '../../src/lib/storage/db';
+import { BookDetailPage } from '../../src/pages/BookDetailPage';
 import { LibraryPage } from '../../src/pages/LibraryPage';
 import { PlaylistsPage } from '../../src/pages/PlaylistsPage';
+import { SearchPage } from '../../src/pages/SearchPage';
 import { useLibraryStore } from '../../src/stores/library-store';
 import type { LibraryItem, TrackChapter } from '../../src/types/media';
 
@@ -128,6 +130,36 @@ describe('LibraryPage and PlaylistsPage', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Night Walk')).toBeInTheDocument();
+    });
+  });
+
+  it('offers one-click fallback to All Media when Search category filter hides matches', () => {
+    const onSelectCategory = vi.fn();
+    render(
+      <SearchPage
+        category="podcasts"
+        query="Dracula"
+        onQueryChange={() => {}}
+        onSelectCategory={onSelectCategory}
+        onOpenBook={() => {}}
+      />,
+    );
+
+    expect(screen.getByText(/No matches found for "Dracula" in Podcasts/i)).toBeInTheDocument();
+    const resetBtn = screen.getByRole('button', { name: /Show 1 match across All Media/i });
+    fireEvent.click(resetBtn);
+    expect(onSelectCategory).toHaveBeenCalledWith('all');
+  });
+
+  it('deletes a book from BookDetailPage cleanly without snapshot loop errors', async () => {
+    const onBack = vi.fn();
+    render(<BookDetailPage itemId="book-a" onBack={onBack} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete book' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
+
+    await waitFor(() => {
+      expect(onBack).toHaveBeenCalledTimes(1);
     });
   });
 });

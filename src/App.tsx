@@ -73,6 +73,13 @@ export function App() {
     }
   }
 
+  function handleGlobalSearchChange(nextQuery: string) {
+    setSearchQuery(nextQuery);
+    if (nextQuery.trim().length > 0 && globalCategory !== 'all') {
+      setGlobalCategory('all');
+    }
+  }
+
   function handleSelectLibraryPreset(preset: Omit<LibraryPreset, 'nonce'>) {
     setSelectedBookId(null);
     setLibraryPreset((prev) => ({ ...preset, nonce: prev.nonce + 1 }));
@@ -157,7 +164,7 @@ export function App() {
         activeTab={activeTab}
         activeCategory={globalCategory}
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={handleGlobalSearchChange}
         onSelectCategory={handleSelectGlobalCategory}
         onSelectTab={handleSelectTab}
         onSelectLibraryPreset={handleSelectLibraryPreset}

@@ -116,11 +116,14 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
       setCategory(result.report.suggestedCategory);
       setOrderedTracks(result.report.readyTracks);
       setDuplicateMode('new');
+      setActiveItemId(null);
+      setProgress(null);
       setShowSkipped(result.report.ignoredOrUnsupported.length > 0);
       setPhase('preview');
     } catch (err) {
       if (scanCancelledRef.current) return;
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to inspect files.');
+      const msg = err instanceof Error ? err.message : '';
+      setErrorMsg(msg && msg !== 'undefined' ? msg : 'Failed to inspect selected files.');
       setPhase('error');
     }
   }
@@ -149,6 +152,16 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
     void requestPersistentStorage();
     const releaseWakeLock = await acquireScreenWakeLock();
 
+    function completeImportReset(importedItem: LibraryItem) {
+      committedResultRef.current = null;
+      setReport(null);
+      setActiveItemId(null);
+      setDuplicateMode('new');
+      setProgress(null);
+      setPhase('pick');
+      onImported(importedItem);
+    }
+
     try {
       // If OPFS commit already succeeded and only IDB write failed earlier, retry saving IDB directly
       if (committedResultRef.current) {
@@ -156,11 +169,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
           committedResultRef.current.item,
           committedResultRef.current.chapters,
         );
-        const saved = committedResultRef.current.item;
-        committedResultRef.current = null;
-        setReport(null);
-        setPhase('pick');
-        onImported(saved);
+        completeImportReset(committedResultRef.current.item);
         return;
       }
 
@@ -199,9 +208,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
         };
         await saveItemWithChapters(updatedExisting, existingChapters);
         await discardScanInWorker(report.scanId).catch(() => {});
-        setReport(null);
-        setPhase('pick');
-        onImported(updatedExisting);
+        completeImportReset(updatedExisting);
         return;
       }
 
@@ -241,6 +248,9 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
         await saveItemWithChapters(updatedItem, merged);
         committedResultRef.current = null;
         setReport(null);
+        setActiveItemId(null);
+        setDuplicateMode('new');
+        setProgress(null);
         setPhase('pick');
         onImported(updatedItem);
         return;
@@ -250,10 +260,18 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
       await saveItemWithChapters(item, chapters);
       committedResultRef.current = null;
       setReport(null);
+      setActiveItemId(null);
+      setDuplicateMode('new');
+      setProgress(null);
       setPhase('pick');
       onImported(item);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Transfer failed.');
+      const msg = err instanceof Error ? err.message : '';
+      setErrorMsg(
+        msg && msg !== 'undefined'
+          ? msg
+          : 'Transfer interrupted (device storage quota or Private Browsing limit may be reached).',
+      );
       setPhase('error');
     } finally {
       await releaseWakeLock();
