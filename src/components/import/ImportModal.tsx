@@ -290,7 +290,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
               <div
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={handleDrop}
-                className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-line bg-base/60 p-8 text-center"
+                className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-line bg-canvas/60 p-8 text-center"
               >
                 <Upload className="h-8 w-8 text-accent" aria-hidden="true" />
                 <p className="mt-3 text-base font-semibold">
@@ -330,7 +330,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
               </button>
 
               {showPhoneTip ? (
-                <div className="rounded-xl border border-line bg-base p-4 text-xs leading-relaxed text-text-secondary">
+                <div className="rounded-xl border border-line bg-canvas p-4 text-xs leading-relaxed text-text-secondary">
                   <p className="font-semibold text-text-primary">Phone Files Picker Guide</p>
                   <ul className="mt-2 list-disc space-y-1 pl-4">
                     <li>
@@ -360,7 +360,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
 
           {phase === 'preview' && report ? (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-base p-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-canvas p-3 text-xs">
                 <span className="flex items-center gap-1.5 font-semibold text-accent">
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                   {orderedTracks.length} ready
@@ -424,7 +424,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
               ) : null}
 
               <div className="grid gap-3 md:grid-cols-[96px_1fr]">
-                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl bg-base">
+                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl bg-canvas">
                   {report.coverPreviewBlobUrl ? (
                     <img
                       src={report.coverPreviewBlobUrl}
@@ -441,7 +441,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                     <input
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-line bg-base px-3 py-2 text-sm text-text-primary"
+                      className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-text-primary"
                     />
                   </label>
                   <label className="block text-xs">
@@ -449,7 +449,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                     <input
                       value={author}
                       onChange={(e) => setAuthor(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-line bg-base px-3 py-2 text-sm text-text-primary"
+                      className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-text-primary"
                     />
                   </label>
                   <label className="block text-xs">
@@ -459,7 +459,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                       onChange={(e) => setYearInput(e.target.value)}
                       placeholder="e.g. 2024"
                       inputMode="numeric"
-                      className="mt-1 w-full rounded-lg border border-line bg-base px-3 py-2 text-sm text-text-primary"
+                      className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-text-primary"
                     />
                   </label>
                   <label className="block text-xs">
@@ -467,7 +467,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                     <select
                       value={category}
                       onChange={(e) => setCategory(e.target.value as MediaCategory)}
-                      className="mt-1 w-full rounded-lg border border-line bg-base px-3 py-2 text-sm text-text-primary"
+                      className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-text-primary"
                     >
                       <option value="audiobook">Audiobook</option>
                       <option value="music">Music / Album</option>
@@ -486,7 +486,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                   {orderedTracks.map((track, idx) => (
                     <div
                       key={track.tempId}
-                      className="flex items-center gap-2 rounded-lg border border-line bg-base px-3 py-2 text-xs"
+                      className="flex items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
                     >
                       <span className="w-6 shrink-0 tabular-nums text-text-secondary">
                         {idx + 1}.
@@ -531,7 +531,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                     Chapter {progress.completedCount} of {progress.totalCount} ·{' '}
                     {progress.currentFileName}
                   </p>
-                  <div className="mx-auto h-2 w-full max-w-sm overflow-hidden rounded-full bg-base">
+                  <div className="mx-auto h-2 w-full max-w-sm overflow-hidden rounded-full bg-canvas">
                     <div
                       className="h-full bg-accent transition-all"
                       style={{

@@ -41,9 +41,9 @@ export function SettingsPage() {
               <Palette className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-semibold">Appearance</h2>
+              <h2 className="text-base font-semibold text-text-primary">Appearance</h2>
               <p className="text-xs text-text-secondary">
-                Current theme: {theme === 'light' ? 'Light Mode (Navy Blue)' : 'Dark Mode (Cosmic Latte)'}
+                Current theme: {theme === 'light' ? 'Light Mode (Dark Navy Blue)' : 'Dark Mode (Cosmic Latte)'}
               </p>
             </div>
           </div>
@@ -58,7 +58,7 @@ export function SettingsPage() {
             <HardDrive className="h-4 w-4" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h2 className="text-base font-semibold">Offline Device Storage</h2>
+            <h2 className="text-base font-semibold text-text-primary">Offline Device Storage</h2>
             <p className="text-xs text-text-secondary">
               {estimate.usageBytes !== null
                 ? `${formatBytesHuman(estimate.usageBytes)}${
@@ -77,10 +77,10 @@ export function SettingsPage() {
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h2 className="text-base font-semibold">Books on Port</h2>
+            <h2 className="text-base font-semibold text-text-primary">Books on Port</h2>
             <p className="text-xs text-text-secondary">
-              v1.0 Local-First Offline PWA. All imported `.zip`, audio, and video files stay
-              privately inside your device storage.
+              v1.0 Local-First Offline PWA. All imported .zip, audio, and video files stay privately
+              inside your device storage.
             </p>
           </div>
         </div>

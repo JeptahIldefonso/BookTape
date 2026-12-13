@@ -107,7 +107,7 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
                           aria-label="Edit playlist name"
                           value={editingName}
                           onChange={(e) => setEditingName(e.target.value)}
-                          className="min-h-11 flex-1 rounded-lg border border-line bg-base px-3 text-sm text-text-primary"
+                          className="min-h-11 flex-1 rounded-lg border border-line bg-canvas px-3 text-sm text-text-primary"
                         />
                         <button
                           type="button"
@@ -173,7 +173,7 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
                     {resolvedTracks.map(({ item, chapter }, idx) => (
                       <div
                         key={chapter.id}
-                        className="flex items-center gap-1 rounded-lg bg-base/60 px-3 py-2 text-xs"
+                        className="flex items-center gap-1 rounded-lg bg-canvas/60 px-3 py-2 text-xs"
                       >
                         <button
                           type="button"

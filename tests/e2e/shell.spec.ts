@@ -55,6 +55,14 @@ test.describe('Slice 0 App Shell Smoke', () => {
     await page.locator('button[aria-label="Switch to light mode"]:visible').first().click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(244, 243, 239)');
+    await expect(page.getByRole('heading', { name: 'Appearance' })).toHaveCSS(
+      'color',
+      'rgb(17, 24, 39)',
+    );
+    await expect(page.getByRole('tab', { name: 'All' })).toHaveCSS(
+      'background-color',
+      'rgb(11, 29, 72)',
+    );
 
     const lightOverflow = await page.evaluate(() => {
       return document.documentElement.scrollWidth > document.documentElement.clientWidth;

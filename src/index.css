@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --color-base: #121212;
+  --color-canvas: #121212;
   --color-surface: #181818;
   --color-surface-hover: #282828;
   --color-dock: #141416;
@@ -34,7 +34,7 @@
 
 html[data-theme='light'] {
   color-scheme: light;
-  --color-base: #F4F3EF;
+  --color-canvas: #F4F3EF;
   --color-surface: #FFFFFF;
   --color-surface-hover: #EAE8E1;
   --color-dock: #FFFFFF;
@@ -42,8 +42,8 @@ html[data-theme='light'] {
   --color-line: rgba(15, 23, 42, 0.11);
   --color-tint: rgba(15, 23, 42, 0.05);
   --color-tint-strong: rgba(15, 23, 42, 0.09);
-  --color-accent: #1E3A8A;
-  --color-accent-hover: #172554;
+  --color-accent: #0B1D48;
+  --color-accent-hover: #142F6E;
   --color-on-accent: #FFFFFF;
   --color-contrast: #0F172A;
   --color-on-contrast: #FFFFFF;
@@ -72,7 +72,7 @@ html[data-theme='dark'] {
   body,
   #root {
     height: 100%;
-    background-color: var(--color-base);
+    background-color: var(--color-canvas);
     color: var(--color-text-primary);
     font-family: var(--font-sans);
   }

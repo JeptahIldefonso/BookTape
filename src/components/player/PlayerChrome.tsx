@@ -348,7 +348,7 @@ export function PlayerChrome() {
           role="dialog"
           aria-modal="true"
           aria-label="Now Playing"
-          className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-base px-5 pb-8 pt-4"
+          className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-canvas px-5 pb-8 pt-4"
         >
           <div className="mx-auto flex w-full max-w-xl items-center justify-between">
             <button

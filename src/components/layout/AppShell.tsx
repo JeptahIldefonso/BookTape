@@ -84,7 +84,7 @@ export function AppShell({
   const quickPlaylists = playlists.slice(0, 3);
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-base text-text-primary">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-canvas text-text-primary">
       {/* Desktop Top Global Header (PC >= 768px only) */}
       <header
         aria-label="Desktop top header"
@@ -310,7 +310,7 @@ export function AppShell({
           {/* Global Top Filter Bar: All | Music | Podcasts | Audiobooks ONLY */}
           <header
             aria-label="Global media filter bar"
-            className="no-scrollbar sticky top-0 z-20 flex shrink-0 items-center gap-2 overflow-x-auto bg-base/95 px-4 py-2.5 md:bg-transparent md:px-6 md:pt-3 md:pb-2"
+            className="no-scrollbar sticky top-0 z-20 flex shrink-0 items-center gap-2 overflow-x-auto bg-canvas/95 px-4 py-2.5 md:bg-transparent md:px-6 md:pt-3 md:pb-2"
           >
             <div role="tablist" aria-label="Global media filter" className="flex items-center gap-2">
               {GLOBAL_CATEGORY_CHIPS.map((chip) => {
@@ -414,7 +414,7 @@ export function AppShell({
       {/* Transparent Mobile Bottom Navigation ONLY (< 768px, Zero Sidepanel on Phone) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around bg-gradient-to-t from-base via-base/95 to-transparent px-1 pt-5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around bg-gradient-to-t from-canvas via-canvas/95 to-transparent px-1 pt-5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
       >
         <button
           type="button"
