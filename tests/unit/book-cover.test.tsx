@@ -13,7 +13,7 @@ describe('BookCover pastel genre fallback thumbnails', () => {
     );
     const bookEl = screen.getByLabelText('Audiobook default thumbnail');
     expect(bookEl.dataset.genre).toBe('audiobook');
-    expect(bookEl.className).toContain('#F7E5D0');
+    expect(bookEl.className).toContain('bg-gradient-to-br');
     expect(bookEl).toHaveTextContent('Audiobook');
 
     rerender(
@@ -21,7 +21,7 @@ describe('BookCover pastel genre fallback thumbnails', () => {
     );
     const musicEl = screen.getByLabelText('Music default thumbnail');
     expect(musicEl.dataset.genre).toBe('music');
-    expect(musicEl.className).toContain('#E7E0FA');
+    expect(musicEl.className).toContain('bg-gradient-to-br');
     expect(musicEl).toHaveTextContent('Music');
 
     rerender(
@@ -34,7 +34,7 @@ describe('BookCover pastel genre fallback thumbnails', () => {
     );
     const audioPodEl = screen.getByLabelText('Podcast default thumbnail');
     expect(audioPodEl.dataset.genre).toBe('podcast_audio');
-    expect(audioPodEl.className).toContain('#DCEEFB');
+    expect(audioPodEl.className).toContain('bg-gradient-to-br');
     expect(audioPodEl).toHaveTextContent('Podcast');
 
     rerender(
@@ -47,7 +47,7 @@ describe('BookCover pastel genre fallback thumbnails', () => {
     );
     const videoPodEl = screen.getByLabelText('Video default thumbnail');
     expect(videoPodEl.dataset.genre).toBe('podcast_video');
-    expect(videoPodEl.className).toContain('#FADEE8');
+    expect(videoPodEl.className).toContain('bg-gradient-to-br');
     expect(videoPodEl).toHaveTextContent('Video');
   });
 });

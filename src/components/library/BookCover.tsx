@@ -3,47 +3,84 @@ import { useEffect, useState } from 'react';
 import { readOpfsFile } from '../../lib/storage/opfs-client';
 import type { MediaCategory, MediaSourceRef } from '../../types/media';
 
-interface GenreVisual {
-  label: string;
+interface PastelPalette {
   surfaceClass: string;
   inkClass: string;
   pillClass: string;
-  Icon: typeof BookOpen;
 }
 
-const GENRE_VISUALS: Record<MediaCategory, GenreVisual> = {
-  audiobook: {
-    label: 'Audiobook',
-    surfaceClass: 'bg-gradient-to-br from-[#F7E5D0] to-[#EAD0B3]',
-    inkClass: 'text-[#693D19]',
-    pillClass: 'bg-[#E3C19D] text-[#542E10]',
-    Icon: BookOpen,
+const PASTEL_PALETTES: ReadonlyArray<PastelPalette> = [
+  // Pastel Hot Pink
+  {
+    surfaceClass: 'bg-gradient-to-br from-[#FFCEE6] to-[#F9A8D4]',
+    inkClass: 'text-[#831843]',
+    pillClass: 'bg-[#F472B6]/45 text-[#6D1036]',
   },
-  music: {
-    label: 'Music',
+  // Pastel Lavender
+  {
     surfaceClass: 'bg-gradient-to-br from-[#E7E0FA] to-[#D4C7F3]',
     inkClass: 'text-[#3F287B]',
     pillClass: 'bg-[#C6B6EE] text-[#2F1B63]',
-    Icon: Music,
   },
-  podcast_audio: {
-    label: 'Podcast',
+  // Pastel Peach
+  {
+    surfaceClass: 'bg-gradient-to-br from-[#FDE4CF] to-[#F7C59F]',
+    inkClass: 'text-[#693D19]',
+    pillClass: 'bg-[#F0B78D] text-[#542E10]',
+  },
+  // Pastel Sky
+  {
     surfaceClass: 'bg-gradient-to-br from-[#DCEEFB] to-[#C2DDF4]',
     inkClass: 'text-[#164A6D]',
     pillClass: 'bg-[#AED2EE] text-[#0E3854]',
-    Icon: Mic,
   },
-  podcast_video: {
-    label: 'Video',
-    surfaceClass: 'bg-gradient-to-br from-[#FADEE8] to-[#EEC2D2]',
-    inkClass: 'text-[#72213F]',
-    pillClass: 'bg-[#E5AFC2] text-[#5A1530]',
-    Icon: Film,
+  // Pastel Mint
+  {
+    surfaceClass: 'bg-gradient-to-br from-[#D7F7EB] to-[#B0EBD5]',
+    inkClass: 'text-[#115E49]',
+    pillClass: 'bg-[#99DFC4] text-[#0B4535]',
   },
+  // Pastel Rose Coral
+  {
+    surfaceClass: 'bg-gradient-to-br from-[#FFE0E6] to-[#FBB6C6]',
+    inkClass: 'text-[#7F1D3A]',
+    pillClass: 'bg-[#F59BB1] text-[#611129]',
+  },
+];
+
+const GENRE_META: Record<MediaCategory, { label: string; Icon: typeof BookOpen; defaultIndex: number }> = {
+  audiobook: { label: 'Audiobook', Icon: BookOpen, defaultIndex: 0 },
+  music: { label: 'Music', Icon: Music, defaultIndex: 1 },
+  podcast_audio: { label: 'Podcast', Icon: Mic, defaultIndex: 3 },
+  podcast_video: { label: 'Video', Icon: Film, defaultIndex: 5 },
 };
 
-export function GenreCoverFallback({ mediaCategory }: { mediaCategory: MediaCategory }) {
-  const { label, surfaceClass, inkClass, pillClass, Icon } = GENRE_VISUALS[mediaCategory];
+function hashSeed(input: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+export function GenreCoverFallback({
+  mediaCategory,
+  title = '',
+}: {
+  mediaCategory: MediaCategory;
+  title?: string;
+}) {
+  const { label, Icon, defaultIndex } = GENRE_META[mediaCategory];
+  const paletteIndex = title.trim()
+    ? hashSeed(`${mediaCategory}:${title.trim().toLowerCase()}`) % PASTEL_PALETTES.length
+    : defaultIndex;
+  const palette = PASTEL_PALETTES[paletteIndex] ?? {
+    surfaceClass: 'bg-gradient-to-br from-[#FFCEE6] to-[#F9A8D4]',
+    inkClass: 'text-[#831843]',
+    pillClass: 'bg-[#F472B6]/45 text-[#6D1036]',
+  };
+  const { surfaceClass, inkClass, pillClass } = palette;
 
   return (
     <div
@@ -115,7 +152,7 @@ export function BookCover({
       {url ? (
         <img src={url} alt={`${title} cover`} className="h-full w-full object-cover" />
       ) : (
-        <GenreCoverFallback mediaCategory={mediaCategory} />
+        <GenreCoverFallback mediaCategory={mediaCategory} title={title} />
       )}
     </div>
   );

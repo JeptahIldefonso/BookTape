@@ -1,6 +1,4 @@
 import {
-  AudioLines,
-  BookOpen,
   LayoutGrid,
   LibraryBig,
   ListMusic,
@@ -13,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { CategoryFilter, ProgressFilter } from '../../lib/library/filters';
+import { peekNextShuffleIndex } from '../../lib/player/shuffle';
 import { usePlayerStore } from '../../stores/player-store';
 import type { LibraryItem, Playlist } from '../../types/media';
 import { BookCover } from '../library/BookCover';
@@ -50,7 +49,6 @@ interface AppShellProps {
 
 const DESKTOP_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string; icon: typeof LayoutGrid }> = [
   { id: 'home', label: 'Home', icon: LayoutGrid },
-  { id: 'search', label: 'Search', icon: Search },
   { id: 'library', label: 'Library', icon: LibraryBig },
   { id: 'playlists', label: 'Playlists', icon: ListMusic },
   { id: 'settings', label: 'Settings', icon: SlidersHorizontal },
@@ -66,7 +64,6 @@ export function AppShell({
   onOpenImport,
   onOpenBook,
   items = [],
-  playlists = [],
   hasActivePlayer = false,
   children,
 }: AppShellProps) {
@@ -75,13 +72,19 @@ export function AppShell({
   const activeItem = usePlayerStore((s) => s.activeItem);
   const queue = usePlayerStore((s) => s.queue);
   const activeChapterIndex = usePlayerStore((s) => s.activeChapterIndex);
+  const shuffle = usePlayerStore((s) => s.shuffle);
+  const shuffleSession = usePlayerStore((s) => s.shuffleSession);
   const playerActions = usePlayerStore((s) => s.actions);
 
   const currentChapter = queue[activeChapterIndex];
-  const nextChapter = queue[activeChapterIndex + 1];
-
-  const quickItems = items.slice(0, 5);
-  const quickPlaylists = playlists.slice(0, 3);
+  const nextChapterIndex =
+    shuffle && queue.length > 1
+      ? peekNextShuffleIndex(shuffleSession)
+      : activeChapterIndex + 1;
+  const nextChapter = nextChapterIndex !== null ? queue[nextChapterIndex] : undefined;
+  const nextItem = nextChapter
+    ? (items.find((i) => i.id === nextChapter.itemId) ?? activeItem)
+    : activeItem;
 
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-canvas text-text-primary">
@@ -95,10 +98,22 @@ export function AppShell({
           onClick={() => onSelectTab('home')}
           className="flex shrink-0 items-center gap-2.5 rounded-lg px-2 py-1 text-left transition-colors hover:bg-tint"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-on-accent">
-            <BookOpen className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-line/70 bg-black text-white">
+            <svg
+              viewBox="0 0 192 192"
+              className="h-6 w-6"
+              fill="none"
+              aria-hidden="true"
+            >
+              <circle cx="67" cy="122" r="15" stroke="currentColor" strokeWidth="10" />
+              <rect x="77" y="64" width="10" height="58" rx="5" fill="currentColor" />
+              <rect x="93" y="59" width="9" height="41" rx="4.5" fill="currentColor" />
+              <rect x="108" y="65" width="9" height="29" rx="4.5" fill="currentColor" />
+              <rect x="123" y="54" width="9" height="49" rx="4.5" fill="currentColor" />
+              <rect x="138" y="69" width="9" height="21" rx="4.5" fill="currentColor" />
+            </svg>
           </div>
-          <span className="text-sm font-semibold tracking-tight text-text-primary">Books on Port</span>
+          <span className="text-sm font-semibold tracking-tight text-text-primary">BookTape</span>
         </button>
 
         {/* Centered Global Home + Search Pill + Import Shortcut */}
@@ -230,89 +245,17 @@ export function AppShell({
                 );
               })}
             </nav>
-
-            {quickItems.length > 0 || quickPlaylists.length > 0 ? (
-              <div className="mt-auto border-t border-line pt-2.5">
-                <div className="mb-1.5 flex items-center justify-between px-2.5">
-                  <span className="hidden text-[11px] font-semibold uppercase tracking-wider text-text-secondary whitespace-nowrap group-hover/sidebar:block group-focus-within/sidebar:block">
-                    Quick Access
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onOpenImport}
-                    aria-label="Quick import"
-                    title="Import Files"
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-tint-strong hover:text-text-primary group-hover/sidebar:h-6 group-hover/sidebar:w-6"
-                  >
-                    <PlusCircle className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
-                  </button>
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  {quickItems.map((item) => {
-                    const isPlayingThis = activeItem?.id === item.id;
-
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        title={item.title}
-                        onClick={() => onOpenBook?.(item.id)}
-                        className={`flex h-10 items-center gap-3 rounded-xl px-2.5 text-left text-xs font-medium transition-colors hover:bg-tint ${
-                          isPlayingThis ? 'bg-tint text-accent' : 'text-text-secondary hover:text-text-primary'
-                        }`}
-                      >
-                        <BookCover
-                          coverSource={item.coverSource}
-                          coverMimeType={item.coverMimeType}
-                          mediaCategory={item.mediaCategory}
-                          title={item.title}
-                          className="h-7 w-7 shrink-0 rounded-lg"
-                        />
-                        <span className="hidden min-w-0 flex-1 truncate whitespace-nowrap group-hover/sidebar:block group-focus-within/sidebar:block">
-                          {item.title}
-                        </span>
-                        {isPlayingThis ? (
-                          <AudioLines
-                            className="hidden h-3.5 w-3.5 shrink-0 text-accent group-hover/sidebar:block group-focus-within/sidebar:block"
-                            strokeWidth={1.85}
-                            aria-hidden="true"
-                          />
-                        ) : null}
-                      </button>
-                    );
-                  })}
-
-                  {quickPlaylists.map((pl) => (
-                    <button
-                      key={pl.id}
-                      type="button"
-                      title={pl.name}
-                      onClick={() => onSelectTab('playlists')}
-                      className="flex h-10 items-center gap-3 rounded-xl px-2.5 text-left text-xs font-medium text-text-secondary transition-colors hover:bg-tint hover:text-text-primary"
-                    >
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface text-accent">
-                        <ListMusic className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
-                      </div>
-                      <span className="hidden min-w-0 flex-1 truncate whitespace-nowrap group-hover/sidebar:block group-focus-within/sidebar:block">
-                        {pl.name}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
           </div>
         </aside>
 
         {/* Center Main Workspace (Independently Scrollable Panel) */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden md:rounded-xl md:border md:border-line md:bg-surface/35">
+        <div className="bg-atmosphere flex min-w-0 flex-1 flex-col overflow-hidden md:rounded-xl md:border md:border-line md:bg-surface/35">
           {/* Global Top Filter Bar: All | Music | Podcasts | Audiobooks ONLY */}
           <header
             aria-label="Global media filter bar"
             className="no-scrollbar sticky top-0 z-20 flex shrink-0 items-center gap-2 overflow-x-auto bg-canvas/95 px-4 py-2.5 md:bg-transparent md:px-6 md:pt-3 md:pb-2"
           >
-            <div role="tablist" aria-label="Global media filter" className="flex items-center gap-2">
+            <div role="tablist" aria-label="Global media filter" className="flex items-center gap-1.5">
               {GLOBAL_CATEGORY_CHIPS.map((chip) => {
                 const active = activeCategory === chip.id;
                 return (
@@ -322,10 +265,10 @@ export function AppShell({
                     role="tab"
                     aria-selected={active}
                     onClick={() => onSelectCategory?.(chip.id)}
-                    className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                    className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                       active
                         ? 'bg-accent text-on-accent'
-                        : 'border border-line bg-surface text-text-primary hover:bg-surface-hover'
+                        : 'bg-tint text-text-primary hover:bg-tint-strong'
                     }`}
                   >
                     {chip.label}
@@ -379,30 +322,30 @@ export function AppShell({
               <p className="truncate text-xs text-text-secondary">{activeItem.author}</p>
             </div>
 
-            {nextChapter ? (
+            {nextChapter && nextItem && nextChapterIndex !== null ? (
               <div className="mt-1 rounded-xl border border-line bg-surface p-3">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                    Next in queue
+                    {shuffle ? 'Shuffled next' : 'Next in queue'}
                   </span>
                 </div>
                 <button
                   type="button"
-                  onClick={() => void playerActions?.selectChapterIndex(activeChapterIndex + 1)}
+                  onClick={() => void playerActions?.selectChapterIndex(nextChapterIndex)}
                   className="flex w-full items-center gap-2.5 rounded-lg p-1 text-left transition-colors hover:bg-tint"
                 >
                   <BookCover
-                    coverSource={activeItem.coverSource}
-                    coverMimeType={activeItem.coverMimeType}
-                    mediaCategory={activeItem.mediaCategory}
-                    title={activeItem.title}
+                    coverSource={nextItem.coverSource}
+                    coverMimeType={nextItem.coverMimeType}
+                    mediaCategory={nextItem.mediaCategory}
+                    title={nextItem.title}
                     className="h-10 w-10 shrink-0 rounded-md"
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-medium text-text-primary">
                       {nextChapter.title}
                     </p>
-                    <p className="truncate text-[11px] text-text-secondary">{activeItem.title}</p>
+                    <p className="truncate text-[11px] text-text-secondary">{nextItem.title}</p>
                   </div>
                 </button>
               </div>

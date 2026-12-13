@@ -1,4 +1,4 @@
-import { Play, Upload } from 'lucide-react';
+import { ListMusic, Play, Shuffle, Upload } from 'lucide-react';
 import { BookCard } from '../components/library/BookCard';
 import { BookCover } from '../components/library/BookCover';
 import {
@@ -7,14 +7,20 @@ import {
   formatDurationHuman,
   formatTimestamp,
   type CategoryFilter,
+  type ProgressFilter,
 } from '../lib/library/filters';
 import { useLibraryStore } from '../stores/library-store';
+import type { LibraryItem, TrackChapter } from '../types/media';
 
 interface HomePageProps {
   category?: CategoryFilter;
   onOpenBook: (itemId: string) => void;
   onOpenImport: () => void;
   onPlayBook?: (itemId: string) => void;
+  onOpenPlaylists?: () => void;
+  onPlayPlaylist?: (item: LibraryItem, chapter: TrackChapter, queueChapters: TrackChapter[]) => void;
+  onShowAllLibrary?: (progress: ProgressFilter) => void;
+  onShuffleMusic?: () => void;
 }
 
 export function HomePage({
@@ -22,10 +28,15 @@ export function HomePage({
   onOpenBook,
   onOpenImport,
   onPlayBook,
+  onOpenPlaylists,
+  onPlayPlaylist,
+  onShowAllLibrary,
+  onShuffleMusic,
 }: HomePageProps) {
   const items = useLibraryStore((s) => s.items);
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
   const progressByItem = useLibraryStore((s) => s.progressByItem);
+  const playlists = useLibraryStore((s) => s.playlists);
 
   const visibleItems = filterLibraryItems(items, progressByItem, chaptersByItem, {
     category,
@@ -58,6 +69,18 @@ export function HomePage({
     year: 'all',
     query: '',
   });
+
+  const musicTrackCount = items
+    .filter((i) => i.mediaCategory === 'music')
+    .reduce((sum, i) => sum + (chaptersByItem.get(i.id)?.length ?? 0), 0);
+
+  const itemLookup = new Map(items.map((i) => [i.id, i]));
+  const chapterLookup = new Map<string, { item: LibraryItem; chapter: TrackChapter }>();
+  for (const libItem of items) {
+    for (const ch of chaptersByItem.get(libItem.id) ?? []) {
+      chapterLookup.set(ch.id, { item: libItem, chapter: ch });
+    }
+  }
 
   const quickGridItems = visibleItems.slice(0, 8);
   const showSpotlight =
@@ -108,19 +131,19 @@ export function HomePage({
             {quickGridItems.map((item) => (
               <div
                 key={item.id}
-                className="group flex h-13 items-center overflow-hidden rounded-lg border border-line/60 bg-surface/85 transition-colors hover:bg-surface-hover"
+                className="group flex h-14 items-center overflow-hidden rounded-md bg-tint transition-colors hover:bg-tint-strong"
               >
                 <button
                   type="button"
                   onClick={() => onOpenBook(item.id)}
-                  className="flex min-w-0 flex-1 items-center gap-2.5 pr-2 text-left"
+                  className="flex min-w-0 flex-1 items-center gap-3 pr-2 text-left"
                 >
                   <BookCover
                     coverSource={item.coverSource}
                     coverMimeType={item.coverMimeType}
                     mediaCategory={item.mediaCategory}
                     title={item.title}
-                    className="h-13 w-13 shrink-0 rounded-none"
+                    className="h-14 w-14 shrink-0 rounded-none"
                   />
                   <span className="line-clamp-2 min-w-0 text-xs font-semibold leading-tight text-text-primary">
                     {item.title}
@@ -131,7 +154,7 @@ export function HomePage({
                     type="button"
                     onClick={() => onPlayBook(item.id)}
                     aria-label={`Play ${item.title}`}
-                    className="mr-2 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-sm transition-colors group-hover:flex"
+                    className="mr-2 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-md transition hover:scale-105 group-hover:flex"
                   >
                     <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
                   </button>
@@ -219,75 +242,155 @@ export function HomePage({
             </section>
           ) : null}
 
-          {continueItems.length > 0 ? (
-            <section className="space-y-2.5">
-              <h2 className="text-lg font-bold">Continue Listening</h2>
-              <div className="grid gap-2.5 md:grid-cols-2">
-                {continueItems.slice(0, 4).map((item) => {
-                  const prog = progressByItem.get(item.id);
-                  const chapters = chaptersByItem.get(item.id) ?? [];
-                  const activeChapter = chapters.find((c) => c.id === prog?.chapterId);
-                  const pct = Math.round(computeItemFraction(item, chapters, prog) * 100);
+          {category === 'all' && playlists.length > 0 ? (
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xl font-bold tracking-tight">Your playlists</h2>
+                {onOpenPlaylists ? (
+                  <button
+                    type="button"
+                    onClick={onOpenPlaylists}
+                    className="text-xs font-semibold text-text-secondary hover:text-text-primary hover:underline"
+                  >
+                    Show all
+                  </button>
+                ) : null}
+              </div>
+              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
+                {playlists.slice(0, 8).map((pl) => {
+                  const plTracks = pl.chapterIds
+                    .map((cid) => chapterLookup.get(cid))
+                    .filter((v): v is { item: LibraryItem; chapter: TrackChapter } => Boolean(v));
+                  const collageItems: LibraryItem[] = [];
+                  const seenIds = new Set<string>();
+                  for (const tr of plTracks) {
+                    const resolvedItem = itemLookup.get(tr.item.id);
+                    if (resolvedItem && !seenIds.has(resolvedItem.id)) {
+                      seenIds.add(resolvedItem.id);
+                      collageItems.push(resolvedItem);
+                      if (collageItems.length === 4) break;
+                    }
+                  }
+                  const first = plTracks[0];
 
                   return (
-                    <div
-                      key={item.id}
-                      className="flex items-center gap-3 rounded-xl border border-line/60 bg-surface p-2.5 transition-colors hover:bg-surface-hover"
+                    <article
+                      key={pl.id}
+                      className="group relative flex w-34 shrink-0 flex-col rounded-lg bg-transparent p-2 transition-colors hover:bg-tint md:w-auto"
                     >
-                      <button
-                        type="button"
-                        onClick={() => onOpenBook(item.id)}
-                        className="h-14 w-14 shrink-0"
-                      >
-                        <BookCover
-                          coverSource={item.coverSource}
-                          coverMimeType={item.coverMimeType}
-                          mediaCategory={item.mediaCategory}
-                          title={item.title}
-                          className="h-14 w-14"
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenBook(item.id)}
-                        className="min-w-0 flex-1 text-left"
-                      >
-                        <p className="truncate text-sm font-semibold">{item.title}</p>
-                        <p className="truncate text-xs text-text-secondary">
-                          {activeChapter
-                            ? `Ch. ${activeChapter.chapterNumber}: ${activeChapter.title}`
-                            : item.author}
-                        </p>
-                        <div className="mt-1 flex items-center gap-1.5 text-[11px] tabular-nums text-text-secondary">
-                          <span>{prog ? formatTimestamp(prog.positionSec) : '00:00'}</span>
-                          <span>·</span>
-                          <span>{pct}%</span>
-                          <span>·</span>
-                          <span>{formatDurationHuman(item.totalDurationSec)}</span>
-                        </div>
-                      </button>
-                      {onPlayBook ? (
+                      <div className="relative">
                         <button
                           type="button"
-                          onClick={() => onPlayBook(item.id)}
-                          aria-label={`Resume ${item.title}`}
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-hover"
+                          onClick={() => onOpenPlaylists?.()}
+                          className="block aspect-square w-full overflow-hidden rounded-md bg-surface shadow-md focus:outline-none"
                         >
-                          <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
+                          {collageItems.length >= 2 ? (
+                            <div className="grid h-full w-full grid-cols-2 grid-rows-2">
+                              {[0, 1, 2, 3].map((slot) => {
+                                const cItem = collageItems[slot % collageItems.length];
+                                return cItem ? (
+                                  <BookCover
+                                    key={`${cItem.id}-${slot}`}
+                                    coverSource={cItem.coverSource}
+                                    coverMimeType={cItem.coverMimeType}
+                                    mediaCategory={cItem.mediaCategory}
+                                    title={cItem.title}
+                                    className="h-full w-full rounded-none"
+                                  />
+                                ) : null;
+                              })}
+                            </div>
+                          ) : collageItems[0] ? (
+                            <BookCover
+                              coverSource={collageItems[0].coverSource}
+                              coverMimeType={collageItems[0].coverMimeType}
+                              mediaCategory={collageItems[0].mediaCategory}
+                              title={collageItems[0].title}
+                              className="h-full w-full rounded-none"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#FFCEE6] to-[#F9A8D4] text-[#831843]">
+                              <ListMusic className="h-9 w-9" aria-hidden="true" />
+                            </div>
+                          )}
                         </button>
-                      ) : null}
-                    </div>
+                        {first && onPlayPlaylist ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPlayPlaylist(
+                                first.item,
+                                first.chapter,
+                                plTracks.map((t) => t.chapter),
+                              )
+                            }
+                            aria-label={`Play ${pl.name}`}
+                            className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-accent text-on-accent shadow-lg transition hover:scale-105 hover:bg-accent-hover md:translate-y-1 md:opacity-0 md:group-hover:translate-y-0 md:group-hover:opacity-100 md:focus:translate-y-0 md:focus:opacity-100"
+                          >
+                            <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
+                          </button>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onOpenPlaylists?.()}
+                        className="mt-2 text-left"
+                      >
+                        <p className="line-clamp-1 text-sm font-semibold text-text-primary">
+                          {pl.name}
+                        </p>
+                        <p className="truncate text-xs text-text-secondary">
+                          Playlist · {plTracks.length} {plTracks.length === 1 ? 'track' : 'tracks'}
+                        </p>
+                      </button>
+                    </article>
                   );
                 })}
               </div>
             </section>
           ) : null}
 
-          <section className="space-y-2.5">
-            <h2 className="text-lg font-bold">Recently Imported</h2>
-            <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-3 md:overflow-visible lg:grid-cols-4 xl:grid-cols-5">
+          {category === 'music' && musicTrackCount >= 1 && onShuffleMusic ? (
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/60 bg-tint px-4 py-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+                  <Shuffle className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-text-primary">Shuffle Randomizer</p>
+                  <p className="text-xs text-text-secondary">
+                    {musicTrackCount} {musicTrackCount === 1 ? 'song' : 'songs'} in rotation · plays
+                    randomly across your music library
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onShuffleMusic}
+                className="inline-flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent shadow-sm transition hover:scale-[1.02] hover:bg-accent-hover"
+              >
+                <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Shuffle Songs</span>
+              </button>
+            </section>
+          ) : null}
+
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xl font-bold tracking-tight">Recents</h2>
+              {onShowAllLibrary ? (
+                <button
+                  type="button"
+                  onClick={() => onShowAllLibrary('all')}
+                  className="text-xs font-semibold text-text-secondary hover:text-text-primary hover:underline"
+                >
+                  Show all
+                </button>
+              ) : null}
+            </div>
+            <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
               {visibleItems.slice(0, 10).map((item) => (
-                <div key={item.id} className="w-36 shrink-0 md:w-auto">
+                <div key={item.id} className="w-34 shrink-0 md:w-auto">
                   <BookCard
                     item={item}
                     chapters={chaptersByItem.get(item.id) ?? []}
@@ -300,12 +403,85 @@ export function HomePage({
             </div>
           </section>
 
+          {continueItems.length > 0 ? (
+            <section className="space-y-2">
+              <h2 className="text-lg font-bold">Continue Listening</h2>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {continueItems.slice(0, 6).map((item) => {
+                  const prog = progressByItem.get(item.id);
+                  const chapters = chaptersByItem.get(item.id) ?? [];
+                  const activeChapter = chapters.find((c) => c.id === prog?.chapterId);
+                  const pct = Math.round(computeItemFraction(item, chapters, prog) * 100);
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="relative flex items-center gap-2.5 overflow-hidden rounded-lg border border-line/60 bg-surface px-2.5 py-1.5 transition-colors hover:bg-surface-hover"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onOpenBook(item.id)}
+                        className="h-10 w-10 shrink-0"
+                      >
+                        <BookCover
+                          coverSource={item.coverSource}
+                          coverMimeType={item.coverMimeType}
+                          mediaCategory={item.mediaCategory}
+                          title={item.title}
+                          className="h-10 w-10 rounded-md"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenBook(item.id)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <p className="truncate text-xs font-semibold text-text-primary">
+                          {item.title}
+                        </p>
+                        <p className="truncate text-[11px] tabular-nums text-text-secondary">
+                          {activeChapter
+                            ? `Ch. ${activeChapter.chapterNumber} · ${prog ? formatTimestamp(prog.positionSec) : '00:00'} (${pct}%)`
+                            : `${item.author} · ${pct}%`}
+                        </p>
+                      </button>
+                      {onPlayBook ? (
+                        <button
+                          type="button"
+                          onClick={() => onPlayBook(item.id)}
+                          aria-label={`Resume ${item.title}`}
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-hover"
+                        >
+                          <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                      <div className="absolute inset-x-0 bottom-0 h-0.5 bg-tint">
+                        <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
           {unfinishedItems.length > 0 ? (
-            <section className="space-y-2.5">
-              <h2 className="text-lg font-bold">Unfinished</h2>
-              <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-3 md:overflow-visible lg:grid-cols-4 xl:grid-cols-5">
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xl font-bold tracking-tight">Unfinished</h2>
+                {onShowAllLibrary ? (
+                  <button
+                    type="button"
+                    onClick={() => onShowAllLibrary('in_progress')}
+                    className="text-xs font-semibold text-text-secondary hover:text-text-primary hover:underline"
+                  >
+                    Show all
+                  </button>
+                ) : null}
+              </div>
+              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
                 {unfinishedItems.map((item) => (
-                  <div key={item.id} className="w-36 shrink-0 md:w-auto">
+                  <div key={item.id} className="w-34 shrink-0 md:w-auto">
                     <BookCard
                       item={item}
                       chapters={chaptersByItem.get(item.id) ?? []}
@@ -320,11 +496,22 @@ export function HomePage({
           ) : null}
 
           {completedItems.length > 0 ? (
-            <section className="space-y-2.5">
-              <h2 className="text-lg font-bold">Completed</h2>
-              <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-3 md:overflow-visible lg:grid-cols-4 xl:grid-cols-5">
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xl font-bold tracking-tight">Completed</h2>
+                {onShowAllLibrary ? (
+                  <button
+                    type="button"
+                    onClick={() => onShowAllLibrary('completed')}
+                    className="text-xs font-semibold text-text-secondary hover:text-text-primary hover:underline"
+                  >
+                    Show all
+                  </button>
+                ) : null}
+              </div>
+              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
                 {completedItems.map((item) => (
-                  <div key={item.id} className="w-36 shrink-0 md:w-auto">
+                  <div key={item.id} className="w-34 shrink-0 md:w-auto">
                     <BookCard
                       item={item}
                       chapters={chaptersByItem.get(item.id) ?? []}

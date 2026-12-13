@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { acquireScreenWakeLock } from '../../lib/import/wake-lock';
 import { requestPersistentStorage } from '../../lib/storage/capabilities';
 import { getItem, listChaptersByItem, listItems, saveItemWithChapters } from '../../lib/storage/db';
+import { createSafeId } from '../../lib/storage/id';
 import {
   commitImportInWorker,
   deleteOpfsDir,
@@ -41,6 +42,19 @@ const PHONE_SAFE_ACCEPT =
 export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scanCancelledRef = useRef(false);
+  const isAndroid =
+    typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+
+  function openFilePicker(unrestricted = false) {
+    const input = fileInputRef.current;
+    if (!input) return;
+    if (unrestricted || isAndroid) {
+      input.removeAttribute('accept');
+    } else {
+      input.setAttribute('accept', PHONE_SAFE_ACCEPT);
+    }
+    input.click();
+  }
   const committedResultRef = useRef<{
     item: LibraryItem;
     chapters: TrackChapter[];
@@ -191,7 +205,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
         });
       }
 
-      const targetId = mergeTargetId ?? activeItemId ?? crypto.randomUUID();
+      const targetId = mergeTargetId ?? activeItemId ?? createSafeId();
       setActiveItemId(targetId);
 
       const parsedYear = yearInput.trim() ? Number.parseInt(yearInput.trim(), 10) : null;
@@ -322,7 +336,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                   ref={fileInputRef}
                   type="file"
                   multiple
-                  accept={PHONE_SAFE_ACCEPT}
+                  accept={isAndroid ? undefined : PHONE_SAFE_ACCEPT}
                   className="hidden"
                   onChange={(e) => {
                     void handleFilesSelected(e.target.files);
@@ -331,10 +345,17 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                 />
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => openFilePicker(false)}
                   className="mt-5 min-h-11 rounded-full bg-accent px-6 text-sm font-semibold text-on-accent transition hover:bg-accent-hover"
                 >
                   Choose Files from Device
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openFilePicker(true)}
+                  className="mt-2 min-h-9 text-xs font-medium text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
+                >
+                  Browse all files (.zip / .m4b fallback)
                 </button>
               </div>
 

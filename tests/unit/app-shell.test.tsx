@@ -3,12 +3,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../src/App';
 import { usePwaStore } from '../../src/stores/pwa-store';
 
-describe('Books on Port AppShell & PWA Update Toast', () => {
+describe('BookTape AppShell & PWA Update Toast', () => {
   afterEach(() => {
     cleanup();
     usePwaStore.setState({
       needRefresh: false,
       offlineReady: false,
+      swCached: false,
+      isInstalled: false,
+      installPrompt: null,
       applyUpdate: null,
     });
   });
@@ -16,12 +19,12 @@ describe('Books on Port AppShell & PWA Update Toast', () => {
   it('renders global All/Music/Podcasts/Audiobooks bar without top title and switches tabs cleanly', () => {
     render(<App />);
 
-    // Global top filter bar has All, Music, Podcasts, Audiobooks and NO top "Books on Port" heading
+    // Global top filter bar has All, Music, Podcasts, Audiobooks and NO top "BookTape" heading
     expect(screen.getByRole('tab', { name: 'All' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Music' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Podcasts' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Audiobooks' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Books on Port' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'BookTape' })).not.toBeInTheDocument();
 
     // Theme toggle is NOT on top bar by default — lives inside Settings
     expect(screen.queryByRole('button', { name: 'Switch to light mode' })).not.toBeInTheDocument();

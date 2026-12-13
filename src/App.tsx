@@ -103,9 +103,22 @@ export function App() {
     item: LibraryItem,
     chapter: TrackChapter,
     queueChapters?: TrackChapter[],
+    shuffled?: boolean,
   ) {
     const queue = queueChapters && queueChapters.length > 0 ? queueChapters : [chapter];
+    if (shuffled) {
+      void usePlayerStore.getState().actions?.playShuffled(item, queue);
+      return;
+    }
     void usePlayerStore.getState().actions?.playBook(item, queue, chapter);
+  }
+
+  function handleShuffleMusic() {
+    const musicItems = items.filter((i) => i.mediaCategory === 'music');
+    const allSongs = musicItems.flatMap((i) => chaptersByItem.get(i.id) ?? []);
+    const firstItem = musicItems[0];
+    if (!firstItem || allSongs.length === 0) return;
+    void usePlayerStore.getState().actions?.playShuffled(firstItem, allSongs);
   }
 
   async function handleExportBookZip(item: LibraryItem) {
@@ -236,6 +249,7 @@ export function App() {
             onOpenImport={() => setImportOpen(true)}
             onOpenPlaylists={() => handleSelectTab('playlists')}
             onPlayBook={handlePlayBookById}
+            onShuffleMusic={handleShuffleMusic}
           />
         ) : activeTab === 'playlists' ? (
           <PlaylistsPage
@@ -250,6 +264,12 @@ export function App() {
             onOpenBook={setSelectedBookId}
             onOpenImport={() => setImportOpen(true)}
             onPlayBook={handlePlayBookById}
+            onOpenPlaylists={() => handleSelectTab('playlists')}
+            onPlayPlaylist={handlePlayPlaylistChapter}
+            onShowAllLibrary={(progress) =>
+              handleSelectLibraryPreset({ category: globalCategory, progress })
+            }
+            onShuffleMusic={handleShuffleMusic}
           />
         )}
       </AppShell>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeBookProgressSummary,
   filterLibraryItems,
   formatDurationHuman,
   formatTimestamp,
@@ -180,5 +181,101 @@ describe('library filters & time formatting', () => {
     expect(formatTimestamp(65)).toBe('01:05');
     expect(formatTimestamp(3665)).toBe('1:01:05');
     expect(formatDurationHuman(5400)).toBe('1h 30m');
+  });
+
+  it('computes overall progress, completed chapter counts, and continue target accurately', () => {
+    const m4bBook: LibraryItem = {
+      id: 'm4b-1',
+      sourceType: 'local_import',
+      mediaCategory: 'audiobook',
+      title: 'Ethics',
+      author: 'Aristotle',
+      narrator: null,
+      year: null,
+      description: '',
+      coverSource: null,
+      coverMimeType: null,
+      totalDurationSec: 3000,
+      chapterCount: 3,
+      fingerprint: 'fp-ethics',
+      completionState: 'in_progress',
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    const m4bChapters: TrackChapter[] = [
+      {
+        id: 'ec1',
+        itemId: 'm4b-1',
+        chapterNumber: 1,
+        title: 'Book I',
+        durationSec: 1000,
+        fileSizeBytes: 100,
+        mimeType: 'audio/mp4',
+        source: { kind: 'opfs', path: 'books/m4b-1/all.m4b' },
+        hasVideo: false,
+        startTimeSec: 0,
+        endTimeSec: 1000,
+        transferState: 'verified',
+        updatedAt: 1,
+      },
+      {
+        id: 'ec2',
+        itemId: 'm4b-1',
+        chapterNumber: 2,
+        title: 'Book II',
+        durationSec: 1000,
+        fileSizeBytes: 100,
+        mimeType: 'audio/mp4',
+        source: { kind: 'opfs', path: 'books/m4b-1/all.m4b' },
+        hasVideo: false,
+        startTimeSec: 1000,
+        endTimeSec: 2000,
+        transferState: 'verified',
+        updatedAt: 1,
+      },
+      {
+        id: 'ec3',
+        itemId: 'm4b-1',
+        chapterNumber: 3,
+        title: 'Book III',
+        durationSec: 1000,
+        fileSizeBytes: 100,
+        mimeType: 'audio/mp4',
+        source: { kind: 'opfs', path: 'books/m4b-1/all.m4b' },
+        hasVideo: false,
+        startTimeSec: 2000,
+        endTimeSec: 3000,
+        transferState: 'verified',
+        updatedAt: 1,
+      },
+    ];
+    const progress: PlaybackProgress = {
+      itemId: 'm4b-1',
+      chapterId: 'ec2',
+      chapterNumber: 2,
+      positionSec: 1500, // 500s into virtual Book II
+      playbackRate: 1,
+      completedChapterIds: ['ec1'],
+      updatedAt: 100,
+    };
+
+    const summary = computeBookProgressSummary(m4bBook, m4bChapters, progress);
+    expect(summary.completedChaptersCount).toBe(1);
+    expect(summary.totalChapters).toBe(3);
+    expect(summary.listenedSec).toBe(1500);
+    expect(summary.remainingSec).toBe(1500);
+    expect(summary.overallPct).toBe(50);
+    expect(summary.continueChapter?.id).toBe('ec2');
+    expect(summary.continueOffsetSec).toBe(500);
+    expect(summary.continueRemainingSec).toBe(500);
+    expect(summary.byChapterId.get('ec1')?.isDone).toBe(true);
+    expect(summary.byChapterId.get('ec2')?.fraction).toBe(0.5);
+
+    const liveSummary = computeBookProgressSummary(m4bBook, m4bChapters, progress, {
+      chapterId: 'ec2',
+      elapsedSec: 750,
+    });
+    expect(liveSummary.listenedSec).toBe(1750);
+    expect(liveSummary.continueOffsetSec).toBe(750);
   });
 });

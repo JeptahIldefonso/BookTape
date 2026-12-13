@@ -5,6 +5,7 @@ import type {
   PlaybackProgress,
   TrackChapter,
 } from '../../types/media';
+import { createSafeId } from './id';
 import type {
   ImportProgressInfo,
   WorkerEvent,
@@ -83,7 +84,7 @@ function callWorker(req: WorkerRequest): Promise<Extract<WorkerResponse, { ok: t
 
 export async function writeOpfsBlob(path: string, blob: Blob): Promise<number> {
   const res = await callWorker({
-    id: crypto.randomUUID(),
+    id: createSafeId(),
     type: 'WRITE_OPFS_BLOB',
     path,
     blob,
@@ -96,7 +97,7 @@ export async function writeOpfsBlob(path: string, blob: Blob): Promise<number> {
 
 export async function readOpfsFile(path: string, mimeType: string): Promise<File> {
   const res = await callWorker({
-    id: crypto.randomUUID(),
+    id: createSafeId(),
     type: 'READ_OPFS_FILE',
     path,
     mimeType,
@@ -109,7 +110,7 @@ export async function readOpfsFile(path: string, mimeType: string): Promise<File
 
 export async function deleteOpfsDir(dirPath: string): Promise<void> {
   const res = await callWorker({
-    id: crypto.randomUUID(),
+    id: createSafeId(),
     type: 'DELETE_OPFS_DIR',
     dirPath,
   });
@@ -128,7 +129,7 @@ export async function scanFilesInWorker(
   fingerprint: string;
 }> {
   const res = await callWorker({
-    id: crypto.randomUUID(),
+    id: createSafeId(),
     type: 'SCAN_INPUT',
     files,
     existingFingerprints: Array.from(existingFingerprints.entries()),
@@ -168,7 +169,7 @@ export async function commitImportInWorker(params: {
   }
   try {
     const res = await callWorker({
-      id: crypto.randomUUID(),
+      id: createSafeId(),
       type: 'COMMIT_IMPORT',
       scanId: params.scanId,
       itemId: params.itemId,
@@ -190,7 +191,7 @@ export async function commitImportInWorker(params: {
 
 export async function discardScanInWorker(scanId: string): Promise<void> {
   await callWorker({
-    id: crypto.randomUUID(),
+    id: createSafeId(),
     type: 'DISCARD_SCAN',
     scanId,
   });
@@ -202,7 +203,7 @@ export async function exportBookZipInWorker(
   progress?: PlaybackProgress | null,
 ): Promise<File> {
   const res = await callWorker({
-    id: crypto.randomUUID(),
+    id: createSafeId(),
     type: 'EXPORT_BOOK_ZIP',
     item,
     chapters,

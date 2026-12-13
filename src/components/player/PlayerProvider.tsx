@@ -1,4 +1,13 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import {
+  advanceShuffle,
+  createShuffleSession,
+  cryptoRandomInt,
+  jumpShuffleToIndex,
+  peekNextShuffleIndex,
+  persistShuffle,
+  stepBackShuffle,
+} from '../../lib/player/shuffle';
 import { shouldSleepPause } from '../../lib/player/sleep-timer';
 import {
   resolveChapterMediaSource,
@@ -51,13 +60,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const pendingResumeSecRef = useRef<number | null>(null);
   const advancingRef = useRef<boolean>(false);
   const loadSeqRef = useRef<number>(0);
-  const completedSetRef = useRef<Set<string>>(new Set());
   const autoCompletedItemRef = useRef<Set<string>>(new Set());
 
   const expanded = usePlayerStore((s) => s.expanded);
   const activeItem = usePlayerStore((s) => s.activeItem);
   const activeChapter = usePlayerStore((s) => s.queue[s.activeChapterIndex] ?? null);
-  const hasNextChapter = usePlayerStore((s) => s.activeChapterIndex < s.queue.length - 1);
+  const hasNextChapter = usePlayerStore((s) =>
+    s.shuffle ? s.queue.length > 1 : s.activeChapterIndex < s.queue.length - 1,
+  );
   const autoNext = usePlayerStore((s) => s.autoNext);
   const storeDuration = usePlayerStore((s) => s.durationSec);
 
@@ -81,35 +91,67 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const persistCurrentProgress = useCallback(async (force = false) => {
-    const state = usePlayerStore.getState();
-    const media = mediaRef.current;
-    const chapter = state.queue[state.activeChapterIndex];
-    if (!chapter || !media) return;
+  const persistCurrentProgress = useCallback(
+    async (force = false, justCompletedChapterId?: string) => {
+      if (advancingRef.current && !justCompletedChapterId) return;
 
-    const item = resolveItemForChapter(chapter, state.activeItem);
-    if (!item) return;
+      const state = usePlayerStore.getState();
+      const media = mediaRef.current;
+      const chapter = state.queue[state.activeChapterIndex];
+      if (!chapter || !media) return;
 
-    // Never write orphan progress if the item was deleted from library
-    if (!useLibraryStore.getState().items.some((i) => i.id === item.id)) return;
+      const item = resolveItemForChapter(chapter, state.activeItem);
+      if (!item) return;
 
-    const now = Date.now();
-    if (!force && now - lastSavedAtMsRef.current < 5000) return;
-    lastSavedAtMsRef.current = now;
+      // Never write orphan progress if the item was deleted from library
+      if (!useLibraryStore.getState().items.some((i) => i.id === item.id)) return;
 
-    await useLibraryStore.getState().persistProgress({
-      itemId: item.id,
-      chapterId: chapter.id,
-      chapterNumber: chapter.chapterNumber,
-      positionSec: Number.isFinite(media.currentTime) ? media.currentTime : 0,
-      playbackRate: state.playbackRate,
-      completedChapterIds: Array.from(completedSetRef.current),
-      updatedAt: now,
-    });
-  }, [resolveItemForChapter]);
+      const now = Date.now();
+      if (!force && now - lastSavedAtMsRef.current < 5000) return;
+      lastSavedAtMsRef.current = now;
+
+      const existingCompleted =
+        useLibraryStore.getState().progressByItem.get(item.id)?.completedChapterIds ?? [];
+      const mergedCompleted = justCompletedChapterId
+        ? Array.from(new Set([...existingCompleted, justCompletedChapterId]))
+        : existingCompleted;
+
+      await useLibraryStore.getState().persistProgress({
+        itemId: item.id,
+        chapterId: chapter.id,
+        chapterNumber: chapter.chapterNumber,
+        positionSec: Number.isFinite(media.currentTime) ? media.currentTime : 0,
+        playbackRate: state.playbackRate,
+        completedChapterIds: mergedCompleted,
+        updatedAt: now,
+      });
+    },
+    [resolveItemForChapter],
+  );
+
+  const collectAllMusicQueue = useCallback((anchorChapter?: TrackChapter): TrackChapter[] => {
+    const lib = useLibraryStore.getState();
+    const collected: TrackChapter[] = anchorChapter ? [anchorChapter] : [];
+    const seen = new Set<string>(anchorChapter ? [anchorChapter.id] : []);
+    for (const libItem of lib.items) {
+      if (libItem.mediaCategory !== 'music') continue;
+      for (const ch of lib.chaptersByItem.get(libItem.id) ?? []) {
+        if (!seen.has(ch.id)) {
+          seen.add(ch.id);
+          collected.push(ch);
+        }
+      }
+    }
+    return collected;
+  }, []);
 
   const preloadNextChapter = useCallback(async (queue: TrackChapter[], index: number) => {
-    const nextChapter = queue[index + 1];
+    const state = usePlayerStore.getState();
+    const nextIdx =
+      state.shuffle && state.queue.length > 1
+        ? peekNextShuffleIndex(state.shuffleSession)
+        : index + 1;
+    const nextChapter = nextIdx !== null ? queue[nextIdx] : undefined;
     if (!nextChapter) return;
     const nextKey = getSourceKey(nextChapter);
     if (currentSourceRef.current?.sourceKey === nextKey) return;
@@ -141,8 +183,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const item = resolveItemForChapter(chapter, fallbackItem) ?? fallbackItem;
       const sourceKey = getSourceKey(chapter);
 
+      const targetTimeSec = resumeSec ?? chapter.startTimeSec ?? 0;
+      const initialRelSec = Math.max(0, targetTimeSec - (chapter.startTimeSec ?? 0));
       usePlayerStore.getState().setActiveTrackState(item, queue, index);
-      lastObservedTimeRef.current = resumeSec ?? chapter.startTimeSec ?? 0;
+      usePlayerStore.getState().setTimeFromElement(initialRelSec, chapter.durationSec);
+      lastObservedTimeRef.current = targetTimeSec;
 
       // Fast path: consecutive virtual .m4b chapters sharing the same OPFS file avoid reloading media
       if (currentSourceRef.current?.sourceKey === sourceKey && media.src) {
@@ -213,47 +258,109 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [preloadNextChapter, resolveItemForChapter],
   );
 
-  const advanceToNextChapter = useCallback(async () => {
-    if (advancingRef.current) return;
-    advancingRef.current = true;
+  const advanceToNextChapter = useCallback(
+    async ({
+      markCompleted = true,
+      pauseFirst = false,
+      pauseForSleep = false,
+    }: {
+      markCompleted?: boolean;
+      pauseFirst?: boolean;
+      pauseForSleep?: boolean;
+    } = {}) => {
+      if (advancingRef.current) return;
+      advancingRef.current = true;
 
-    try {
-      const state = usePlayerStore.getState();
-      const current = state.queue[state.activeChapterIndex];
-      const currentItem = current
-        ? resolveItemForChapter(current, state.activeItem)
-        : state.activeItem;
+      try {
+        if (pauseFirst) {
+          mediaRef.current?.pause();
+        }
 
-      if (current) {
-        completedSetRef.current.add(current.id);
-        await persistCurrentProgress(true);
-      }
+        const state = usePlayerStore.getState();
+        const current = state.queue[state.activeChapterIndex];
+        const currentItem = current
+          ? resolveItemForChapter(current, state.activeItem)
+          : state.activeItem;
 
-      if (
-        current &&
-        currentItem &&
-        current.chapterNumber >= currentItem.chapterCount &&
-        currentItem.completionState !== 'completed'
-      ) {
-        autoCompletedItemRef.current.add(currentItem.id);
-        await useLibraryStore.getState().setCompletionState(currentItem.id, 'completed');
-      }
+        if (current && markCompleted) {
+          await persistCurrentProgress(true, current.id);
+        }
 
-      const nextIdx = state.activeChapterIndex + 1;
-      const nextChapter = state.queue[nextIdx];
-      if (nextChapter && state.autoNext) {
-        const nextItem = resolveItemForChapter(nextChapter, currentItem) ?? currentItem;
-        if (nextItem) {
-          await loadChapterAtIndex(nextItem, state.queue, nextIdx, null, true);
+        if (
+          markCompleted &&
+          current &&
+          currentItem &&
+          current.chapterNumber >= currentItem.chapterCount &&
+          currentItem.completionState !== 'completed'
+        ) {
+          autoCompletedItemRef.current.add(currentItem.id);
+          await useLibraryStore.getState().setCompletionState(currentItem.id, 'completed');
+        }
+
+        if (pauseForSleep) {
+          state.setSleepMode('off');
+          mediaRef.current?.pause();
           return;
         }
-      }
 
-      mediaRef.current?.pause();
-    } finally {
-      advancingRef.current = false;
+        let nextIdx: number | null = state.activeChapterIndex + 1;
+        let nextShuffleSession = state.shuffleSession;
+
+        if (state.shuffle && state.queue.length > 1) {
+          const baseSession =
+            state.shuffleSession && state.shuffleSession.queueLength === state.queue.length
+              ? state.shuffleSession
+              : createShuffleSession(state.queue.length, state.activeChapterIndex);
+          const stepped = advanceShuffle(baseSession);
+          if (stepped) {
+            nextIdx = stepped.nextIndex;
+            nextShuffleSession = stepped.session;
+          }
+        }
+
+        const nextChapter = nextIdx !== null ? state.queue[nextIdx] : undefined;
+        if (nextChapter && nextIdx !== null && state.autoNext) {
+          if (state.shuffle && nextShuffleSession) {
+            usePlayerStore.getState().setShuffleSession(nextShuffleSession);
+          }
+          const nextItem = resolveItemForChapter(nextChapter, currentItem) ?? currentItem;
+          if (nextItem) {
+            await loadChapterAtIndex(nextItem, state.queue, nextIdx, null, true);
+            return;
+          }
+        }
+
+        mediaRef.current?.pause();
+      } finally {
+        advancingRef.current = false;
+      }
+    },
+    [loadChapterAtIndex, persistCurrentProgress, resolveItemForChapter],
+  );
+
+  const stepToPreviousTrack = useCallback(async () => {
+    const s = usePlayerStore.getState();
+    let prevIdx: number | null = s.activeChapterIndex - 1;
+    let nextSession = s.shuffleSession;
+
+    if (s.shuffle && s.shuffleSession && s.queue.length > 1) {
+      const back = stepBackShuffle(s.shuffleSession);
+      if (!back) return;
+      prevIdx = back.prevIndex;
+      nextSession = back.session;
     }
-  }, [loadChapterAtIndex, persistCurrentProgress, resolveItemForChapter]);
+
+    const prevCh = prevIdx !== null ? s.queue[prevIdx] : undefined;
+    if (prevCh && prevIdx !== null) {
+      if (s.shuffle) {
+        s.setShuffleSession(nextSession);
+      }
+      const prevItem = resolveItemForChapter(prevCh, s.activeItem) ?? s.activeItem;
+      if (prevItem) {
+        await loadChapterAtIndex(prevItem, s.queue, prevIdx, null, true);
+      }
+    }
+  }, [loadChapterAtIndex, resolveItemForChapter]);
 
   const registerMediaSessionHandlers = useCallback(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
@@ -311,14 +418,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     navigator.mediaSession.setActionHandler('seekbackward', () => seekRelative(-15));
     navigator.mediaSession.setActionHandler('seekforward', () => seekRelative(30));
     navigator.mediaSession.setActionHandler('previoustrack', () => {
-      const s = usePlayerStore.getState();
-      const prevCh = s.queue[s.activeChapterIndex - 1];
-      if (prevCh) {
-        const prevItem = resolveItemForChapter(prevCh, s.activeItem) ?? s.activeItem;
-        if (prevItem) {
-          void loadChapterAtIndex(prevItem, s.queue, s.activeChapterIndex - 1, null, true);
-        }
-      }
+      void stepToPreviousTrack();
     });
     navigator.mediaSession.setActionHandler('nexttrack', () => {
       void advanceToNextChapter();
@@ -338,7 +438,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     });
 
     syncPositionState();
-  }, [advanceToNextChapter, loadChapterAtIndex, resolveItemForChapter]);
+  }, [advanceToNextChapter, resolveItemForChapter, stepToPreviousTrack]);
 
   useEffect(() => {
     let active = true;
@@ -376,17 +476,33 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           nav.audioSession.type = 'playback';
         }
         const saved = useLibraryStore.getState().progressByItem.get(item.id);
-        completedSetRef.current = new Set(saved?.completedChapterIds ?? []);
         autoCompletedItemRef.current.delete(item.id);
 
         if (saved?.playbackRate) {
           usePlayerStore.getState().setPlaybackRateState(saved.playbackRate);
         }
 
+        let playQueue = chapters;
+        let shuffleActive = usePlayerStore.getState().shuffle;
+        if (
+          shuffleActive &&
+          item.mediaCategory === 'audiobook' &&
+          usePlayerStore.getState().activeItem?.id !== item.id
+        ) {
+          usePlayerStore.getState().setShuffle(false);
+          shuffleActive = false;
+        }
+        if (shuffleActive && chapters.length === 1 && item.mediaCategory === 'music') {
+          const allSongs = collectAllMusicQueue(chapters[0]);
+          if (allSongs.length > 1) {
+            playQueue = allSongs;
+          }
+        }
+
         let targetIndex = 0;
         let targetResume = resumeSec ?? null;
         if (startChapter) {
-          const found = chapters.findIndex((c) => c.id === startChapter.id);
+          const found = playQueue.findIndex((c) => c.id === startChapter.id);
           targetIndex = found >= 0 ? found : 0;
           if (targetResume === null) {
             targetResume =
@@ -395,12 +511,67 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                 : startChapter.startTimeSec;
           }
         } else if (saved) {
-          const found = chapters.findIndex((c) => c.id === saved.chapterId);
+          const found = playQueue.findIndex((c) => c.id === saved.chapterId);
           targetIndex = found >= 0 ? found : 0;
           if (targetResume === null) targetResume = saved.positionSec;
         }
 
-        await loadChapterAtIndex(item, chapters, targetIndex, targetResume, true);
+        if (shuffleActive && playQueue.length > 1) {
+          usePlayerStore
+            .getState()
+            .setShuffleSession(createShuffleSession(playQueue.length, targetIndex));
+        } else {
+          usePlayerStore.getState().setShuffleSession(null);
+        }
+
+        await loadChapterAtIndex(item, playQueue, targetIndex, targetResume, true);
+      },
+
+      playShuffled: async (item, chapters) => {
+        if (chapters.length === 0) return;
+        const nav = navigator as NavigatorWithAudioSession;
+        if (nav.audioSession) {
+          nav.audioSession.type = 'playback';
+        }
+        autoCompletedItemRef.current.delete(item.id);
+
+        const startIndex = cryptoRandomInt(chapters.length);
+        const startChapter = chapters[startIndex];
+        const firstItem =
+          (startChapter ? resolveItemForChapter(startChapter, item) : null) ?? item;
+
+        persistShuffle(true);
+        usePlayerStore.setState({
+          shuffle: true,
+          shuffleSession: createShuffleSession(chapters.length, startIndex),
+        });
+        await loadChapterAtIndex(firstItem, chapters, startIndex, null, true);
+      },
+
+      toggleShuffle: (enabled) => {
+        const state = usePlayerStore.getState();
+        const nextEnabled = enabled ?? !state.shuffle;
+        let activeQueue = state.queue;
+        let activeIdx = state.activeChapterIndex;
+
+        if (
+          nextEnabled &&
+          state.activeItem?.mediaCategory === 'music' &&
+          state.queue.length === 1 &&
+          state.queue[0]
+        ) {
+          const expandedSongs = collectAllMusicQueue(state.queue[0]);
+          if (expandedSongs.length > 1) {
+            activeQueue = expandedSongs;
+            activeIdx = 0;
+            state.setActiveTrackState(state.activeItem, activeQueue, 0);
+          }
+        }
+
+        state.setShuffle(nextEnabled);
+        if (activeQueue.length > 1) {
+          void preloadNextChapter(activeQueue, activeIdx);
+        }
       },
 
       togglePlayPause: async () => {
@@ -451,7 +622,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       },
 
       nextChapter: async () => {
-        await advanceToNextChapter();
+        const state = usePlayerStore.getState();
+        const media = mediaRef.current;
+        const chapter = state.queue[state.activeChapterIndex];
+        const bounds = getChapterBounds(chapter, media?.duration ?? 0);
+        const relPos = media
+          ? Math.max(0, media.currentTime - bounds.offset)
+          : state.currentTimeSec;
+        const nearlyFinished = bounds.span > 0 && relPos / bounds.span >= 0.9;
+        await advanceToNextChapter({ markCompleted: nearlyFinished });
       },
 
       prevChapter: async () => {
@@ -467,19 +646,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           state.setTimeFromElement(0, bounds.span);
           return;
         }
-        const prevCh = state.queue[state.activeChapterIndex - 1];
-        if (prevCh) {
-          const prevItem = resolveItemForChapter(prevCh, state.activeItem) ?? state.activeItem;
-          if (prevItem) {
-            await loadChapterAtIndex(prevItem, state.queue, state.activeChapterIndex - 1, null, true);
-          }
-        }
+        await stepToPreviousTrack();
       },
 
       selectChapterIndex: async (index) => {
         const state = usePlayerStore.getState();
         const target = state.queue[index];
         if (!target) return;
+        if (state.shuffle && state.queue.length > 1) {
+          const base =
+            state.shuffleSession && state.shuffleSession.queueLength === state.queue.length
+              ? state.shuffleSession
+              : createShuffleSession(state.queue.length, state.activeChapterIndex);
+          state.setShuffleSession(jumpShuffleToIndex(base, index));
+        }
         const item = resolveItemForChapter(target, state.activeItem) ?? state.activeItem;
         if (item) {
           await loadChapterAtIndex(item, state.queue, index, null, true);
@@ -528,7 +708,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return () => {
       usePlayerStore.getState().setActions(null);
     };
-  }, [advanceToNextChapter, loadChapterAtIndex, registerMediaSessionHandlers, resolveItemForChapter]);
+  }, [
+    advanceToNextChapter,
+    collectAllMusicQueue,
+    loadChapterAtIndex,
+    preloadNextChapter,
+    registerMediaSessionHandlers,
+    resolveItemForChapter,
+    stepToPreviousTrack,
+  ]);
 
   useEffect(() => {
     const onVisibilityOrHide = () => {
@@ -556,28 +744,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const current = media.currentTime;
 
     // Detect loop-and-swap natural wrap-around on iOS lock screen (ignoring user seeks)
+    const wrapMargin = Math.min(5, Math.max(2, bounds.span * 0.25));
     if (
       shouldUseLoopSwap &&
       !manualSeekInFlightRef.current &&
       bounds.end > 5 &&
-      lastObservedTimeRef.current >= bounds.end - 2 &&
+      lastObservedTimeRef.current >= bounds.end - wrapMargin &&
       current < 1.5
     ) {
       lastObservedTimeRef.current = current;
-      media.pause();
-      if (
-        shouldSleepPause({
-          mode: state.sleepMode,
-          sleepEndsAtMs: state.sleepEndsAtMs,
-          nowMs: Date.now(),
-          chapterEnded: true,
-        })
-      ) {
-        state.setSleepMode('off');
-        void persistCurrentProgress(true);
-        return;
-      }
-      void advanceToNextChapter();
+      const pauseForSleep = shouldSleepPause({
+        mode: state.sleepMode,
+        sleepEndsAtMs: state.sleepEndsAtMs,
+        nowMs: Date.now(),
+        chapterEnded: true,
+      });
+      void advanceToNextChapter({ markCompleted: true, pauseFirst: true, pauseForSleep });
       return;
     }
 
@@ -624,20 +806,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       !manualSeekInFlightRef.current &&
       current >= chapter.endTimeSec
     ) {
-      media.pause();
-      if (
-        shouldSleepPause({
-          mode: state.sleepMode,
-          sleepEndsAtMs: state.sleepEndsAtMs,
-          nowMs: Date.now(),
-          chapterEnded: true,
-        })
-      ) {
-        state.setSleepMode('off');
-        void persistCurrentProgress(true);
-        return;
-      }
-      void advanceToNextChapter();
+      const pauseForSleep = shouldSleepPause({
+        mode: state.sleepMode,
+        sleepEndsAtMs: state.sleepEndsAtMs,
+        nowMs: Date.now(),
+        chapterEnded: true,
+      });
+      void advanceToNextChapter({ markCompleted: true, pauseFirst: true, pauseForSleep });
       return;
     }
 
@@ -665,19 +840,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   function handleEnded() {
     const state = usePlayerStore.getState();
-    if (
-      shouldSleepPause({
-        mode: state.sleepMode,
-        sleepEndsAtMs: state.sleepEndsAtMs,
-        nowMs: Date.now(),
-        chapterEnded: true,
-      })
-    ) {
-      state.setSleepMode('off');
-      void persistCurrentProgress(true);
-      return;
-    }
-    void advanceToNextChapter();
+    const pauseForSleep = shouldSleepPause({
+      mode: state.sleepMode,
+      sleepEndsAtMs: state.sleepEndsAtMs,
+      nowMs: Date.now(),
+      chapterEnded: true,
+    });
+    void advanceToNextChapter({ markCompleted: true, pauseForSleep });
   }
 
   const showInlineVideo = Boolean(expanded && activeChapter?.hasVideo);
@@ -696,11 +865,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           usePlayerStore.getState().setBufferingState(false);
           usePlayerStore.getState().setPlayingState(true);
           registerMediaSessionHandlers();
+          if (!advancingRef.current) {
+            void persistCurrentProgress(true);
+          }
         }}
         onPlay={() => usePlayerStore.getState().setPlayingState(true)}
         onPause={() => {
           usePlayerStore.getState().setPlayingState(false);
-          void persistCurrentProgress(true);
+          if (!advancingRef.current) {
+            void persistCurrentProgress(true);
+          }
         }}
         onWaiting={() => usePlayerStore.getState().setBufferingState(true)}
         onSeeked={() => {

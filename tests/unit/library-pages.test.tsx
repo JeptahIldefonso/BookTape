@@ -1,12 +1,18 @@
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetDatabaseForTests, saveItemWithChapters } from '../../src/lib/storage/db';
+import { PlayerProvider } from '../../src/components/player/PlayerProvider';
+import {
+  getProgress,
+  resetDatabaseForTests,
+  saveItemWithChapters,
+} from '../../src/lib/storage/db';
 import { BookDetailPage } from '../../src/pages/BookDetailPage';
 import { LibraryPage } from '../../src/pages/LibraryPage';
 import { PlaylistsPage } from '../../src/pages/PlaylistsPage';
 import { SearchPage } from '../../src/pages/SearchPage';
 import { useLibraryStore } from '../../src/stores/library-store';
+import { usePlayerStore } from '../../src/stores/player-store';
 import type { LibraryItem, TrackChapter } from '../../src/types/media';
 
 async function seedTestLibrary() {
@@ -120,8 +126,9 @@ describe('LibraryPage and PlaylistsPage', () => {
     expect(screen.getByText('Design Talk Live')).toBeInTheDocument();
   });
 
-  it('creates a custom playlist cleanly', async () => {
-    render(<PlaylistsPage onOpenBook={() => {}} />);
+  it('creates a custom playlist cleanly and adds tracks inline', async () => {
+    const onPlayChapter = vi.fn();
+    render(<PlaylistsPage onOpenBook={() => {}} onPlayChapter={onPlayChapter} />);
 
     fireEvent.change(screen.getByPlaceholderText(/New playlist name/i), {
       target: { value: 'Night Walk' },
@@ -129,8 +136,21 @@ describe('LibraryPage and PlaylistsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Create Playlist/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('Night Walk')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Night Walk' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Done Adding' })).toBeInTheDocument();
     });
+
+    const addButtons = screen.getAllByRole('button', { name: '+ Add' });
+    const firstAdd = addButtons[0];
+    expect(firstAdd).toBeDefined();
+    if (firstAdd) fireEvent.click(firstAdd);
+
+    await waitFor(() => {
+      expect(useLibraryStore.getState().playlists[0]?.chapterIds.length).toBe(1);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play Night Walk' }));
+    expect(onPlayChapter).toHaveBeenCalledTimes(1);
   });
 
   it('offers one-click fallback to All Media when Search category filter hides matches', () => {
@@ -151,6 +171,18 @@ describe('LibraryPage and PlaylistsPage', () => {
     expect(onSelectCategory).toHaveBeenCalledWith('all');
   });
 
+  it('allows switching category on BookDetailPage cleanly', async () => {
+    render(<BookDetailPage itemId="book-a" onBack={() => {}} />);
+    const categorySelect = screen.getByLabelText('Media category');
+    fireEvent.change(categorySelect, { target: { value: 'music' } });
+
+    await waitFor(() => {
+      expect(useLibraryStore.getState().items.find((i) => i.id === 'book-a')?.mediaCategory).toBe(
+        'music',
+      );
+    });
+  });
+
   it('deletes a book from BookDetailPage cleanly without snapshot loop errors', async () => {
     const onBack = vi.fn();
     render(<BookDetailPage itemId="book-a" onBack={onBack} />);
@@ -160,6 +192,259 @@ describe('LibraryPage and PlaylistsPage', () => {
 
     await waitFor(() => {
       expect(onBack).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('displays overall audiobook progress, continue notification, and chapter done toggles', async () => {
+    const multiBook: LibraryItem = {
+      id: 'book-multi',
+      sourceType: 'local_import',
+      mediaCategory: 'audiobook',
+      title: 'Nicomachean Ethics',
+      author: 'Aristotle',
+      narrator: null,
+      year: null,
+      description: '',
+      coverSource: null,
+      coverMimeType: null,
+      totalDurationSec: 1800,
+      chapterCount: 2,
+      fingerprint: 'fp-ethics-ui',
+      completionState: 'not_started',
+      createdAt: 400,
+      updatedAt: 400,
+    };
+    const multiChapters: TrackChapter[] = [
+      {
+        id: 'eth-1',
+        itemId: 'book-multi',
+        chapterNumber: 1,
+        title: 'Book I',
+        durationSec: 900,
+        fileSizeBytes: 1000,
+        mimeType: 'audio/mpeg',
+        source: { kind: 'opfs', path: 'books/book-multi/ch1.mp3' },
+        hasVideo: false,
+        startTimeSec: null,
+        endTimeSec: null,
+        transferState: 'verified',
+        updatedAt: 400,
+      },
+      {
+        id: 'eth-2',
+        itemId: 'book-multi',
+        chapterNumber: 2,
+        title: 'Book II',
+        durationSec: 900,
+        fileSizeBytes: 1000,
+        mimeType: 'audio/mpeg',
+        source: { kind: 'opfs', path: 'books/book-multi/ch2.mp3' },
+        hasVideo: false,
+        startTimeSec: null,
+        endTimeSec: null,
+        transferState: 'verified',
+        updatedAt: 400,
+      },
+    ];
+    await saveItemWithChapters(multiBook, multiChapters);
+    await useLibraryStore.getState().loadLibrary();
+
+    const onPlayBook = vi.fn();
+    render(<BookDetailPage itemId="book-multi" onBack={() => {}} onPlayBook={onPlayBook} />);
+
+    expect(screen.getByRole('progressbar', { name: 'Overall progress' })).toHaveAttribute(
+      'aria-valuenow',
+      '0',
+    );
+    expect(screen.getByTestId('book-continue-notice')).toHaveTextContent('Ch. 1 · Book I');
+
+    // Toggle Book I done -> should become 50% and point continue notice to Book II
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Book I done' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('progressbar', { name: 'Overall progress' })).toHaveAttribute(
+        'aria-valuenow',
+        '50',
+      );
+      expect(screen.getByTestId('book-progress-panel')).toHaveTextContent('1 of 2 chapters done');
+      expect(screen.getByTestId('book-continue-notice')).toHaveTextContent('Ch. 2 · Book II');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue Book II' }));
+    expect(onPlayBook).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'book-multi' }),
+      expect.objectContaining({ id: 'eth-2' }),
+    );
+  });
+
+  it('preserves completed chapters across chapter transitions and concurrent progress writes', async () => {
+    const multiBook: LibraryItem = {
+      id: 'book-cumulative',
+      sourceType: 'local_import',
+      mediaCategory: 'audiobook',
+      title: 'Critique of Pure Reason',
+      author: 'Immanuel Kant',
+      narrator: null,
+      year: null,
+      description: '',
+      coverSource: null,
+      coverMimeType: null,
+      totalDurationSec: 1800,
+      chapterCount: 2,
+      fingerprint: 'fp-kant-cumul',
+      completionState: 'in_progress',
+      createdAt: 500,
+      updatedAt: 500,
+    };
+    const ch1: TrackChapter = {
+      id: 'k-1',
+      itemId: 'book-cumulative',
+      chapterNumber: 1,
+      title: 'Ch 1',
+      durationSec: 900,
+      fileSizeBytes: 1000,
+      mimeType: 'audio/mpeg',
+      source: { kind: 'opfs', path: 'books/book-cumulative/ch1.mp3' },
+      hasVideo: false,
+      startTimeSec: null,
+      endTimeSec: null,
+      transferState: 'verified',
+      updatedAt: 500,
+    };
+    const ch2: TrackChapter = {
+      id: 'k-2',
+      itemId: 'book-cumulative',
+      chapterNumber: 2,
+      title: 'Ch 2',
+      durationSec: 900,
+      fileSizeBytes: 1000,
+      mimeType: 'audio/mpeg',
+      source: { kind: 'opfs', path: 'books/book-cumulative/ch2.mp3' },
+      hasVideo: false,
+      startTimeSec: null,
+      endTimeSec: null,
+      transferState: 'verified',
+      updatedAt: 500,
+    };
+    await saveItemWithChapters(multiBook, [ch1, ch2]);
+    await useLibraryStore.getState().loadLibrary();
+
+    // Simulate overlapping writes at chapter boundary:
+    // Call 1 marks ch1 complete; immediate Call 2 saves ch2@36s before Call 1 DB settles
+    const p1 = useLibraryStore.getState().persistProgress({
+      itemId: 'book-cumulative',
+      chapterId: 'k-1',
+      chapterNumber: 1,
+      positionSec: 0,
+      playbackRate: 1,
+      completedChapterIds: ['k-1'],
+      updatedAt: 1000,
+    });
+    const p2 = useLibraryStore.getState().persistProgress({
+      itemId: 'book-cumulative',
+      chapterId: 'k-2',
+      chapterNumber: 2,
+      positionSec: 36,
+      playbackRate: 1,
+      completedChapterIds: [],
+      updatedAt: 1005,
+    });
+    await Promise.all([p1, p2]);
+
+    const saved = await getProgress('book-cumulative');
+    expect(saved?.completedChapterIds).toEqual(['k-1']);
+    expect(useLibraryStore.getState().progressByItem.get('book-cumulative')?.completedChapterIds).toEqual([
+      'k-1',
+    ]);
+
+    render(<BookDetailPage itemId="book-cumulative" onBack={() => {}} />);
+    // 900s (Ch 1 done) + 36s (Ch 2) = 936 / 1800 = 52% global progress
+    expect(screen.getByRole('progressbar', { name: 'Overall progress' })).toHaveAttribute(
+      'aria-valuenow',
+      '52',
+    );
+    expect(screen.getByTestId('book-progress-panel')).toHaveTextContent('1 of 2 chapters done');
+  });
+
+  it('marks active chapter done when PlayerProvider ends chapter and moves to chapter 2', async () => {
+    const book: LibraryItem = {
+      id: 'book-ended',
+      sourceType: 'local_import',
+      mediaCategory: 'audiobook',
+      title: 'Ended Flow',
+      author: 'Author',
+      narrator: null,
+      year: null,
+      description: '',
+      coverSource: null,
+      coverMimeType: null,
+      totalDurationSec: 1800,
+      chapterCount: 2,
+      fingerprint: 'fp-ended-flow',
+      completionState: 'in_progress',
+      createdAt: 600,
+      updatedAt: 600,
+    };
+    const ch1: TrackChapter = {
+      id: 'end-1',
+      itemId: 'book-ended',
+      chapterNumber: 1,
+      title: 'Part One',
+      durationSec: 900,
+      fileSizeBytes: 1000,
+      mimeType: 'audio/mpeg',
+      source: { kind: 'opfs', path: 'books/book-ended/ch1.mp3' },
+      hasVideo: false,
+      startTimeSec: null,
+      endTimeSec: null,
+      transferState: 'verified',
+      updatedAt: 600,
+    };
+    const ch2: TrackChapter = {
+      id: 'end-2',
+      itemId: 'book-ended',
+      chapterNumber: 2,
+      title: 'Part Two',
+      durationSec: 900,
+      fileSizeBytes: 1000,
+      mimeType: 'audio/mpeg',
+      source: { kind: 'opfs', path: 'books/book-ended/ch2.mp3' },
+      hasVideo: false,
+      startTimeSec: null,
+      endTimeSec: null,
+      transferState: 'verified',
+      updatedAt: 600,
+    };
+    await saveItemWithChapters(book, [ch1, ch2]);
+    await useLibraryStore.getState().loadLibrary();
+
+    usePlayerStore.getState().reset();
+    usePlayerStore.setState({
+      activeItem: book,
+      queue: [ch1, ch2],
+      activeChapterIndex: 0,
+      durationSec: 900,
+      currentTimeSec: 899,
+      autoNext: true,
+    });
+
+    const { container } = render(
+      <PlayerProvider>
+        <BookDetailPage itemId="book-ended" onBack={() => {}} />
+      </PlayerProvider>,
+    );
+    const media = container.querySelector('video')!;
+    fireEvent.ended(media);
+
+    await waitFor(() => {
+      expect(useLibraryStore.getState().progressByItem.get('book-ended')?.completedChapterIds).toContain(
+        'end-1',
+      );
+      expect(screen.getByRole('progressbar', { name: 'Overall progress' })).toHaveAttribute(
+        'aria-valuenow',
+        '50',
+      );
+      expect(screen.getByTestId('book-progress-panel')).toHaveTextContent('1 of 2 chapters done');
     });
   });
 });

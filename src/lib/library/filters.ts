@@ -58,24 +58,137 @@ export function getAvailableYears(items: ReadonlyArray<LibraryItem>): number[] {
   return Array.from(set).sort((a, b) => b - a);
 }
 
+export interface ChapterProgressDetail {
+  chapterId: string;
+  isDone: boolean;
+  elapsedSec: number;
+  remainingSec: number;
+  fraction: number;
+}
+
+export interface BookProgressSummary {
+  isCompleted: boolean;
+  overallFraction: number;
+  overallPct: number;
+  listenedSec: number;
+  remainingSec: number;
+  totalDurationSec: number;
+  completedChaptersCount: number;
+  totalChapters: number;
+  continueChapter: TrackChapter | null;
+  continueOffsetSec: number;
+  continueRemainingSec: number;
+  byChapterId: Map<string, ChapterProgressDetail>;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function computeBookProgressSummary(
+  item: LibraryItem,
+  chapters: ReadonlyArray<TrackChapter>,
+  progress: PlaybackProgress | undefined,
+  liveState?: { chapterId: string; elapsedSec: number } | null,
+): BookProgressSummary {
+  const isCompleted = item.completionState === 'completed';
+  const doneSet = new Set<string>(progress?.completedChapterIds ?? []);
+  const byChapterId = new Map<string, ChapterProgressDetail>();
+
+  let totalDurationSec = 0;
+  let listenedSec = 0;
+  let completedChaptersCount = 0;
+
+  for (const ch of chapters) {
+    const chDuration = Math.max(0, ch.durationSec);
+    totalDurationSec += chDuration;
+
+    const isDone = isCompleted || doneSet.has(ch.id);
+    if (isDone) {
+      completedChaptersCount += 1;
+    }
+
+    let elapsedSec = 0;
+    if (isDone) {
+      elapsedSec = chDuration;
+    } else if (liveState && liveState.chapterId === ch.id) {
+      elapsedSec = clamp(liveState.elapsedSec, 0, chDuration);
+    } else if (progress && progress.chapterId === ch.id) {
+      const localOffset =
+        ch.startTimeSec !== null ? progress.positionSec - ch.startTimeSec : progress.positionSec;
+      elapsedSec = clamp(localOffset, 0, chDuration);
+    }
+
+    const fraction = chDuration > 0 ? clamp(elapsedSec / chDuration, 0, 1) : isDone ? 1 : 0;
+    listenedSec += elapsedSec;
+
+    byChapterId.set(ch.id, {
+      chapterId: ch.id,
+      isDone,
+      elapsedSec,
+      remainingSec: Math.max(0, chDuration - elapsedSec),
+      fraction,
+    });
+  }
+
+  const effectiveTotal = totalDurationSec > 0 ? totalDurationSec : Math.max(0, item.totalDurationSec);
+  const clampedListened = isCompleted
+    ? effectiveTotal
+    : clamp(listenedSec, 0, effectiveTotal);
+  const remainingSec = Math.max(0, effectiveTotal - clampedListened);
+  const overallFraction = isCompleted
+    ? 1
+    : effectiveTotal > 0
+      ? clamp(clampedListened / effectiveTotal, 0, 1)
+      : 0;
+
+  let continueChapter: TrackChapter | null = null;
+  let continueOffsetSec = 0;
+  let continueRemainingSec = 0;
+
+  if (!isCompleted && chapters.length > 0) {
+    const liveChapter = liveState ? chapters.find((c) => c.id === liveState.chapterId) : undefined;
+    const savedChapter = progress ? chapters.find((c) => c.id === progress.chapterId) : undefined;
+    const savedDetail = savedChapter ? byChapterId.get(savedChapter.id) : undefined;
+
+    if (liveChapter) {
+      continueChapter = liveChapter;
+    } else if (savedChapter && savedDetail && !savedDetail.isDone) {
+      continueChapter = savedChapter;
+    } else {
+      continueChapter =
+        chapters.find((c) => !(byChapterId.get(c.id)?.isDone ?? false)) ?? chapters[0] ?? null;
+    }
+
+    if (continueChapter) {
+      const detail = byChapterId.get(continueChapter.id);
+      continueOffsetSec = detail?.elapsedSec ?? 0;
+      continueRemainingSec = detail?.remainingSec ?? Math.max(0, continueChapter.durationSec);
+    }
+  }
+
+  return {
+    isCompleted,
+    overallFraction,
+    overallPct: Math.round(overallFraction * 100),
+    listenedSec: clampedListened,
+    remainingSec,
+    totalDurationSec: effectiveTotal,
+    completedChaptersCount,
+    totalChapters: chapters.length,
+    continueChapter,
+    continueOffsetSec,
+    continueRemainingSec,
+    byChapterId,
+  };
+}
+
 export function computeItemFraction(
   item: LibraryItem,
   chapters: ReadonlyArray<TrackChapter>,
   progress: PlaybackProgress | undefined,
 ): number {
-  if (item.completionState === 'completed') return 1;
-  if (!progress || item.totalDurationSec <= 0) return 0;
-
-  let listenedSec = 0;
-  for (const ch of chapters) {
-    if (ch.chapterNumber < progress.chapterNumber) {
-      listenedSec += ch.durationSec;
-    } else if (ch.id === progress.chapterId) {
-      const localOffset = ch.startTimeSec !== null ? progress.positionSec - ch.startTimeSec : progress.positionSec;
-      listenedSec += Math.max(0, Math.min(ch.durationSec, localOffset));
-    }
-  }
-  return Math.max(0, Math.min(1, listenedSec / item.totalDurationSec));
+  return computeBookProgressSummary(item, chapters, progress).overallFraction;
 }
 
 export function filterLibraryItems(

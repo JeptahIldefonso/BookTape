@@ -1,24 +1,23 @@
-import { Check, HardDrive, LayoutGrid, List, ListMusic, Play, Upload } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Check, LayoutGrid, List, ListMusic, Play, Shuffle } from 'lucide-react';
+import { useState } from 'react';
 import { BookCard } from '../components/library/BookCard';
 import { BookCover } from '../components/library/BookCover';
 import {
   filterLibraryItems,
-  formatBytesHuman,
   formatDurationHuman,
   getAvailableAuthors,
   getAvailableYears,
   type CategoryFilter,
   type ProgressFilter,
 } from '../lib/library/filters';
-import { getStorageEstimate, type StorageEstimateInfo } from '../lib/storage/capabilities';
 import { useLibraryStore } from '../stores/library-store';
 
 interface LibraryPageProps {
   onOpenBook: (itemId: string) => void;
-  onOpenImport: () => void;
-  onOpenPlaylists: () => void;
+  onOpenImport?: () => void;
+  onOpenPlaylists?: () => void;
   onPlayBook?: (itemId: string) => void;
+  onShuffleMusic?: () => void;
   initialCategory?: CategoryFilter;
   initialProgress?: ProgressFilter;
 }
@@ -33,9 +32,9 @@ const PROGRESS_TABS: ReadonlyArray<{ id: ProgressFilter; label: string }> = [
 
 export function LibraryPage({
   onOpenBook,
-  onOpenImport,
   onOpenPlaylists,
   onPlayBook,
+  onShuffleMusic,
   initialCategory = 'all',
   initialProgress = 'all',
 }: LibraryPageProps) {
@@ -48,20 +47,6 @@ export function LibraryPage({
   const [author, setAuthor] = useState<string>('all');
   const [year, setYear] = useState<number | 'all'>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [estimate, setEstimate] = useState<StorageEstimateInfo>({
-    usageBytes: null,
-    quotaBytes: null,
-  });
-
-  useEffect(() => {
-    let active = true;
-    void getStorageEstimate().then((info) => {
-      if (active) setEstimate(info);
-    });
-    return () => {
-      active = false;
-    };
-  }, [items, chaptersByItem]);
 
   const authors = getAvailableAuthors(items);
   const years = getAvailableYears(items);
@@ -76,56 +61,9 @@ export function LibraryPage({
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Your Library</h1>
-          {estimate.usageBytes !== null ? (
-            <p className="mt-0.5 flex items-center gap-1.5 text-[11px] tabular-nums text-text-secondary">
-              <HardDrive className="h-3 w-3 text-accent" aria-hidden="true" />
-              <span>
-                Offline: {formatBytesHuman(estimate.usageBytes)}
-                {estimate.quotaBytes ? ` / ${formatBytesHuman(estimate.quotaBytes)}` : ''}
-              </span>
-            </p>
-          ) : null}
-        </div>
+      <h1 className="sr-only">Your Library</h1>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setViewMode((m) => (m === 'grid' ? 'list' : 'grid'))}
-            aria-label={viewMode === 'grid' ? 'Switch to list view' : 'Switch to grid view'}
-            title={viewMode === 'grid' ? 'List view' : 'Grid view'}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
-          >
-            {viewMode === 'grid' ? (
-              <List className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenPlaylists}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover"
-          >
-            <ListMusic className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-            <span>Playlists</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenImport}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover"
-          >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Import</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Single-Row Status + Author/Year Filter Chips */}
+      {/* Single-Row Status + Author/Year Filter Chips & View Toggle */}
       <div className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
         {PROGRESS_TABS.map((tab) => (
           <button
@@ -172,6 +110,45 @@ export function LibraryPage({
             </option>
           ))}
         </select>
+
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          {category === 'music' && filtered.length >= 1 && onShuffleMusic ? (
+            <button
+              type="button"
+              onClick={onShuffleMusic}
+              aria-label="Shuffle Songs"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover"
+            >
+              <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Shuffle</span>
+            </button>
+          ) : null}
+
+          {onOpenPlaylists ? (
+            <button
+              type="button"
+              onClick={onOpenPlaylists}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover"
+            >
+              <ListMusic className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              <span>Playlists</span>
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={() => setViewMode((m) => (m === 'grid' ? 'list' : 'grid'))}
+            aria-label={viewMode === 'grid' ? 'Switch to list view' : 'Switch to grid view'}
+            title={viewMode === 'grid' ? 'List view' : 'Grid view'}
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+          >
+            {viewMode === 'grid' ? (
+              <List className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
 
       {filtered.length === 0 ? (
@@ -230,7 +207,7 @@ export function LibraryPage({
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(142px,1fr))]">
           {filtered.map((item) => (
             <BookCard
               key={item.id}

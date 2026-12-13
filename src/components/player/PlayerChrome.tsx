@@ -8,6 +8,7 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  Shuffle,
   SkipBack,
   SkipForward,
   Volume2,
@@ -128,6 +129,7 @@ export function PlayerChrome() {
   const volume = usePlayerStore((s) => s.volume);
   const muted = usePlayerStore((s) => s.muted);
   const autoNext = usePlayerStore((s) => s.autoNext);
+  const shuffle = usePlayerStore((s) => s.shuffle);
   const sleepMode = usePlayerStore((s) => s.sleepMode);
   const expanded = usePlayerStore((s) => s.expanded);
   const actions = usePlayerStore((s) => s.actions);
@@ -228,6 +230,20 @@ export function PlayerChrome() {
               className="h-8 rounded-full px-2.5 text-xs font-semibold tabular-nums text-text-secondary hover:bg-tint hover:text-text-primary"
             >
               {playbackRate}x
+            </button>
+            <button
+              type="button"
+              onClick={() => actions?.toggleShuffle()}
+              aria-label="Toggle shuffle"
+              aria-pressed={shuffle}
+              title={shuffle ? 'Shuffle: On' : 'Shuffle: Off'}
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+                shuffle
+                  ? 'bg-tint text-accent'
+                  : 'text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -481,6 +497,18 @@ export function PlayerChrome() {
                     <span>PiP</span>
                   </button>
                 ) : null}
+                <button
+                  type="button"
+                  onClick={() => actions?.toggleShuffle()}
+                  aria-label="Toggle shuffle"
+                  aria-pressed={shuffle}
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold ${
+                    shuffle ? 'bg-accent/20 text-accent' : 'bg-surface-hover text-text-secondary'
+                  }`}
+                >
+                  <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Shuffle: {shuffle ? 'On' : 'Off'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setAutoNext(!autoNext)}

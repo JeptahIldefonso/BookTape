@@ -10,10 +10,12 @@ import {
   classifyImportFile,
   computeImportFingerprint,
   getBaseName,
+  inferSuggestedMediaCategory,
   MAX_ZIP_ENTRY_BYTES,
   sortImportEntriesNaturally,
   stripFileExtension,
 } from '../lib/import/classifier';
+import { createSafeId } from '../lib/storage/id';
 import type {
   CompletionState,
   ImportScanReport,
@@ -143,7 +145,10 @@ async function readZipEntryHeaderSample(zipEntry: FileEntry): Promise<Blob> {
   return new Blob(chunks as BlobPart[]);
 }
 
-async function parseMetadataLazy(blob: Blob): Promise<IAudioMetadata | null> {
+async function parseMetadataLazy(
+  blob: Blob,
+  isDirectFile = false,
+): Promise<IAudioMetadata | null> {
   try {
     const firstPass = await parseBlob(blob, {
       duration: false,
@@ -153,7 +158,8 @@ async function parseMetadataLazy(blob: Blob): Promise<IAudioMetadata | null> {
     if (firstPass.format.duration && firstPass.format.duration > 0) {
       return firstPass;
     }
-    if (blob.size <= 32 * 1024 * 1024) {
+    // Direct File objects support random-access range slicing without buffering into RAM
+    if (isDirectFile || blob.size <= 32 * 1024 * 1024) {
       return await parseBlob(blob, {
         duration: true,
         includeChapters: true,
@@ -236,7 +242,7 @@ export async function scanInputFiles(
   files: File[],
   options: ScanOptions,
 ): Promise<ScannedImportSession> {
-  const scanId = crypto.randomUUID();
+  const scanId = createSafeId();
   const stagedTracks = new Map<string, StagedTrackSource>();
   const readyEntries: ScannedImportEntry[] = [];
   const ignoredOrUnsupported: ScannedImportEntry[] = [];
@@ -252,12 +258,13 @@ export async function scanInputFiles(
   async function processMediaSource(params: {
     originalPath: string;
     sizeBytes: number;
+    isDirectFile?: boolean;
     readSampleBlob: () => Promise<Blob>;
     readStream: () => Promise<{ stream: ReadableStream<Uint8Array>; done: Promise<void> }>;
   }) {
     totalEntriesScanned += 1;
     const classification = classifyImportFile(params.originalPath, params.sizeBytes);
-    const tempId = crypto.randomUUID();
+    const tempId = createSafeId();
 
     if (classification.status === 'cover_image') {
       if (!coverBlobCandidate) {
@@ -309,7 +316,7 @@ export async function scanInputFiles(
       return;
     }
 
-    const meta = await parseMetadataLazy(sampleBlob);
+    const meta = await parseMetadataLazy(sampleBlob, Boolean(params.isDirectFile));
 
     if (meta?.common.album && !suggestedTitle) {
       suggestedTitle = meta.common.album;
@@ -418,7 +425,7 @@ export async function scanInputFiles(
           ) {
             totalEntriesScanned += 1;
             ignoredOrUnsupported.push({
-              tempId: crypto.randomUUID(),
+              tempId: createSafeId(),
               originalPath: zipEntry.filename,
               fileName: getBaseName(zipEntry.filename),
               sizeBytes: zipEntry.uncompressedSize,
@@ -445,6 +452,7 @@ export async function scanInputFiles(
         await processMediaSource({
           originalPath: file.name,
           sizeBytes: file.size,
+          isDirectFile: true,
           readSampleBlob: () => Promise.resolve(file),
           readStream: async () => ({
             stream:
@@ -471,10 +479,6 @@ export async function scanInputFiles(
       coverMimeType = resized.mimeType;
     }
 
-    const anyVideo = sortedReady.some((t) => t.hasVideo);
-    const suggestedCategory: MediaCategory =
-      manifest?.mediaCategory ?? (anyVideo ? 'podcast_video' : 'audiobook');
-
     const rawSuggestedTitle =
       manifest?.title ??
       suggestedTitle ??
@@ -496,6 +500,12 @@ export async function scanInputFiles(
         }
       }
     }
+
+    const suggestedCategory = inferSuggestedMediaCategory({
+      tracks: sortedReady,
+      inferredTitle: finalSuggestedTitle,
+      manifestCategory: manifest?.mediaCategory,
+    });
 
     const report: ImportScanReport = {
       scanId,

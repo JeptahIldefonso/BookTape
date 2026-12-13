@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
   Clock,
   Download,
@@ -8,12 +9,18 @@ import {
   Play,
   RotateCcw,
   Trash2,
+  Volume2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { BookCover } from '../components/library/BookCover';
-import { formatDurationHuman, formatTimestamp } from '../lib/library/filters';
+import {
+  computeBookProgressSummary,
+  formatDurationHuman,
+  formatTimestamp,
+} from '../lib/library/filters';
 import { useLibraryStore } from '../stores/library-store';
-import type { LibraryItem, TrackChapter } from '../types/media';
+import { usePlayerStore } from '../stores/player-store';
+import type { LibraryItem, MediaCategory, TrackChapter } from '../types/media';
 
 const EMPTY_CHAPTERS: TrackChapter[] = [];
 
@@ -37,8 +44,18 @@ export function BookDetailPage({
   const progress = useLibraryStore((s) => s.progressByItem.get(itemId));
   const playlists = useLibraryStore((s) => s.playlists);
   const setCompletionState = useLibraryStore((s) => s.setCompletionState);
+  const toggleChapterCompleted = useLibraryStore((s) => s.toggleChapterCompleted);
+  const setMediaCategory = useLibraryStore((s) => s.setMediaCategory);
   const removeItem = useLibraryStore((s) => s.removeItem);
   const addChapterToPlaylist = useLibraryStore((s) => s.addChapterToPlaylist);
+
+  const activeChapterId = usePlayerStore((s) =>
+    s.activeItem?.id === itemId ? (s.queue[s.activeChapterIndex]?.id ?? null) : null,
+  );
+  const isPlayingNow = usePlayerStore((s) => s.isPlaying && s.activeItem?.id === itemId);
+  const liveElapsedSec = usePlayerStore((s) =>
+    s.activeItem?.id === itemId ? Math.floor(s.currentTimeSec) : -1,
+  );
 
   const [playlistPickerChapterId, setPlaylistPickerChapterId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -60,14 +77,12 @@ export function BookDetailPage({
   }
 
   const isCompleted = item.completionState === 'completed';
-  const categoryLabel =
-    item.mediaCategory === 'podcast_video'
-      ? 'Video Podcast'
-      : item.mediaCategory === 'podcast_audio'
-        ? 'Podcast'
-        : item.mediaCategory === 'music'
-          ? 'Music'
-          : 'Audiobook';
+  const liveState =
+    activeChapterId && liveElapsedSec >= 0
+      ? { chapterId: activeChapterId, elapsedSec: liveElapsedSec }
+      : null;
+  const summary = computeBookProgressSummary(item, chapters, progress, liveState);
+  const unitPlural = item.mediaCategory === 'music' ? 'tracks' : 'chapters';
 
   async function handleDelete() {
     if (!item) return;
@@ -98,9 +113,17 @@ export function BookDetailPage({
           />
 
           <div className="min-w-0 flex-1 space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-text-secondary">
-              {categoryLabel}
-            </p>
+            <select
+              aria-label="Media category"
+              value={item.mediaCategory}
+              onChange={(e) => void setMediaCategory(item.id, e.target.value as MediaCategory)}
+              className="inline-block rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-widest text-text-secondary transition-colors hover:text-text-primary focus:border-accent focus:outline-none"
+            >
+              <option value="audiobook">Audiobook</option>
+              <option value="music">Music</option>
+              <option value="podcast_audio">Audio Podcast</option>
+              <option value="podcast_video">Video Podcast</option>
+            </select>
             <h1 className="text-2xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
               {item.title}
             </h1>
@@ -181,6 +204,113 @@ export function BookDetailPage({
             </button>
           )}
         </div>
+
+        {chapters.length > 0 ? (
+          <div
+            data-testid="book-progress-panel"
+            className="mt-5 space-y-3 rounded-xl border border-line bg-surface/80 p-3.5 sm:p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    summary.isCompleted
+                      ? 'bg-accent text-on-accent'
+                      : summary.overallFraction > 0 || summary.completedChaptersCount > 0
+                        ? 'bg-accent/15 text-accent'
+                        : 'bg-tint text-text-secondary'
+                  }`}
+                >
+                  {summary.isCompleted ? (
+                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                  ) : null}
+                  <span>
+                    {summary.isCompleted
+                      ? 'Completed'
+                      : summary.overallFraction > 0 || summary.completedChaptersCount > 0
+                        ? 'In Progress'
+                        : 'Not Started'}
+                  </span>
+                </span>
+                <span className="font-semibold text-text-primary tabular-nums">
+                  {summary.overallPct}% complete
+                </span>
+                <span className="text-text-secondary tabular-nums">
+                  · {summary.completedChaptersCount} of {summary.totalChapters} {unitPlural} done
+                </span>
+              </div>
+
+              <span className="text-[11px] text-text-secondary tabular-nums">
+                {summary.isCompleted
+                  ? `${formatDurationHuman(summary.totalDurationSec)} finished`
+                  : `${formatDurationHuman(summary.listenedSec)} listened · ${formatDurationHuman(summary.remainingSec)} left`}
+              </span>
+            </div>
+
+            <div
+              role="progressbar"
+              aria-label="Overall progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={summary.overallPct}
+              className="h-2 w-full overflow-hidden rounded-full bg-tint-strong"
+            >
+              <div
+                className="h-full rounded-full bg-accent transition-[width] duration-300"
+                style={{ width: `${summary.overallPct}%` }}
+              />
+            </div>
+
+            <div
+              role="status"
+              data-testid="book-continue-notice"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-line/70 bg-tint/50 px-3 py-2 text-xs"
+            >
+              {summary.isCompleted ? (
+                <p className="text-text-secondary">
+                  All {summary.totalChapters} {unitPlural} finished. Replay any chapter below or
+                  reset progress above.
+                </p>
+              ) : summary.continueChapter ? (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                      {activeChapterId === summary.continueChapter.id
+                        ? isPlayingNow
+                          ? 'Now Playing'
+                          : 'Paused Here'
+                        : summary.continueOffsetSec > 0 || summary.completedChaptersCount > 0
+                          ? 'Up Next to Continue'
+                          : 'Start Listening'}
+                    </p>
+                    <p className="truncate font-medium text-text-primary">
+                      Ch. {summary.continueChapter.chapterNumber} · {summary.continueChapter.title}
+                    </p>
+                    <p className="text-[11px] text-text-secondary tabular-nums">
+                      {summary.continueOffsetSec > 0
+                        ? `Resume at ${formatTimestamp(summary.continueOffsetSec)} · ${formatDurationHuman(summary.continueRemainingSec)} left in chapter`
+                        : `${formatDurationHuman(summary.continueRemainingSec)} in chapter`}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onPlayBook?.(item, summary.continueChapter ?? undefined)}
+                    aria-label={`Continue ${summary.continueChapter.title}`}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                    <span>
+                      {summary.continueOffsetSec > 0 || summary.completedChaptersCount > 0
+                        ? `Continue Ch. ${summary.continueChapter.chapterNumber}`
+                        : `Start Ch. ${summary.continueChapter.chapterNumber}`}
+                    </span>
+                  </button>
+                </>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {item.narrator || item.description.trim() ? (
@@ -204,21 +334,41 @@ export function BookDetailPage({
 
         <div className="mt-1 space-y-0.5">
           {chapters.map((chapter) => {
-            const isActive = progress?.chapterId === chapter.id;
-            const isChDone =
-              isCompleted || (progress?.completedChapterIds.includes(chapter.id) ?? false);
+            const detail = summary.byChapterId.get(chapter.id);
+            const isChDone = detail?.isDone ?? false;
+            const isPlayingThis = activeChapterId === chapter.id;
+            const isContinueTarget =
+              !summary.isCompleted && summary.continueChapter?.id === chapter.id;
+            const chPct = Math.round((detail?.fraction ?? 0) * 100);
+            const chElapsedSec = detail?.elapsedSec ?? 0;
+            const chRemainingSec = detail?.remainingSec ?? chapter.durationSec;
 
             return (
               <div key={chapter.id} className="space-y-1.5">
-                <div className="group grid grid-cols-[1.75rem_1fr_auto] items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-tint">
+                <div
+                  className={`group grid grid-cols-[1.75rem_1fr_auto] items-center gap-3 rounded-lg px-3 py-2 transition-colors ${
+                    isPlayingThis || isContinueTarget
+                      ? 'border border-accent/25 bg-accent/10'
+                      : 'hover:bg-tint'
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={() => onPlayBook?.(item, chapter)}
-                    className={`text-center text-xs tabular-nums ${
-                      isActive ? 'font-bold text-accent' : 'text-text-secondary group-hover:text-text-primary'
+                    aria-label={`Play ${chapter.title}`}
+                    className={`flex items-center justify-center text-xs tabular-nums ${
+                      isPlayingThis || isContinueTarget || isChDone
+                        ? 'font-bold text-accent'
+                        : 'text-text-secondary group-hover:text-text-primary'
                     }`}
                   >
-                    {chapter.chapterNumber}
+                    {isPlayingThis && isPlayingNow ? (
+                      <Volume2 className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                    ) : isChDone ? (
+                      <Check className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                    ) : (
+                      chapter.chapterNumber
+                    )}
                   </button>
 
                   <button
@@ -228,30 +378,79 @@ export function BookDetailPage({
                   >
                     <p
                       className={`truncate text-sm font-medium ${
-                        isActive ? 'text-accent' : 'text-text-primary'
+                        isPlayingThis || isContinueTarget
+                          ? 'text-accent'
+                          : isChDone
+                            ? 'text-text-secondary'
+                            : 'text-text-primary'
                       }`}
                     >
                       {chapter.title}
                     </p>
-                    {chapter.hasVideo || isChDone ? (
-                      <div className="flex items-center gap-2 text-[11px] text-text-secondary">
+
+                    {chapter.hasVideo || isChDone || isPlayingThis || isContinueTarget || chPct > 0 ? (
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-text-secondary">
+                        {isPlayingThis ? (
+                          <span className="font-semibold text-accent tabular-nums">
+                            {isPlayingNow ? 'Playing now' : 'Paused'} ·{' '}
+                            {formatTimestamp(chElapsedSec)}
+                          </span>
+                        ) : isContinueTarget ? (
+                          <span className="font-semibold text-accent tabular-nums">
+                            {chElapsedSec > 0
+                              ? `Continue · ${formatTimestamp(chElapsedSec)}`
+                              : 'Continue next'}
+                          </span>
+                        ) : isChDone ? (
+                          <span className="font-medium text-accent">Done</span>
+                        ) : null}
+
+                        {!isChDone && chPct > 0 ? (
+                          <span className="tabular-nums">
+                            {chPct}% · {formatDurationHuman(chRemainingSec)} left
+                          </span>
+                        ) : null}
+
                         {chapter.hasVideo ? (
                           <span className="inline-flex items-center gap-1 text-accent">
                             <Film className="h-3 w-3" aria-hidden="true" />
                             Video
                           </span>
                         ) : null}
-                        {isChDone ? (
-                          <span className="inline-flex items-center gap-1 text-accent">
-                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                            Done
-                          </span>
-                        ) : null}
+                      </div>
+                    ) : null}
+
+                    {isChDone || chPct > 0 ? (
+                      <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-tint-strong">
+                        <div
+                          className={`h-full rounded-full transition-[width] duration-300 ${
+                            isChDone ? 'bg-accent/70' : 'bg-accent'
+                          }`}
+                          style={{ width: `${chPct}%` }}
+                        />
                       </div>
                     ) : null}
                   </button>
 
                   <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => void toggleChapterCompleted(item.id, chapter.id)}
+                      aria-label={
+                        isChDone
+                          ? `Mark ${chapter.title} not done`
+                          : `Mark ${chapter.title} done`
+                      }
+                      title={isChDone ? 'Mark chapter incomplete' : 'Mark chapter done'}
+                      className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+                        isChDone
+                          ? 'text-accent hover:bg-tint-strong'
+                          : 'text-text-secondary opacity-70 hover:bg-tint-strong hover:text-text-primary hover:opacity-100'
+                      }`}
+                    >
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+
                     {playlists.length > 0 ? (
                       <button
                         type="button"

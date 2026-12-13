@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   classifyImportFile,
   computeImportFingerprint,
+  inferSuggestedMediaCategory,
   MAX_ZIP_ENTRY_BYTES,
   sortImportEntriesNaturally,
 } from '../../src/lib/import/classifier';
@@ -142,5 +143,79 @@ describe('zero-drop import classifier & natural sorting', () => {
     ]);
     expect(a).toBe(b);
     expect(a.length).toBeGreaterThan(16);
+  });
+
+  it('infers music under 15 minutes, audiobook at 15+ minutes or book-summary videos, and podcast for video talks', () => {
+    expect(
+      inferSuggestedMediaCategory({
+        tracks: [{ hasVideo: false, detectedDurationSec: 278, originalPath: 'song.mp3' }],
+        inferredTitle: 'Toronto 2014 (Official Audio)',
+      }),
+    ).toBe('music');
+
+    expect(
+      inferSuggestedMediaCategory({
+        tracks: [{ hasVideo: false, detectedDurationSec: 240, originalPath: 'track.mp3' }],
+        inferredTitle: 'Untitled Track',
+      }),
+    ).toBe('music');
+
+    expect(
+      inferSuggestedMediaCategory({
+        tracks: [{ hasVideo: false, detectedDurationSec: 1200, originalPath: 'part1.mp3' }],
+        inferredTitle: 'Lecture on Ethics',
+      }),
+    ).toBe('audiobook');
+
+    expect(
+      inferSuggestedMediaCategory({
+        tracks: [
+          {
+            hasVideo: true,
+            detectedDurationSec: 9619,
+            originalPath: 'The 48 Laws of Power _ Animated Book Summary.mp4',
+          },
+        ],
+        inferredTitle: 'The 48 Laws of Power by Robert Greene _ Animated Book Summary',
+      }),
+    ).toBe('audiobook');
+
+    expect(
+      inferSuggestedMediaCategory({
+        tracks: [{ hasVideo: true, detectedDurationSec: 3600, originalPath: 'Interview.mp4' }],
+        inferredTitle: 'Founders Talk',
+      }),
+    ).toBe('podcast_video');
+
+    // Multi-track 42m music album (avg 3.5m/track) should stay Music, not flip to Audiobook
+    expect(
+      inferSuggestedMediaCategory({
+        tracks: Array.from({ length: 12 }, (_, idx) => ({
+          hasVideo: false,
+          detectedDurationSec: 210,
+          originalPath: `Songs/0${idx + 1} - Track ${idx + 1}.mp3`,
+        })),
+        inferredTitle: 'Late Night Drive',
+      }),
+    ).toBe('music');
+
+    // Multi-chapter .m4b or LibriVox _64kb files stay Audiobook
+    expect(
+      inferSuggestedMediaCategory({
+        tracks: [
+          {
+            hasVideo: false,
+            detectedDurationSec: 360,
+            originalPath: 'goodandevil_01_nietzsche_64kb.mp3',
+          },
+          {
+            hasVideo: false,
+            detectedDurationSec: 420,
+            originalPath: 'goodandevil_02_nietzsche_64kb.mp3',
+          },
+        ],
+        inferredTitle: 'Beyond Good and Evil',
+      }),
+    ).toBe('audiobook');
   });
 });

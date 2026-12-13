@@ -101,6 +101,12 @@ describe('PlayerProvider & PlayerChrome', () => {
     fireEvent.click(screen.getByRole('button', { name: '30m' }));
     expect(usePlayerStore.getState().sleepMode).toBe('30m');
     expect(usePlayerStore.getState().sleepEndsAtMs).not.toBeNull();
+
+    const shuffleBtn = screen.getByRole('button', { name: 'Toggle shuffle' });
+    expect(shuffleBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(shuffleBtn);
+    expect(usePlayerStore.getState().shuffle).toBe(true);
+    expect(shuffleBtn).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('updates scrubber timestamp transiently via store.subscribe without full tree rerenders', () => {
