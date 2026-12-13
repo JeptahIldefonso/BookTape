@@ -1,7 +1,5 @@
 import {
   BookOpen,
-  ChevronDown,
-  ChevronRight,
   Film,
   Home,
   Library,
@@ -44,21 +42,9 @@ const NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string; icon: typeof Home }>
   { id: 'playlists', label: 'Playlists', icon: ListMusic },
 ];
 
-const LIBRARY_SUB_ITEMS: ReadonlyArray<{
-  label: string;
-  preset: Omit<LibraryPreset, 'nonce'>;
-}> = [
-  { label: 'All Media', preset: { category: 'all', progress: 'all' } },
-  { label: 'Audiobooks', preset: { category: 'audiobook', progress: 'all' } },
-  { label: 'Video Podcasts', preset: { category: 'podcasts', progress: 'all' } },
-  { label: 'Unfinished', preset: { category: 'all', progress: 'in_progress' } },
-  { label: 'Completed', preset: { category: 'all', progress: 'completed' } },
-];
-
 export function AppShell({
   activeTab,
   onSelectTab,
-  onSelectLibraryPreset,
   onOpenImport,
   onOpenBook,
   items = [],
@@ -66,7 +52,6 @@ export function AppShell({
   hasActivePlayer = false,
   children,
 }: AppShellProps) {
-  const [libraryTreeOpen, setLibraryTreeOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   const quickItems = items.slice(0, 4);
@@ -74,15 +59,6 @@ export function AppShell({
 
   function pickTab(tab: NavTab) {
     onSelectTab(tab);
-    setMobileDrawerOpen(false);
-  }
-
-  function pickLibrarySub(preset: Omit<LibraryPreset, 'nonce'>) {
-    if (onSelectLibraryPreset) {
-      onSelectLibraryPreset(preset);
-    } else {
-      onSelectTab('library');
-    }
     setMobileDrawerOpen(false);
   }
 
@@ -130,69 +106,29 @@ export function AppShell({
           <span className={`whitespace-nowrap ${labelVisibility}`}>Import Files</span>
         </button>
 
-        {/* Main Navigation + Expandable Library Tree */}
+        {/* Main Navigation */}
         <nav className="flex flex-col gap-1" aria-label="Main navigation">
           {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
             const isActive = activeTab === id;
-            const isLibrary = id === 'library';
 
             return (
-              <div key={id} className="space-y-1">
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isLibrary && activeTab === 'library') {
-                        setLibraryTreeOpen((v) => !v);
-                      } else {
-                        pickTab(id);
-                      }
-                    }}
-                    title={label}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 text-sm font-medium transition ${
-                      isActive
-                        ? 'bg-surface-hover text-text-primary'
-                        : 'text-text-secondary hover:bg-tint hover:text-text-primary'
-                    }`}
-                  >
-                    <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span className={`flex-1 truncate text-left whitespace-nowrap ${labelVisibility}`}>
-                      {label}
-                    </span>
-                    {isLibrary ? (
-                      <span className={`shrink-0 ${labelVisibility}`}>
-                        {libraryTreeOpen ? (
-                          <ChevronDown className="h-4 w-4 text-text-secondary" aria-hidden="true" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4 text-text-secondary" aria-hidden="true" />
-                        )}
-                      </span>
-                    ) : null}
-                  </button>
-                </div>
-
-                {isLibrary && libraryTreeOpen ? (
-                  <div
-                    className={`ml-5 flex flex-col gap-0.5 border-l border-line pl-3 ${
-                      isMobileDrawer
-                        ? 'flex'
-                        : 'hidden group-hover/sidebar:flex group-focus-within/sidebar:flex'
-                    }`}
-                  >
-                    {LIBRARY_SUB_ITEMS.map((sub) => (
-                      <button
-                        key={sub.label}
-                        type="button"
-                        onClick={() => pickLibrarySub(sub.preset)}
-                        className="flex min-h-9 items-center rounded-lg px-2.5 text-left text-xs font-medium text-text-secondary transition hover:bg-tint hover:text-text-primary"
-                      >
-                        <span className="truncate whitespace-nowrap">{sub.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
+              <button
+                key={id}
+                type="button"
+                onClick={() => pickTab(id)}
+                title={label}
+                aria-current={isActive ? 'page' : undefined}
+                className={`flex min-h-11 min-w-0 items-center gap-3 rounded-xl px-3 text-sm font-medium transition ${
+                  isActive
+                    ? 'bg-surface-hover text-text-primary'
+                    : 'text-text-secondary hover:bg-tint hover:text-text-primary'
+                }`}
+              >
+                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span className={`flex-1 truncate text-left whitespace-nowrap ${labelVisibility}`}>
+                  {label}
+                </span>
+              </button>
             );
           })}
         </nav>

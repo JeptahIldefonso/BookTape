@@ -38,6 +38,7 @@ describe('Books on Port AppShell & PWA Update Toast', () => {
     const primarySidebar = screen.getByLabelText('Primary sidebar');
     expect(primarySidebar.querySelector('input')).toBeNull();
     expect(primarySidebar.textContent).not.toMatch(/Create new profile|administrator/i);
+    expect(primarySidebar.textContent).not.toMatch(/All Media|Video Podcasts/i);
 
     fireEvent.click(screen.getByRole('button', { name: /^Open sidepanel$/i }));
     const mobileDrawer = screen.getByRole('dialog', { name: /Mobile navigation sidepanel/i });
