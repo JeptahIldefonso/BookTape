@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" data-theme="dark" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -9,8 +9,20 @@
     <link rel="icon" type="image/svg+xml" href="/icons/icon-192.svg" />
     <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
     <title>Books on Port</title>
+    <script>
+      (() => {
+        try {
+          const theme = localStorage.getItem('books-on-port-theme') === 'light' ? 'light' : 'dark';
+          const root = document.documentElement;
+          root.dataset.theme = theme;
+          root.classList.toggle('dark', theme === 'dark');
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'light' ? '#F4F3EF' : '#121212');
+        } catch {}
+      })();
+    </script>
   </head>
-  <body class="bg-base text-text-primary antialiased selection:bg-accent selection:text-black">
+  <body class="bg-base text-text-primary antialiased selection:bg-accent selection:text-on-accent">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

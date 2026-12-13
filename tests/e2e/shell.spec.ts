@@ -28,6 +28,23 @@ test.describe('Slice 0 App Shell Smoke', () => {
       await page.getByRole('button', { name: 'Close sidepanel', exact: true }).click();
     }
 
+    // Verify Dark / Light mode toggle and persistence
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.locator('button[aria-label="Switch to light mode"]:visible').first().click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(244, 243, 239)');
+
+    const lightOverflow = await page.evaluate(() => {
+      return document.documentElement.scrollWidth > document.documentElement.clientWidth;
+    });
+    expect(lightOverflow).toBe(false);
+
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+    await page.locator('button[aria-label="Switch to dark mode"]:visible').first().click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
     expect(errors).toEqual([]);
   });
 });

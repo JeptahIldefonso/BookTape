@@ -165,7 +165,7 @@ export function App() {
                     setExportNotice(null);
                     void deliverFileToDevice(file);
                   }}
-                  className="min-h-11 rounded-full bg-accent px-4 font-semibold text-black hover:bg-accent-hover"
+                  className="min-h-11 rounded-full bg-accent px-4 font-semibold text-on-accent hover:bg-accent-hover"
                 >
                   Save / Share File
                 </button>

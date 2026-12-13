@@ -15,7 +15,7 @@ export function PwaUpdateToast() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 right-4 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-white/10 bg-surface-hover px-4 py-3 text-sm text-text-primary shadow-2xl md:bottom-6"
+      className="fixed bottom-20 right-4 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-text-primary shadow-2xl md:bottom-6"
     >
       <RefreshCw className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
       <p className="flex-1">
@@ -27,7 +27,7 @@ export function PwaUpdateToast() {
           onClick={() => {
             void applyUpdate();
           }}
-          className="min-h-11 rounded-full bg-accent px-4 text-xs font-semibold text-black transition hover:bg-accent-hover"
+          className="min-h-11 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
         >
           Reload
         </button>
@@ -36,7 +36,7 @@ export function PwaUpdateToast() {
         type="button"
         onClick={dismiss}
         aria-label="Dismiss notification"
-        className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary transition hover:bg-white/10 hover:text-text-primary"
+        className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary transition hover:bg-tint-strong hover:text-text-primary"
       >
         <X className="h-4 w-4" aria-hidden="true" />
       </button>

@@ -40,7 +40,7 @@ function TransientMiniProgress() {
   }, []);
 
   return (
-    <div className="h-0.5 w-full bg-white/15">
+    <div className="h-0.5 w-full bg-tint-strong">
       <div ref={barRef} className="h-full bg-accent" style={{ width: '0%' }} />
     </div>
   );
@@ -139,7 +139,7 @@ export function PlayerChrome() {
   return (
     <>
       {/* Mobile Sticky Mini-Player directly above floating translucent dock */}
-      <div className="fixed inset-x-3 bottom-[calc(4.65rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-2xl border border-white/12 bg-[#181818]/80 shadow-2xl backdrop-blur-xl md:hidden">
+      <div className="fixed inset-x-3 bottom-[calc(4.65rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-2xl border border-line bg-surface/85 shadow-xl backdrop-blur-xl md:hidden">
         <div className="flex items-center gap-2.5 px-3 py-2">
           <button
             type="button"
@@ -163,7 +163,7 @@ export function PlayerChrome() {
             type="button"
             onClick={() => actions?.seekBy(-15)}
             aria-label="Rewind 15 seconds"
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-primary hover:bg-white/10"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-primary hover:bg-tint-strong"
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -171,7 +171,7 @@ export function PlayerChrome() {
             type="button"
             onClick={() => void actions?.togglePlayPause()}
             aria-label={isPlaying ? 'Pause' : 'Play'}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-white text-black"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-contrast text-on-contrast"
           >
             {isPlaying ? (
               <Pause className="h-5 w-5 fill-current" aria-hidden="true" />
@@ -186,7 +186,7 @@ export function PlayerChrome() {
       {/* Desktop Fixed Bottom Playback Bar */}
       <footer
         aria-label="Playback bar"
-        className="fixed inset-x-0 bottom-0 z-30 hidden h-22 items-center justify-between gap-4 border-t border-white/10 bg-bar px-4 md:flex"
+        className="fixed inset-x-0 bottom-0 z-30 hidden h-22 items-center justify-between gap-4 border-t border-line bg-bar px-4 md:flex"
       >
         <button
           type="button"
@@ -228,7 +228,7 @@ export function PlayerChrome() {
               type="button"
               onClick={() => void actions?.togglePlayPause()}
               aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-white text-black hover:scale-105"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-contrast text-on-contrast hover:scale-105"
             >
               {isPlaying ? (
                 <Pause className="h-5 w-5 fill-current" aria-hidden="true" />
@@ -264,14 +264,14 @@ export function PlayerChrome() {
               const nextRate = SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length] ?? 1;
               setPlaybackRateState(nextRate);
             }}
-            className="min-h-11 rounded-full bg-surface px-3 text-xs font-semibold tabular-nums hover:bg-surface-hover"
+            className="min-h-11 rounded-full border border-line bg-surface px-3 text-xs font-semibold tabular-nums hover:bg-surface-hover"
           >
             {playbackRate}x
           </button>
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="min-h-11 rounded-full bg-surface px-3 text-xs font-medium text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+            className="min-h-11 rounded-full border border-line bg-surface px-3 text-xs font-medium text-text-secondary hover:bg-surface-hover hover:text-text-primary"
           >
             Player
           </button>
@@ -291,7 +291,7 @@ export function PlayerChrome() {
               type="button"
               onClick={() => setExpanded(false)}
               aria-label="Collapse player"
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-white/10 hover:text-text-primary"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary"
             >
               <ChevronDown className="h-6 w-6" aria-hidden="true" />
             </button>
@@ -302,7 +302,7 @@ export function PlayerChrome() {
               type="button"
               onClick={() => setShowChapters((s) => !s)}
               aria-label="Toggle chapter list"
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-white/10 hover:text-text-primary"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary"
             >
               <ListMusic className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -327,7 +327,7 @@ export function PlayerChrome() {
                 {activeItem.title} · {activeItem.author}
               </p>
               {errorMessage ? (
-                <p role="alert" className="mt-2 text-xs text-red-400">
+                <p role="alert" className="mt-2 text-xs text-danger-icon">
                   {errorMessage}
                 </p>
               ) : null}
@@ -348,7 +348,7 @@ export function PlayerChrome() {
                 type="button"
                 onClick={() => actions?.seekBy(-15)}
                 aria-label="Rewind 15 seconds"
-                className="flex min-h-12 min-w-12 flex-col items-center justify-center rounded-full text-text-primary hover:bg-white/10"
+                className="flex min-h-12 min-w-12 flex-col items-center justify-center rounded-full text-text-primary hover:bg-tint-strong"
               >
                 <RotateCcw className="h-5 w-5" aria-hidden="true" />
                 <span className="text-[10px]">-15s</span>
@@ -357,7 +357,7 @@ export function PlayerChrome() {
                 type="button"
                 onClick={() => void actions?.togglePlayPause()}
                 aria-label={isPlaying ? 'Pause' : 'Play'}
-                className="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-black shadow-lg hover:bg-accent-hover"
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-on-accent shadow-lg hover:bg-accent-hover"
               >
                 {isPlaying ? (
                   <Pause className="h-7 w-7 fill-current" aria-hidden="true" />
@@ -369,7 +369,7 @@ export function PlayerChrome() {
                 type="button"
                 onClick={() => actions?.seekBy(30)}
                 aria-label="Forward 30 seconds"
-                className="flex min-h-12 min-w-12 flex-col items-center justify-center rounded-full text-text-primary hover:bg-white/10"
+                className="flex min-h-12 min-w-12 flex-col items-center justify-center rounded-full text-text-primary hover:bg-tint-strong"
               >
                 <RotateCw className="h-5 w-5" aria-hidden="true" />
                 <span className="text-[10px]">+30s</span>
@@ -384,7 +384,7 @@ export function PlayerChrome() {
               </button>
             </div>
 
-            <div className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface p-3">
+            <div className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3">
               <div className="flex flex-wrap items-center gap-1.5">
                 {SPEED_OPTIONS.map((rate) => (
                   <button
@@ -393,7 +393,7 @@ export function PlayerChrome() {
                     onClick={() => setPlaybackRateState(rate)}
                     className={`min-h-11 rounded-full px-3 text-xs font-semibold tabular-nums ${
                       playbackRate === rate
-                        ? 'bg-accent text-black'
+                        ? 'bg-accent text-on-accent'
                         : 'bg-surface-hover text-text-secondary hover:text-text-primary'
                     }`}
                   >
@@ -425,7 +425,7 @@ export function PlayerChrome() {
               </div>
             </div>
 
-            <div className="flex w-full flex-wrap items-center gap-2 rounded-2xl bg-surface p-3">
+            <div className="flex w-full flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-3">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-text-secondary">
                 <Moon className="h-4 w-4 text-accent" aria-hidden="true" />
                 Sleep:
@@ -437,7 +437,7 @@ export function PlayerChrome() {
                   onClick={() => setSleepMode(opt.id)}
                   className={`min-h-11 rounded-full px-3 text-xs font-medium ${
                     sleepMode === opt.id
-                      ? 'bg-white text-black'
+                      ? 'bg-contrast text-on-contrast'
                       : 'bg-surface-hover text-text-secondary hover:text-text-primary'
                   }`}
                 >
@@ -447,7 +447,7 @@ export function PlayerChrome() {
             </div>
 
             {showChapters ? (
-              <div className="w-full space-y-1 rounded-2xl border border-white/10 bg-surface p-3">
+              <div className="w-full space-y-1 rounded-2xl border border-line bg-surface p-3">
                 {queue.map((ch, idx) => (
                   <button
                     key={ch.id}

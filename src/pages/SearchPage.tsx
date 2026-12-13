@@ -45,7 +45,7 @@ export function SearchPage({ onOpenBook, onPlayBook }: SearchPageProps) {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search books, authors, years, or chapter titles…"
             aria-label="Search library"
-            className="min-h-11 w-full rounded-full border border-white/10 bg-surface py-2.5 pl-11 pr-4 text-sm text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
+            className="min-h-11 w-full rounded-full border border-line bg-surface py-2.5 pl-11 pr-4 text-sm text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
           />
         </div>
       </div>

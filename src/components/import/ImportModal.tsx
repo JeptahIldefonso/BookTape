@@ -264,10 +264,10 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Import Audiobooks and Video Podcasts"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 md:items-center md:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-overlay p-0 md:items-center md:p-4"
     >
-      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-white/10 bg-surface md:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-surface md:rounded-2xl">
+        <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <div className="flex items-center gap-2.5">
             <FileArchive className="h-5 w-5 text-accent" aria-hidden="true" />
             <h2 className="text-lg font-bold">Import Audiobooks &amp; Podcasts</h2>
@@ -277,7 +277,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
             disabled={phase === 'transferring'}
             onClick={() => void handleClose()}
             aria-label="Close import modal"
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-white/10 hover:text-text-primary disabled:opacity-40"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary disabled:opacity-40"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -289,7 +289,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
               <div
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={handleDrop}
-                className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-white/20 bg-base/60 p-8 text-center"
+                className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-line bg-base/60 p-8 text-center"
               >
                 <Upload className="h-8 w-8 text-accent" aria-hidden="true" />
                 <p className="mt-3 text-base font-semibold">
@@ -313,7 +313,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="mt-5 min-h-11 rounded-full bg-accent px-6 text-sm font-semibold text-black transition hover:bg-accent-hover"
+                  className="mt-5 min-h-11 rounded-full bg-accent px-6 text-sm font-semibold text-on-accent transition hover:bg-accent-hover"
                 >
                   Choose Files from Device
                 </button>
@@ -329,7 +329,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
               </button>
 
               {showPhoneTip ? (
-                <div className="rounded-xl border border-white/10 bg-base p-4 text-xs leading-relaxed text-text-secondary">
+                <div className="rounded-xl border border-line bg-base p-4 text-xs leading-relaxed text-text-secondary">
                   <p className="font-semibold text-text-primary">Phone Files Picker Guide</p>
                   <ul className="mt-2 list-disc space-y-1 pl-4">
                     <li>
@@ -359,7 +359,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
 
           {phase === 'preview' && report ? (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-base p-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-base p-3 text-xs">
                 <span className="flex items-center gap-1.5 font-semibold text-accent">
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                   {orderedTracks.length} ready
@@ -372,7 +372,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                   <button
                     type="button"
                     onClick={() => setShowSkipped((s) => !s)}
-                    className="ml-auto font-medium text-amber-300 underline"
+                    className="ml-auto font-medium text-warn-icon underline"
                   >
                     {showSkipped ? 'Hide skipped details' : 'Show skipped details'}
                   </button>
@@ -380,19 +380,19 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
               </div>
 
               {showSkipped && report.ignoredOrUnsupported.length > 0 ? (
-                <div className="max-h-36 space-y-1 overflow-y-auto rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs">
+                <div className="max-h-36 space-y-1 overflow-y-auto rounded-xl border border-warn-border bg-warn-bg p-3 text-xs">
                   {report.ignoredOrUnsupported.map((skipped) => (
                     <div key={skipped.tempId} className="flex justify-between gap-2">
-                      <span className="truncate font-medium text-amber-100">{skipped.fileName}</span>
-                      <span className="shrink-0 text-amber-200/80">{skipped.reason}</span>
+                      <span className="truncate font-medium text-warn-text">{skipped.fileName}</span>
+                      <span className="shrink-0 text-warn-muted">{skipped.reason}</span>
                     </div>
                   ))}
                 </div>
               ) : null}
 
               {report.duplicateItemId ? (
-                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-                  <p className="font-semibold text-amber-100">
+                <div className="rounded-xl border border-warn-border bg-warn-bg p-3 text-xs">
+                  <p className="font-semibold text-warn-text">
                     Matching book already exists in your library
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -401,8 +401,8 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                       onClick={() => setDuplicateMode('merge')}
                       className={`min-h-11 rounded-full px-4 font-semibold ${
                         duplicateMode === 'merge'
-                          ? 'bg-accent text-black'
-                          : 'border border-white/20 text-text-primary'
+                          ? 'bg-accent text-on-accent'
+                          : 'border border-line text-text-primary'
                       }`}
                     >
                       Merge Missing Chapters
@@ -412,8 +412,8 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                       onClick={() => setDuplicateMode('new')}
                       className={`min-h-11 rounded-full px-4 font-semibold ${
                         duplicateMode === 'new'
-                          ? 'bg-accent text-black'
-                          : 'border border-white/20 text-text-primary'
+                          ? 'bg-accent text-on-accent'
+                          : 'border border-line text-text-primary'
                       }`}
                     >
                       Import as Separate Copy
@@ -440,7 +440,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                     <input
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-white/15 bg-base px-3 py-2 text-sm text-text-primary"
+                      className="mt-1 w-full rounded-lg border border-line bg-base px-3 py-2 text-sm text-text-primary"
                     />
                   </label>
                   <label className="block text-xs">
@@ -448,7 +448,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                     <input
                       value={author}
                       onChange={(e) => setAuthor(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-white/15 bg-base px-3 py-2 text-sm text-text-primary"
+                      className="mt-1 w-full rounded-lg border border-line bg-base px-3 py-2 text-sm text-text-primary"
                     />
                   </label>
                   <label className="block text-xs">
@@ -458,7 +458,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                       onChange={(e) => setYearInput(e.target.value)}
                       placeholder="e.g. 2024"
                       inputMode="numeric"
-                      className="mt-1 w-full rounded-lg border border-white/15 bg-base px-3 py-2 text-sm text-text-primary"
+                      className="mt-1 w-full rounded-lg border border-line bg-base px-3 py-2 text-sm text-text-primary"
                     />
                   </label>
                   <label className="block text-xs">
@@ -466,7 +466,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                     <select
                       value={category}
                       onChange={(e) => setCategory(e.target.value as MediaCategory)}
-                      className="mt-1 w-full rounded-lg border border-white/15 bg-base px-3 py-2 text-sm text-text-primary"
+                      className="mt-1 w-full rounded-lg border border-line bg-base px-3 py-2 text-sm text-text-primary"
                     >
                       <option value="audiobook">Audiobook</option>
                       <option value="podcast_audio">Audio Podcast</option>
@@ -484,7 +484,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                   {orderedTracks.map((track, idx) => (
                     <div
                       key={track.tempId}
-                      className="flex items-center gap-2 rounded-lg border border-white/10 bg-base px-3 py-2 text-xs"
+                      className="flex items-center gap-2 rounded-lg border border-line bg-base px-3 py-2 text-xs"
                     >
                       <span className="w-6 shrink-0 tabular-nums text-text-secondary">
                         {idx + 1}.
@@ -497,7 +497,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                         disabled={idx === 0}
                         onClick={() => moveTrack(idx, -1)}
                         aria-label={`Move ${track.fileName} up`}
-                        className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-secondary hover:bg-white/10 disabled:opacity-30"
+                        className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-secondary hover:bg-tint-strong disabled:opacity-30"
                       >
                         <ArrowUp className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -506,7 +506,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                         disabled={idx === orderedTracks.length - 1}
                         onClick={() => moveTrack(idx, 1)}
                         aria-label={`Move ${track.fileName} down`}
-                        className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-secondary hover:bg-white/10 disabled:opacity-30"
+                        className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-secondary hover:bg-tint-strong disabled:opacity-30"
                       >
                         <ArrowDown className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -545,19 +545,19 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
           ) : null}
 
           {phase === 'error' ? (
-            <div className="space-y-3 rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm">
-              <div className="flex items-start gap-2.5 text-red-200">
-                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" aria-hidden="true" />
+            <div className="space-y-3 rounded-xl border border-danger-border bg-danger-bg p-4 text-sm">
+              <div className="flex items-start gap-2.5 text-danger-text">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-danger-icon" aria-hidden="true" />
                 <div>
                   <p className="font-semibold">Import interrupted</p>
-                  <p className="mt-1 text-xs text-red-200/90">{errorMsg}</p>
+                  <p className="mt-1 text-xs text-danger-text">{errorMsg}</p>
                 </div>
               </div>
               {report ? (
                 <button
                   type="button"
                   onClick={() => void handleCommitTransfer()}
-                  className="min-h-11 rounded-full bg-accent px-5 text-xs font-semibold text-black hover:bg-accent-hover"
+                  className="min-h-11 rounded-full bg-accent px-5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
                 >
                   Retry Remaining Chapters
                 </button>
@@ -565,7 +565,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                 <button
                   type="button"
                   onClick={() => setPhase('pick')}
-                  className="min-h-11 rounded-full border border-white/20 px-4 text-xs font-medium"
+                  className="min-h-11 rounded-full border border-line px-4 text-xs font-medium text-text-primary hover:bg-tint"
                 >
                   Try Another File
                 </button>
@@ -575,11 +575,11 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
         </div>
 
         {phase === 'preview' ? (
-          <div className="flex items-center justify-end gap-3 border-t border-white/10 px-5 py-4">
+          <div className="flex items-center justify-end gap-3 border-t border-line px-5 py-4">
             <button
               type="button"
               onClick={() => void handleClose()}
-              className="min-h-11 rounded-full border border-white/15 px-5 text-sm font-medium text-text-primary hover:bg-white/10"
+              className="min-h-11 rounded-full border border-line px-5 text-sm font-medium text-text-primary hover:bg-tint-strong"
             >
               Cancel
             </button>
@@ -587,7 +587,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
               type="button"
               disabled={orderedTracks.length === 0}
               onClick={() => void handleCommitTransfer()}
-              className="min-h-11 rounded-full bg-accent px-6 text-sm font-semibold text-black transition hover:bg-accent-hover disabled:opacity-40"
+              className="min-h-11 rounded-full bg-accent px-6 text-sm font-semibold text-on-accent transition hover:bg-accent-hover disabled:opacity-40"
             >
               Confirm Import ({orderedTracks.length})
             </button>

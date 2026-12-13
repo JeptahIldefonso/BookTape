@@ -97,7 +97,7 @@ export function LibraryPage({
           <button
             type="button"
             onClick={onOpenPlaylists}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-surface px-4 text-xs font-semibold text-text-primary hover:bg-surface-hover"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-text-primary hover:bg-surface-hover"
           >
             <ListMusic className="h-4 w-4 text-accent" aria-hidden="true" />
             <span>Playlists</span>
@@ -105,7 +105,7 @@ export function LibraryPage({
           <button
             type="button"
             onClick={onOpenImport}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-4 text-xs font-semibold text-black hover:bg-accent-hover"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent hover:bg-accent-hover"
           >
             <Upload className="h-4 w-4" aria-hidden="true" />
             <span>Import</span>
@@ -122,7 +122,7 @@ export function LibraryPage({
               onClick={() => setCategory(tab.id)}
               className={`min-h-11 rounded-full px-4 text-xs font-semibold transition ${
                 category === tab.id
-                  ? 'bg-accent text-black'
+                  ? 'bg-accent text-on-accent'
                   : 'bg-surface text-text-primary hover:bg-surface-hover'
               }`}
             >
@@ -139,7 +139,7 @@ export function LibraryPage({
               onClick={() => setProgress(tab.id)}
               className={`min-h-11 rounded-full px-4 text-xs font-medium transition ${
                 progress === tab.id
-                  ? 'bg-white text-black'
+                  ? 'bg-contrast text-on-contrast'
                   : 'bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'
               }`}
             >
@@ -153,7 +153,7 @@ export function LibraryPage({
             aria-label="Filter by author"
             value={author}
             onChange={(e) => setAuthor(e.target.value)}
-            className="min-h-11 rounded-xl border border-white/10 bg-surface px-3 text-xs text-text-primary"
+            className="min-h-11 rounded-xl border border-line bg-surface px-3 text-xs text-text-primary"
           >
             <option value="all">All Authors</option>
             {authors.map((name) => (
@@ -170,7 +170,7 @@ export function LibraryPage({
               const val = e.target.value;
               setYear(val === 'all' ? 'all' : Number.parseInt(val, 10));
             }}
-            className="min-h-11 rounded-xl border border-white/10 bg-surface px-3 text-xs text-text-primary"
+            className="min-h-11 rounded-xl border border-line bg-surface px-3 text-xs text-text-primary"
           >
             <option value="all">All Years</option>
             {years.map((yr) => (
@@ -183,7 +183,7 @@ export function LibraryPage({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-surface p-6 text-sm text-text-secondary">
+        <div className="rounded-2xl border border-line bg-surface p-6 text-sm text-text-secondary">
           {items.length === 0
             ? 'No imported audiobooks or podcasts yet.'
             : 'No titles match the current filters.'}

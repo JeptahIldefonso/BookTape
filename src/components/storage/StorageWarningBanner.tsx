@@ -13,12 +13,12 @@ export function StorageWarningBanner({ capabilities }: StorageWarningBannerProps
     return (
       <div
         role="alert"
-        className="mb-5 flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-100"
+        className="mb-5 flex items-start gap-3 rounded-xl border border-warn-border bg-warn-bg p-4 text-sm text-warn-text"
       >
-        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" aria-hidden="true" />
+        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warn-icon" aria-hidden="true" />
         <div className="space-y-1">
           <p className="font-semibold">Offline storage is limited or unavailable here</p>
-          <p className="text-amber-200/90">
+          <p className="text-warn-muted">
             Safari Private Browsing disables offline audio storage, and an in-app browser restricts
             disk quota. Open this site directly in Safari or Chrome and add it to your Home Screen
             for reliable offline books.
@@ -32,7 +32,7 @@ export function StorageWarningBanner({ capabilities }: StorageWarningBannerProps
     return (
       <div
         role="note"
-        className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-white/15 bg-surface p-4 text-sm text-text-primary"
+        className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-line bg-surface p-4 text-sm text-text-primary"
       >
         <div className="flex items-start gap-3">
           <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
@@ -47,7 +47,7 @@ export function StorageWarningBanner({ capabilities }: StorageWarningBannerProps
           type="button"
           onClick={() => setDismissedIosHint(true)}
           aria-label="Dismiss iPhone tip"
-          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-text-secondary hover:bg-white/10 hover:text-text-primary"
+          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

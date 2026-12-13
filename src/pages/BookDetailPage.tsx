@@ -103,7 +103,7 @@ export function BookDetailPage({
             <button
               type="button"
               onClick={() => onPlayBook?.(item)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-6 text-sm font-semibold text-black hover:bg-accent-hover"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-6 text-sm font-semibold text-on-accent hover:bg-accent-hover"
             >
               <Play className="h-4 w-4 fill-current" aria-hidden="true" />
               <span>{progress ? 'Resume' : 'Play'}</span>
@@ -114,7 +114,7 @@ export function BookDetailPage({
               onClick={() =>
                 void setCompletionState(item.id, isCompleted ? 'not_started' : 'completed')
               }
-              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-surface px-4 text-xs font-semibold text-text-primary hover:bg-surface-hover"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-text-primary hover:bg-surface-hover"
             >
               {isCompleted ? (
                 <>
@@ -133,7 +133,7 @@ export function BookDetailPage({
               <button
                 type="button"
                 onClick={() => onExportBookZip(item)}
-                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-surface px-4 text-xs font-semibold text-text-primary hover:bg-surface-hover"
+                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-text-primary hover:bg-surface-hover"
               >
                 <Download className="h-4 w-4 text-accent" aria-hidden="true" />
                 <span>Export .zip</span>
@@ -145,7 +145,7 @@ export function BookDetailPage({
                 type="button"
                 onClick={() => setConfirmDelete(true)}
                 aria-label="Delete book"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/15 bg-surface px-3 text-text-secondary hover:text-red-400"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-surface px-3 text-text-secondary hover:text-danger-icon"
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -164,7 +164,7 @@ export function BookDetailPage({
 
       <div className="space-y-2">
         <h2 className="text-lg font-bold">Chapters &amp; Episodes</h2>
-        <div className="divide-y divide-white/5 rounded-2xl border border-white/10 bg-surface">
+        <div className="divide-y divide-line rounded-2xl border border-line bg-surface">
           {chapters.map((chapter) => {
             const isActive = progress?.chapterId === chapter.id;
             const isChDone =
@@ -216,7 +216,7 @@ export function BookDetailPage({
                         )
                       }
                       aria-label={`Add ${chapter.title} to playlist`}
-                      className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-white/10 hover:text-text-primary"
+                      className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary"
                     >
                       <ListPlus className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -227,7 +227,7 @@ export function BookDetailPage({
                       type="button"
                       onClick={() => onExportChapter(item, chapter)}
                       aria-label={`Export ${chapter.title}`}
-                      className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-white/10 hover:text-text-primary"
+                      className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary"
                     >
                       <Download className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -244,7 +244,7 @@ export function BookDetailPage({
                           void addChapterToPlaylist(pl.id, chapter.id);
                           setPlaylistPickerChapterId(null);
                         }}
-                        className="min-h-11 rounded-full bg-surface-hover px-3 text-xs font-medium text-text-primary hover:bg-accent hover:text-black"
+                        className="min-h-11 rounded-full bg-surface-hover px-3 text-xs font-medium text-text-primary hover:bg-accent hover:text-on-accent"
                       >
                         + {pl.name}
                       </button>

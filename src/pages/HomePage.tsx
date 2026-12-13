@@ -55,7 +55,7 @@ export function HomePage({ onOpenBook, onOpenImport, onPlayBook }: HomePageProps
           </p>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-surface p-6">
+        <div className="rounded-2xl border border-line bg-surface p-6">
           <h2 className="text-lg font-semibold">No audiobooks imported yet</h2>
           <p className="mt-1 text-sm text-text-secondary">
             Import free `.zip` books or individual audio/video files directly from your device.
@@ -63,7 +63,7 @@ export function HomePage({ onOpenBook, onOpenImport, onPlayBook }: HomePageProps
           <button
             type="button"
             onClick={onOpenImport}
-            className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-black transition hover:bg-accent-hover"
+            className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-on-accent transition hover:bg-accent-hover"
           >
             <Upload className="h-4 w-4" aria-hidden="true" />
             <span>Import Audiobooks</span>
@@ -131,7 +131,7 @@ export function HomePage({ onOpenBook, onOpenImport, onPlayBook }: HomePageProps
                       type="button"
                       onClick={() => onPlayBook(item.id)}
                       aria-label={`Resume ${item.title}`}
-                      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-accent text-black hover:bg-accent-hover"
+                      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-hover"
                     >
                       <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
                     </button>

@@ -15,6 +15,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import type { CategoryFilter, ProgressFilter } from '../../lib/library/filters';
 import type { LibraryItem, Playlist } from '../../types/media';
+import { ThemeToggle } from '../theme/ThemeToggle';
 
 export type NavTab = 'home' | 'search' | 'library' | 'playlists';
 
@@ -95,7 +96,7 @@ export function AppShell({
         {/* Brand Header (No user account switcher, no search input) */}
         <div className="flex items-center justify-between gap-2 px-1 py-1">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-black shadow-md">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-on-accent shadow-md">
               <BookOpen className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className={`min-w-0 whitespace-nowrap ${labelVisibility}`}>
@@ -108,7 +109,7 @@ export function AppShell({
               type="button"
               onClick={() => setMobileDrawerOpen(false)}
               aria-label="Close sidepanel"
-              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-text-secondary hover:bg-white/10 hover:text-text-primary"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-text-secondary hover:bg-tint-strong hover:text-text-primary"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -123,7 +124,7 @@ export function AppShell({
             onOpenImport();
           }}
           title="Import Files"
-          className="flex min-h-11 w-full items-center gap-3 rounded-xl bg-accent px-3 text-sm font-semibold text-black transition hover:bg-accent-hover"
+          className="flex min-h-11 w-full items-center gap-3 rounded-xl bg-accent px-3 text-sm font-semibold text-on-accent transition hover:bg-accent-hover"
         >
           <Plus className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span className={`whitespace-nowrap ${labelVisibility}`}>Import Files</span>
@@ -151,8 +152,8 @@ export function AppShell({
                     aria-current={isActive ? 'page' : undefined}
                     className={`flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 text-sm font-medium transition ${
                       isActive
-                        ? 'bg-white/12 text-text-primary'
-                        : 'text-text-secondary hover:bg-white/6 hover:text-text-primary'
+                        ? 'bg-surface-hover text-text-primary'
+                        : 'text-text-secondary hover:bg-tint hover:text-text-primary'
                     }`}
                   >
                     <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -173,7 +174,7 @@ export function AppShell({
 
                 {isLibrary && libraryTreeOpen ? (
                   <div
-                    className={`ml-5 flex flex-col gap-0.5 border-l border-white/10 pl-3 ${
+                    className={`ml-5 flex flex-col gap-0.5 border-l border-line pl-3 ${
                       isMobileDrawer
                         ? 'flex'
                         : 'hidden group-hover/sidebar:flex group-focus-within/sidebar:flex'
@@ -184,7 +185,7 @@ export function AppShell({
                         key={sub.label}
                         type="button"
                         onClick={() => pickLibrarySub(sub.preset)}
-                        className="flex min-h-9 items-center rounded-lg px-2.5 text-left text-xs font-medium text-text-secondary transition hover:bg-white/8 hover:text-text-primary"
+                        className="flex min-h-9 items-center rounded-lg px-2.5 text-left text-xs font-medium text-text-secondary transition hover:bg-tint hover:text-text-primary"
                       >
                         <span className="truncate whitespace-nowrap">{sub.label}</span>
                       </button>
@@ -198,7 +199,7 @@ export function AppShell({
 
         {/* Bottom Collections / Quick Access Section (replaces user switcher slot) */}
         {(quickItems.length > 0 || quickPlaylists.length > 0) ? (
-          <div className="mt-auto border-t border-white/10 pt-3">
+          <div className="mt-auto border-t border-line pt-3">
             <div className="mb-1.5 flex items-center justify-between px-2">
               <span
                 className={`text-[11px] font-semibold uppercase tracking-wider text-text-secondary whitespace-nowrap ${labelVisibility}`}
@@ -212,7 +213,7 @@ export function AppShell({
                   onOpenImport();
                 }}
                 aria-label="Quick import"
-                className={`flex h-6 w-6 items-center justify-center rounded-full text-text-secondary hover:bg-white/10 hover:text-text-primary ${labelVisibility}`}
+                className={`flex h-6 w-6 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary ${labelVisibility}`}
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -235,7 +236,7 @@ export function AppShell({
                       onOpenBook?.(item.id);
                       setMobileDrawerOpen(false);
                     }}
-                    className="flex min-h-10 items-center gap-3 rounded-xl px-3 text-xs font-medium text-text-secondary transition hover:bg-white/6 hover:text-text-primary"
+                    className="flex min-h-10 items-center gap-3 rounded-xl px-3 text-xs font-medium text-text-secondary transition hover:bg-tint hover:text-text-primary"
                   >
                     <ItemIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span className={`truncate whitespace-nowrap ${labelVisibility}`}>
@@ -251,7 +252,7 @@ export function AppShell({
                   type="button"
                   title={pl.name}
                   onClick={() => pickTab('playlists')}
-                  className="flex min-h-10 items-center gap-3 rounded-xl px-3 text-xs font-medium text-text-secondary transition hover:bg-white/6 hover:text-text-primary"
+                  className="flex min-h-10 items-center gap-3 rounded-xl px-3 text-xs font-medium text-text-secondary transition hover:bg-tint hover:text-text-primary"
                 >
                   <ListMusic className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
                   <span className={`truncate whitespace-nowrap ${labelVisibility}`}>
@@ -271,7 +272,7 @@ export function AppShell({
       {/* Desktop Hover-Expandable Floating Sidepanel */}
       <aside
         aria-label="Primary sidebar"
-        className={`group/sidebar hidden w-[68px] shrink-0 flex-col rounded-2xl border border-white/10 bg-[#141416] p-2.5 shadow-2xl transition-[width] duration-200 ease-out hover:w-64 focus-within:w-64 md:m-3 md:mr-0 md:flex ${
+        className={`group/sidebar hidden w-[68px] shrink-0 flex-col rounded-2xl border border-line bg-dock p-2.5 shadow-xl transition-[width] duration-200 ease-out hover:w-64 focus-within:w-64 md:m-3 md:mr-0 md:flex ${
           hasActivePlayer ? 'md:mb-24' : 'md:mb-3'
         }`}
       >
@@ -280,41 +281,47 @@ export function AppShell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Translucent Mobile Top Bar */}
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-base/75 px-3 py-2.5 backdrop-blur-xl md:hidden">
-          <div className="flex items-center gap-2">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-line bg-base/80 px-3 py-2.5 backdrop-blur-xl md:hidden">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Open sidepanel"
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-text-primary hover:bg-white/10"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface/80 text-text-primary hover:bg-surface-hover"
             >
               <PanelLeft className="h-5 w-5" aria-hidden="true" />
             </button>
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-black">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-on-accent">
                 <BookOpen className="h-4 w-4" aria-hidden="true" />
               </div>
-              <span className="text-base font-bold tracking-tight">Books on Port</span>
+              <span className="truncate text-sm font-bold tracking-tight">Books on Port</span>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onOpenImport}
-            className="flex min-h-11 items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-black transition hover:bg-accent-hover"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Import</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <ThemeToggle compact />
+            <button
+              type="button"
+              onClick={onOpenImport}
+              className="flex min-h-11 items-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Import</span>
+            </button>
+          </div>
         </header>
 
-        <main className="min-w-0 flex-1 overflow-y-auto px-4 py-5 pb-40 md:px-8 md:py-6 md:pb-28">
+        <main className="min-w-0 flex-1 overflow-y-auto px-4 py-5 pb-40 md:px-8 md:py-5 md:pb-28">
+          <div className="mb-3 hidden items-center justify-end md:flex">
+            <ThemeToggle />
+          </div>
           {children}
         </main>
 
         {/* Mobile Translucent Floating Bottom Pill Dock */}
         <nav
           aria-label="Mobile navigation"
-          className="fixed inset-x-3 bottom-[max(0.6rem,env(safe-area-inset-bottom))] z-30 flex items-center justify-around rounded-2xl border border-white/12 bg-[#141416]/75 px-2 py-1 shadow-2xl backdrop-blur-xl md:hidden"
+          className="fixed inset-x-3 bottom-[max(0.6rem,env(safe-area-inset-bottom))] z-30 flex items-center justify-around rounded-2xl border border-line bg-dock/80 px-2 py-1 shadow-xl backdrop-blur-xl md:hidden"
         >
           {NAV_ITEMS.slice(0, 3).map(({ id, label, icon: Icon }) => {
             const isActive = activeTab === id;
@@ -325,7 +332,7 @@ export function AppShell({
                 onClick={() => pickTab(id)}
                 aria-current={isActive ? 'page' : undefined}
                 className={`flex min-h-12 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 text-xs font-medium transition ${
-                  isActive ? 'bg-white/10 text-text-primary' : 'text-text-secondary'
+                  isActive ? 'bg-surface-hover text-text-primary' : 'text-text-secondary'
                 }`}
               >
                 <Icon className="h-5 w-5" aria-hidden="true" />
@@ -357,9 +364,9 @@ export function AppShell({
             type="button"
             aria-label="Close sidepanel backdrop"
             onClick={() => setMobileDrawerOpen(false)}
-            className="absolute inset-0 bg-black/50 backdrop-blur-xs"
+            className="absolute inset-0 bg-overlay backdrop-blur-xs"
           />
-          <aside className="relative z-10 m-3 flex h-[calc(100dvh-1.5rem)] w-72 max-w-[82vw] flex-col rounded-2xl border border-white/15 bg-[#141416]/82 p-3 shadow-2xl backdrop-blur-2xl">
+          <aside className="relative z-10 m-3 flex h-[calc(100dvh-1.5rem)] w-72 max-w-[82vw] flex-col rounded-2xl border border-line bg-dock/88 p-3 shadow-2xl backdrop-blur-2xl">
             {renderPanelBody(true)}
           </aside>
         </div>
