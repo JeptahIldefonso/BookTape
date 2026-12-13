@@ -15,6 +15,16 @@ export interface ImportProgressInfo {
   totalBytes: number;
 }
 
+export interface BatchCommitSpec {
+  itemId: string;
+  title: string;
+  author: string;
+  year: number | null;
+  mediaCategory: MediaCategory;
+  orderedTempIds: string[];
+  fingerprint: string;
+}
+
 export type WorkerRequest =
   | {
       id: string;
@@ -37,6 +47,7 @@ export type WorkerRequest =
       id: string;
       type: 'SCAN_INPUT';
       files: File[];
+      relativePaths?: string[];
       existingFingerprints: Array<[string, string]>;
     }
   | {
@@ -50,6 +61,12 @@ export type WorkerRequest =
       mediaCategory: MediaCategory;
       orderedTempIds: string[];
       skipCoverWrite?: boolean;
+    }
+  | {
+      id: string;
+      type: 'COMMIT_IMPORT_BATCH';
+      scanId: string;
+      specs: BatchCommitSpec[];
     }
   | {
       id: string;
@@ -102,6 +119,12 @@ export type WorkerResponse =
       type: 'COMMIT_IMPORT';
       item: LibraryItem;
       chapters: TrackChapter[];
+    }
+  | {
+      id: string;
+      ok: true;
+      type: 'COMMIT_IMPORT_BATCH';
+      results: Array<{ item: LibraryItem; chapters: TrackChapter[] }>;
     }
   | {
       id: string;

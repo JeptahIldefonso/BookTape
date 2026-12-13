@@ -82,8 +82,25 @@ export interface ScannedImportEntry {
   detectedDiscNumber: number | null;
   detectedTrackNumber: number | null;
   detectedTitle: string | null;
+  detectedAuthor?: string | null;
+  detectedAlbum?: string | null;
+  detectedYear?: number | null;
   detectedDurationSec: number | null;
   hasVideo: boolean;
+  sourceGroupId?: string;
+  isFromZip?: boolean;
+}
+
+export interface ImportGroupSummary {
+  groupId: string;
+  title: string;
+  author: string;
+  year: number | null;
+  mediaCategory: MediaCategory;
+  trackTempIds: string[];
+  isFromZip: boolean;
+  duplicateItemId: string | null;
+  fingerprint: string;
 }
 
 export interface ImportScanReport {
@@ -97,6 +114,8 @@ export interface ImportScanReport {
   readyTracks: ScannedImportEntry[];
   ignoredOrUnsupported: ScannedImportEntry[];
   duplicateItemId: string | null;
+  groups: ImportGroupSummary[];
+  recommendedMode: 'single' | 'split';
 }
 
 export function isOpfsMediaSource(

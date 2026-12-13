@@ -7,6 +7,7 @@ import type {
 } from '../../types/media';
 import { createSafeId } from './id';
 import type {
+  BatchCommitSpec,
   ImportProgressInfo,
   WorkerEvent,
   WorkerRequest,
@@ -122,6 +123,7 @@ export async function deleteOpfsDir(dirPath: string): Promise<void> {
 export async function scanFilesInWorker(
   files: File[],
   existingFingerprints: Map<string, string>,
+  relativePaths?: string[],
 ): Promise<{
   report: ImportScanReport;
   coverBytes: Uint8Array | null;
@@ -132,6 +134,7 @@ export async function scanFilesInWorker(
     id: createSafeId(),
     type: 'SCAN_INPUT',
     files,
+    relativePaths,
     existingFingerprints: Array.from(existingFingerprints.entries()),
   });
   if (res.type !== 'SCAN_INPUT') {
@@ -184,6 +187,30 @@ export async function commitImportInWorker(params: {
       throw new Error(`Unexpected worker response: ${res.type}`);
     }
     return { item: res.item, chapters: res.chapters };
+  } finally {
+    progressListeners.delete(params.scanId);
+  }
+}
+
+export async function commitBatchImportInWorker(params: {
+  scanId: string;
+  specs: BatchCommitSpec[];
+  onProgress?: (progress: ImportProgressInfo) => void;
+}): Promise<Array<{ item: LibraryItem; chapters: TrackChapter[] }>> {
+  if (params.onProgress) {
+    progressListeners.set(params.scanId, params.onProgress);
+  }
+  try {
+    const res = await callWorker({
+      id: createSafeId(),
+      type: 'COMMIT_IMPORT_BATCH',
+      scanId: params.scanId,
+      specs: params.specs,
+    });
+    if (res.type !== 'COMMIT_IMPORT_BATCH') {
+      throw new Error(`Unexpected worker response: ${res.type}`);
+    }
+    return res.results;
   } finally {
     progressListeners.delete(params.scanId);
   }

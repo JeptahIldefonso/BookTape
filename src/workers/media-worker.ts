@@ -7,6 +7,7 @@ import type {
 } from '../lib/storage/opfs-worker-protocol';
 import { buildPortableBookZip } from './export-ops';
 import {
+  commitBatchImportsToOpfs,
   commitScannedImportToOpfs,
   scanInputFiles,
   type ScannedImportSession,
@@ -43,6 +44,7 @@ async function handleWorkerMessage(req: WorkerRequest): Promise<void> {
     if (req.type === 'SCAN_INPUT') {
       const session = await scanInputFiles(req.files, {
         existingFingerprints: new Map(req.existingFingerprints),
+        relativePaths: req.relativePaths,
       });
       activeScans.set(session.report.scanId, {
         session,
@@ -119,6 +121,45 @@ async function handleWorkerMessage(req: WorkerRequest): Promise<void> {
         type: 'COMMIT_IMPORT',
         item: result.item,
         chapters: result.chapters,
+      };
+      self.postMessage(reply);
+      return;
+    }
+
+    if (req.type === 'COMMIT_IMPORT_BATCH') {
+      const entry = activeScans.get(req.scanId);
+      if (!entry) {
+        throw new Error('Import scan session expired or was discarded. Please select files again.');
+      }
+
+      const results = await commitBatchImportsToOpfs({
+        root,
+        scan: entry.session,
+        specs: req.specs,
+        verifiedTrackIds: entry.verifiedIds,
+        onChapterVerified: (tempId) => {
+          entry.verifiedIds.add(tempId);
+        },
+        onProgress: (progress) => {
+          const evt: WorkerEvent = {
+            event: 'IMPORT_PROGRESS',
+            progress: {
+              scanId: req.scanId,
+              ...progress,
+            },
+          };
+          self.postMessage(evt);
+        },
+      });
+
+      activeScans.delete(req.scanId);
+      await entry.session.cleanup();
+
+      const reply: WorkerResponse = {
+        id: req.id,
+        ok: true,
+        type: 'COMMIT_IMPORT_BATCH',
+        results,
       };
       self.postMessage(reply);
       return;

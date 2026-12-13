@@ -1,6 +1,7 @@
 import { BlobReader, BlobWriter, ZipWriter } from '@zip.js/zip.js';
 import { describe, expect, it } from 'vitest';
 import {
+  commitBatchImportsToOpfs,
   commitScannedImportToOpfs,
   scanInputFiles,
 } from '../../src/workers/import-ops';
@@ -126,5 +127,67 @@ describe('streaming ZIP scan & OPFS commit', () => {
     expect(committed.chapters.every((ch) => ch.source.kind === 'opfs' && ch.source.path.endsWith('.mp3'))).toBe(true);
     expect(committed.chapters.every((ch) => ch.transferState === 'verified')).toBe(true);
     expect(files.has('books/book-zip-1/cover.jpg')).toBe(true);
+  });
+
+  it('splits folder/loose music files individually while keeping audiobook ZIP chapters grouped cleanly', async () => {
+    // 10 MPEG-1 Layer III frames (~0.26s, < 15 min => Music)
+    const mp3Bytes = new Uint8Array(417 * 10);
+    for (let i = 0; i < 10; i += 1) {
+      const o = i * 417;
+      mp3Bytes[o] = 0xff;
+      mp3Bytes[o + 1] = 0xfb;
+      mp3Bytes[o + 2] = 0x90;
+      mp3Bytes[o + 3] = 0x00;
+    }
+
+    const song1 = new File([mp3Bytes], 'Steve Lacy - Dark Red.mp3', { type: 'audio/mpeg' });
+    const song2 = new File([mp3Bytes], 'Silent Sanctuary - Langit. Luha..mp3', { type: 'audio/mpeg' });
+    const bookZip = await makeTestAudiobookZip();
+
+    // Standalone multi-song selection should recommend 'split' into separate Music items
+    const scannedSongsOnly = await scanInputFiles([song1, song2], {
+      existingFingerprints: new Map(),
+      relativePaths: ['Music/Steve Lacy - Dark Red.mp3', 'Music/Silent Sanctuary - Langit. Luha..mp3'],
+      skipCoverResize: true,
+    });
+    expect(scannedSongsOnly.report.recommendedMode).toBe('split');
+    expect(scannedSongsOnly.report.groups).toHaveLength(2);
+    expect(scannedSongsOnly.report.groups.map((g) => g.title)).toEqual([
+      'Dark Red',
+      'Langit. Luha.',
+    ]);
+    expect(scannedSongsOnly.report.groups.map((g) => g.author)).toEqual([
+      'Steve Lacy',
+      'Silent Sanctuary',
+    ]);
+
+    // Mixed selection (audiobook ZIP + loose songs) keeps ZIP chapters together while splitting songs
+    const scannedMixed = await scanInputFiles([bookZip, song1, song2], {
+      existingFingerprints: new Map(),
+      skipCoverResize: true,
+    });
+    expect(scannedMixed.report.recommendedMode).toBe('split');
+    expect(scannedMixed.report.groups).toHaveLength(3);
+    const zipGroup = scannedMixed.report.groups.find((g) => g.isFromZip);
+    expect(zipGroup?.trackTempIds).toHaveLength(3);
+
+    const { root } = createMemoryOpfsRoot();
+    const committedBatch = await commitBatchImportsToOpfs({
+      root,
+      scan: scannedMixed,
+      specs: scannedMixed.report.groups.map((grp, i) => ({
+        itemId: `batch-${i + 1}`,
+        title: grp.title,
+        author: grp.author,
+        year: grp.year,
+        mediaCategory: grp.mediaCategory,
+        orderedTempIds: grp.trackTempIds,
+        fingerprint: grp.fingerprint,
+      })),
+    });
+
+    expect(committedBatch).toHaveLength(3);
+    expect(committedBatch.find((r) => r.chapters.length === 3)?.item.title).toBe('MyBook');
+    expect(committedBatch.filter((r) => r.chapters.length === 1)).toHaveLength(2);
   });
 });

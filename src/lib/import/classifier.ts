@@ -245,7 +245,7 @@ export function inferSuggestedMediaCategory(params: {
       hintText,
     );
   const hasMusicCue =
-    /\b(official\s*audio|official\s*video|lyric\s*video|single|album|soundtrack|ost)\b/i.test(
+    /\b(official\s*audio|official\s*video|lyric\s*video|single|album|soundtrack|ost)\b|(?:^|[/\\])(?:music|songs)(?:[/\\]|$)/i.test(
       hintText,
     );
 

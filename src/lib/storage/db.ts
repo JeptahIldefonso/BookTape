@@ -134,6 +134,23 @@ export async function saveItemWithChapters(
   await tx.done;
 }
 
+export async function saveItemsWithChaptersBatch(
+  records: ReadonlyArray<{ item: LibraryItem; chapters: TrackChapter[] }>,
+): Promise<void> {
+  if (records.length === 0) return;
+  const db = await getDb();
+  const tx = db.transaction(['items', 'chapters'], 'readwrite');
+  const itemStore = tx.objectStore('items');
+  const chapterStore = tx.objectStore('chapters');
+  for (const record of records) {
+    await itemStore.put(record.item);
+    for (const ch of record.chapters) {
+      await chapterStore.put(ch);
+    }
+  }
+  await tx.done;
+}
+
 export async function updateItem(item: LibraryItem): Promise<void> {
   const db = await getDb();
   await db.put('items', item);

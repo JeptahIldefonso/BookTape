@@ -91,7 +91,7 @@ test.describe('Slice 0 App Shell Smoke', () => {
 
     // Ensure Import modal opens cleanly without clipping on compact phones
     await page.locator('button:visible', { hasText: /^Import$/i }).first().click();
-    await expect(page.getByRole('dialog', { name: /Import Audiobooks/i })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: /Import Media/i })).toBeVisible();
     await page.getByRole('button', { name: 'Close import modal' }).click();
 
     expect(errors).toEqual([]);

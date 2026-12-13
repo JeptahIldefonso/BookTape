@@ -279,10 +279,19 @@ export function App() {
       <ImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        onImported={(item) => {
+        onImported={(imported) => {
           setImportOpen(false);
           void loadLibrary().then(() => {
-            setSelectedBookId(item.id);
+            if (Array.isArray(imported)) {
+              setSelectedBookId(null);
+              if (imported.length === 1 && imported[0]) {
+                setSelectedBookId(imported[0].id);
+              } else if (imported.length > 1) {
+                setActiveTab('library');
+              }
+            } else {
+              setSelectedBookId(imported.id);
+            }
           });
         }}
       />

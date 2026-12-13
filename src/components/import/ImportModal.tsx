@@ -4,24 +4,33 @@ import {
   ArrowUp,
   CheckCircle2,
   FileArchive,
-  HelpCircle,
+  FolderOpen,
   Loader2,
   Upload,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { pickDirectoryFilesNative, supportsNativeDirectoryPicker } from '../../lib/import/directory-picker';
 import { acquireScreenWakeLock } from '../../lib/import/wake-lock';
 import { requestPersistentStorage } from '../../lib/storage/capabilities';
-import { getItem, listChaptersByItem, listItems, saveItemWithChapters } from '../../lib/storage/db';
+import {
+  getItem,
+  listChaptersByItem,
+  listItems,
+  saveItemsWithChaptersBatch,
+  saveItemWithChapters,
+} from '../../lib/storage/db';
 import { createSafeId } from '../../lib/storage/id';
 import {
+  commitBatchImportInWorker,
   commitImportInWorker,
   deleteOpfsDir,
   discardScanInWorker,
   scanFilesInWorker,
 } from '../../lib/storage/opfs-client';
-import type { ImportProgressInfo } from '../../lib/storage/opfs-worker-protocol';
+import type { BatchCommitSpec, ImportProgressInfo } from '../../lib/storage/opfs-worker-protocol';
 import type {
+  ImportGroupSummary,
   ImportScanReport,
   LibraryItem,
   MediaCategory,
@@ -33,39 +42,42 @@ import { GenreCoverFallback } from '../library/BookCover';
 interface ImportModalProps {
   open: boolean;
   onClose: () => void;
-  onImported: (item: LibraryItem) => void;
+  onImported: (imported: LibraryItem | LibraryItem[]) => void;
 }
 
 const PHONE_SAFE_ACCEPT =
   '.zip,.mp3,.m4a,.m4b,.aac,.mp4,.m4v,.webm,audio/*,video/mp4,video/webm,application/zip,application/x-zip-compressed';
 
+function categoryBadgeLabel(category: MediaCategory): string {
+  if (category === 'music') return 'Music';
+  if (category === 'podcast_audio') return 'Podcast';
+  if (category === 'podcast_video') return 'Video';
+  return 'Audiobook';
+}
+
 export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scanCancelledRef = useRef(false);
-  const isAndroid =
-    typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
-
-  function openFilePicker(unrestricted = false) {
-    const input = fileInputRef.current;
-    if (!input) return;
-    if (unrestricted || isAndroid) {
-      input.removeAttribute('accept');
-    } else {
-      input.setAttribute('accept', PHONE_SAFE_ACCEPT);
-    }
-    input.click();
-  }
   const committedResultRef = useRef<{
     item: LibraryItem;
     chapters: TrackChapter[];
   } | null>(null);
+  const committedBatchRef = useRef<Array<{ item: LibraryItem; chapters: TrackChapter[] }> | null>(
+    null,
+  );
+  const pendingBatchIdsRef = useRef<string[]>([]);
+
+  const isAndroid =
+    typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 
   const [phase, setPhase] = useState<'pick' | 'scanning' | 'preview' | 'transferring' | 'error'>(
     'pick',
   );
-  const [showPhoneTip, setShowPhoneTip] = useState(false);
   const [showSkipped, setShowSkipped] = useState(false);
   const [report, setReport] = useState<ImportScanReport | null>(null);
+  const [importMode, setImportMode] = useState<'single' | 'split'>('single');
+  const [skipDuplicates, setSkipDuplicates] = useState(true);
+  const [batchCategoryOverride, setBatchCategoryOverride] = useState<'auto' | MediaCategory>('auto');
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
   const [yearInput, setYearInput] = useState('');
@@ -85,6 +97,49 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
 
   if (!open) return null;
 
+  function openFilePicker(options: { unrestricted?: boolean; directory?: boolean } = {}) {
+    const input = fileInputRef.current;
+    if (!input) return;
+
+    if (options.directory) {
+      input.setAttribute('webkitdirectory', '');
+      input.setAttribute('directory', '');
+      input.removeAttribute('accept');
+    } else {
+      input.removeAttribute('webkitdirectory');
+      input.removeAttribute('directory');
+      if (options.unrestricted || isAndroid) {
+        input.removeAttribute('accept');
+      } else {
+        input.setAttribute('accept', PHONE_SAFE_ACCEPT);
+      }
+    }
+    input.click();
+  }
+
+  async function handleChooseFolder() {
+    if (supportsNativeDirectoryPicker()) {
+      try {
+        const picked = await pickDirectoryFilesNative();
+        if (picked && picked.files.length > 0) {
+          await startScan(picked.files, picked.relativePaths);
+          return;
+        }
+        if (picked && picked.files.length === 0) {
+          setErrorMsg('No files found inside the selected folder.');
+          setPhase('error');
+          return;
+        }
+      } catch (err) {
+        // User dismissed native folder picker -> keep Pick phase quietly
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+      }
+    }
+    openFilePicker({ directory: true });
+  }
+
   async function handleClose() {
     if (phase === 'transferring') return;
     if (phase === 'scanning') {
@@ -93,10 +148,19 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
     if (report?.scanId) {
       await discardScanInWorker(report.scanId).catch(() => {});
     }
-    if (phase === 'error' && activeItemId && duplicateMode !== 'merge') {
-      await deleteOpfsDir(`books/${activeItemId}`).catch(() => {});
+    if (phase === 'error') {
+      if (activeItemId && duplicateMode !== 'merge') {
+        await deleteOpfsDir(`books/${activeItemId}`).catch(() => {});
+      }
+      if (pendingBatchIdsRef.current.length > 0) {
+        await Promise.allSettled(
+          pendingBatchIdsRef.current.map((id) => deleteOpfsDir(`books/${id}`)),
+        );
+      }
     }
     committedResultRef.current = null;
+    committedBatchRef.current = null;
+    pendingBatchIdsRef.current = [];
     setPhase('pick');
     setReport(null);
     setErrorMsg(null);
@@ -105,18 +169,19 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
     onClose();
   }
 
-  async function handleFilesSelected(fileList: FileList | null) {
-    if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList);
+  async function startScan(files: File[], relativePaths?: string[]) {
+    if (files.length === 0) return;
     scanCancelledRef.current = false;
     committedResultRef.current = null;
+    committedBatchRef.current = null;
+    pendingBatchIdsRef.current = [];
     setPhase('scanning');
     setErrorMsg(null);
 
     try {
       const existingItems = await listItems();
       const fpMap = new Map(existingItems.map((it) => [it.fingerprint, it.id]));
-      const result = await scanFilesInWorker(files, fpMap);
+      const result = await scanFilesInWorker(files, fpMap, relativePaths);
 
       if (scanCancelledRef.current) {
         await discardScanInWorker(result.report.scanId).catch(() => {});
@@ -124,6 +189,9 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
       }
 
       setReport(result.report);
+      setImportMode(result.report.recommendedMode);
+      setSkipDuplicates(true);
+      setBatchCategoryOverride('auto');
       setTitle(result.report.suggestedTitle);
       setAuthor(result.report.suggestedAuthor);
       setYearInput(result.report.suggestedYear ? String(result.report.suggestedYear) : '');
@@ -132,7 +200,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
       setDuplicateMode('new');
       setActiveItemId(null);
       setProgress(null);
-      setShowSkipped(result.report.ignoredOrUnsupported.length > 0);
+      setShowSkipped(false);
       setPhase('preview');
     } catch (err) {
       if (scanCancelledRef.current) return;
@@ -140,6 +208,11 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
       setErrorMsg(msg && msg !== 'undefined' ? msg : 'Failed to inspect selected files.');
       setPhase('error');
     }
+  }
+
+  async function handleFilesSelected(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    await startScan(Array.from(fileList));
   }
 
   function handleDrop(e: DragEvent<HTMLDivElement>) {
@@ -159,6 +232,26 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
     setOrderedTracks(next);
   }
 
+  const allGroups: ImportGroupSummary[] = report?.groups ?? [];
+  const hasMultipleGroups = allGroups.length > 1;
+  const duplicateGroupCount = allGroups.filter((g) => g.duplicateItemId !== null).length;
+  const groupsToCommit = skipDuplicates
+    ? allGroups.filter((g) => g.duplicateItemId === null)
+    : allGroups;
+  const hasOnlyLooseTracks = allGroups.every((g) => !g.isFromZip);
+
+  function completeImportReset(imported: LibraryItem | LibraryItem[]) {
+    committedResultRef.current = null;
+    committedBatchRef.current = null;
+    pendingBatchIdsRef.current = [];
+    setReport(null);
+    setActiveItemId(null);
+    setDuplicateMode('new');
+    setProgress(null);
+    setPhase('pick');
+    onImported(imported);
+  }
+
   async function handleCommitTransfer() {
     if (!report || orderedTracks.length === 0) return;
     setPhase('transferring');
@@ -166,18 +259,51 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
     void requestPersistentStorage();
     const releaseWakeLock = await acquireScreenWakeLock();
 
-    function completeImportReset(importedItem: LibraryItem) {
-      committedResultRef.current = null;
-      setReport(null);
-      setActiveItemId(null);
-      setDuplicateMode('new');
-      setProgress(null);
-      setPhase('pick');
-      onImported(importedItem);
-    }
-
     try {
-      // If OPFS commit already succeeded and only IDB write failed earlier, retry saving IDB directly
+      if (importMode === 'split' && allGroups.length > 1) {
+        if (committedBatchRef.current) {
+          await saveItemsWithChaptersBatch(committedBatchRef.current);
+          completeImportReset(committedBatchRef.current.map((r) => r.item));
+          return;
+        }
+
+        if (groupsToCommit.length === 0) {
+          await discardScanInWorker(report.scanId).catch(() => {});
+          completeImportReset([]);
+          return;
+        }
+
+        const specs: BatchCommitSpec[] = groupsToCommit.map((grp, idx) => {
+          const stableId = pendingBatchIdsRef.current[idx] ?? createSafeId();
+          pendingBatchIdsRef.current[idx] = stableId;
+          const resolvedCategory =
+            !grp.isFromZip && batchCategoryOverride !== 'auto'
+              ? batchCategoryOverride
+              : grp.mediaCategory;
+
+          return {
+            itemId: stableId,
+            title: grp.title,
+            author: grp.author,
+            year: grp.year,
+            mediaCategory: resolvedCategory,
+            orderedTempIds: grp.trackTempIds,
+            fingerprint: grp.fingerprint,
+          };
+        });
+
+        const results = await commitBatchImportInWorker({
+          scanId: report.scanId,
+          specs,
+          onProgress: (info) => setProgress(info),
+        });
+
+        committedBatchRef.current = results;
+        await saveItemsWithChaptersBatch(results);
+        completeImportReset(results.map((r) => r.item));
+        return;
+      }
+
       if (committedResultRef.current) {
         await saveItemWithChapters(
           committedResultRef.current.item,
@@ -260,25 +386,13 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
         };
         committedResultRef.current = { item: updatedItem, chapters: merged };
         await saveItemWithChapters(updatedItem, merged);
-        committedResultRef.current = null;
-        setReport(null);
-        setActiveItemId(null);
-        setDuplicateMode('new');
-        setProgress(null);
-        setPhase('pick');
-        onImported(updatedItem);
+        completeImportReset(updatedItem);
         return;
       }
 
       committedResultRef.current = { item, chapters };
       await saveItemWithChapters(item, chapters);
-      committedResultRef.current = null;
-      setReport(null);
-      setActiveItemId(null);
-      setDuplicateMode('new');
-      setProgress(null);
-      setPhase('pick');
-      onImported(item);
+      completeImportReset(item);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       setErrorMsg(
@@ -292,18 +406,21 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
     }
   }
 
+  const confirmCount =
+    importMode === 'split' && hasMultipleGroups ? groupsToCommit.length : orderedTracks.length;
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Import Audiobooks and Video Podcasts"
+      aria-label="Import Media"
       className="fixed inset-0 z-50 flex items-end justify-center bg-overlay p-0 md:items-center md:p-4"
     >
       <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-surface pb-[env(safe-area-inset-bottom)] md:rounded-2xl md:pb-0">
         <div className="flex items-center justify-between border-b border-line px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="flex items-center gap-2.5">
             <FileArchive className="h-5 w-5 text-accent" aria-hidden="true" />
-            <h2 className="text-lg font-bold">Import Audiobooks &amp; Podcasts</h2>
+            <h2 className="text-lg font-bold">Import Media</h2>
           </div>
           <button
             type="button"
@@ -318,82 +435,57 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
           {phase === 'pick' ? (
-            <>
-              <div
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={handleDrop}
-                className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-line bg-canvas/60 p-5 text-center sm:p-8"
-              >
-                <Upload className="h-8 w-8 text-accent" aria-hidden="true" />
-                <p className="mt-3 text-base font-semibold">
-                  Select a .zip book or audio/video files
-                </p>
-                <p className="mt-1 max-w-md text-xs text-text-secondary">
-                  Supports .zip archives, .mp3, .m4a, .m4b, .aac, and .mp4/.webm video podcasts.
-                  Everything stays offline on your device.
-                </p>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept={isAndroid ? undefined : PHONE_SAFE_ACCEPT}
-                  className="hidden"
-                  onChange={(e) => {
-                    void handleFilesSelected(e.target.files);
-                    e.target.value = '';
-                  }}
-                />
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={handleDrop}
+              className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-line bg-canvas/60 p-5 text-center sm:p-8"
+            >
+              <Upload className="h-7 w-7 text-accent" aria-hidden="true" />
+              <p className="mt-3 text-base font-semibold">Choose files or folder</p>
+              <p className="mt-1 text-xs text-text-secondary">ZIP · MP3 · M4A · M4B · MP4</p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept={isAndroid ? undefined : PHONE_SAFE_ACCEPT}
+                className="hidden"
+                onChange={(e) => {
+                  void handleFilesSelected(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => openFilePicker(false)}
-                  className="mt-5 min-h-11 rounded-full bg-accent px-6 text-sm font-semibold text-on-accent transition hover:bg-accent-hover"
+                  onClick={() => openFilePicker()}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-on-accent transition hover:bg-accent-hover"
                 >
-                  Choose Files from Device
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                  <span>Choose Files</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => openFilePicker(true)}
-                  className="mt-2 min-h-9 text-xs font-medium text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
+                  onClick={() => void handleChooseFolder()}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-5 text-sm font-semibold text-text-primary transition hover:bg-tint-strong"
                 >
-                  Browse all files (.zip / .m4b fallback)
+                  <FolderOpen className="h-4 w-4 text-accent" aria-hidden="true" />
+                  <span>Choose Folder</span>
                 </button>
               </div>
-
               <button
                 type="button"
-                onClick={() => setShowPhoneTip((v) => !v)}
-                className="flex min-h-11 items-center gap-2 text-xs font-medium text-text-secondary hover:text-text-primary"
+                onClick={() => openFilePicker({ unrestricted: true })}
+                className="mt-2.5 min-h-8 text-xs font-medium text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
               >
-                <HelpCircle className="h-4 w-4 text-accent" aria-hidden="true" />
-                <span>How importing works on iPhone &amp; Android</span>
+                All file formats (.zip / .m4b)
               </button>
-
-              {showPhoneTip ? (
-                <div className="rounded-xl border border-line bg-canvas p-4 text-xs leading-relaxed text-text-secondary">
-                  <p className="font-semibold text-text-primary">Phone Files Picker Guide</p>
-                  <ul className="mt-2 list-disc space-y-1 pl-4">
-                    <li>
-                      <strong className="text-text-primary">iPhone / iPad:</strong> Tap{' '}
-                      <em>Choose Files</em> → browse <em>Files → Downloads / iCloud Drive</em>, and
-                      pick a `.zip` archive or tap <strong>Select</strong> to multi-select chapter
-                      MP3s.
-                    </li>
-                    <li>
-                      <strong className="text-text-primary">Android:</strong> Pick `.zip` or long-press
-                      multiple audio/video files inside your <em>Downloads</em> folder.
-                    </li>
-                  </ul>
-                </div>
-              ) : null}
-            </>
+            </div>
           ) : null}
 
           {phase === 'scanning' ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <Loader2 className="h-8 w-8 animate-spin text-accent" aria-hidden="true" />
-              <p className="mt-3 text-sm font-medium">
-                Scanning archive &amp; verifying chapter metadata…
-              </p>
+              <p className="mt-3 text-sm font-medium">Scanning files &amp; metadata…</p>
             </div>
           ) : null}
 
@@ -404,171 +496,280 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                   {orderedTracks.length} ready
                 </span>
-                <span className="text-text-secondary">·</span>
-                <span className="text-text-secondary">
-                  {report.ignoredOrUnsupported.length} ignored / unsupported
-                </span>
                 {report.ignoredOrUnsupported.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowSkipped((s) => !s)}
-                    className="ml-auto font-medium text-warn-icon underline"
-                  >
-                    {showSkipped ? 'Hide skipped details' : 'Show skipped details'}
-                  </button>
+                  <>
+                    <span className="text-text-secondary">·</span>
+                    <span className="text-text-secondary">
+                      {report.ignoredOrUnsupported.length} skipped
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowSkipped((s) => !s)}
+                      className="ml-auto font-medium text-warn-icon underline"
+                    >
+                      {showSkipped ? 'Hide skipped' : 'Details'}
+                    </button>
+                  </>
                 ) : null}
               </div>
 
               {showSkipped && report.ignoredOrUnsupported.length > 0 ? (
-                <div className="max-h-36 space-y-1 overflow-y-auto rounded-xl border border-warn-border bg-warn-bg p-3 text-xs">
+                <div className="max-h-36 space-y-2 overflow-y-auto rounded-xl border border-warn-border bg-warn-bg p-3 text-xs">
                   {report.ignoredOrUnsupported.map((skipped) => (
-                    <div key={skipped.tempId} className="flex justify-between gap-2">
+                    <div
+                      key={skipped.tempId}
+                      className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+                    >
                       <span className="truncate font-medium text-warn-text">{skipped.fileName}</span>
-                      <span className="shrink-0 text-warn-muted">{skipped.reason}</span>
+                      <span className="break-words text-[11px] text-warn-muted sm:text-right">
+                        {skipped.reason}
+                      </span>
                     </div>
                   ))}
                 </div>
               ) : null}
 
-              {report.duplicateItemId ? (
-                <div className="rounded-xl border border-warn-border bg-warn-bg p-3 text-xs">
-                  <p className="font-semibold text-warn-text">
-                    Matching book already exists in your library
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setDuplicateMode('merge')}
-                      className={`min-h-11 rounded-full px-4 font-semibold ${
-                        duplicateMode === 'merge'
-                          ? 'bg-accent text-on-accent'
-                          : 'border border-line text-text-primary'
-                      }`}
-                    >
-                      Merge Missing Chapters
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDuplicateMode('new')}
-                      className={`min-h-11 rounded-full px-4 font-semibold ${
-                        duplicateMode === 'new'
-                          ? 'bg-accent text-on-accent'
-                          : 'border border-line text-text-primary'
-                      }`}
-                    >
-                      Import as Separate Copy
-                    </button>
+              {hasMultipleGroups ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setImportMode('split')}
+                    className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                      importMode === 'split'
+                        ? 'bg-accent text-on-accent'
+                        : 'border border-line bg-canvas text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    Separate Items ({allGroups.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImportMode('single')}
+                    className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                      importMode === 'single'
+                        ? 'bg-accent text-on-accent'
+                        : 'border border-line bg-canvas text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    Combine into 1 Book / Album
+                  </button>
+                </div>
+              ) : null}
+
+              {importMode === 'split' && hasMultipleGroups ? (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-xs">
+                    <span className="text-text-secondary">
+                      Importing{' '}
+                      <strong className="text-text-primary">{groupsToCommit.length}</strong>{' '}
+                      {groupsToCommit.length === 1 ? 'item' : 'items'} independently (each ZIP keeps
+                      its chapters; loose songs stay separate).
+                    </span>
+
+                    {hasOnlyLooseTracks ? (
+                      <select
+                        aria-label="Override batch media type"
+                        value={batchCategoryOverride}
+                        onChange={(e) =>
+                          setBatchCategoryOverride(e.target.value as 'auto' | MediaCategory)
+                        }
+                        className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs text-text-primary"
+                      >
+                        <option value="auto">Auto-detect type</option>
+                        <option value="music">All as Music</option>
+                        <option value="audiobook">All as Audiobooks</option>
+                        <option value="podcast_audio">All as Podcasts</option>
+                      </select>
+                    ) : null}
+                  </div>
+
+                  {duplicateGroupCount > 0 ? (
+                    <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-warn-border bg-warn-bg px-3.5 py-2 text-xs text-warn-text">
+                      <input
+                        type="checkbox"
+                        checked={skipDuplicates}
+                        onChange={(e) => setSkipDuplicates(e.target.checked)}
+                        className="h-4 w-4 accent-accent"
+                      />
+                      <span>
+                        Skip {duplicateGroupCount}{' '}
+                        {duplicateGroupCount === 1 ? 'item' : 'items'} already in library
+                      </span>
+                    </label>
+                  ) : null}
+
+                  <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+                    {groupsToCommit.slice(0, 100).map((grp) => {
+                      const effectiveCat =
+                        !grp.isFromZip && batchCategoryOverride !== 'auto'
+                          ? batchCategoryOverride
+                          : grp.mediaCategory;
+
+                      return (
+                        <div
+                          key={grp.groupId}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium text-text-primary">{grp.title}</p>
+                            <p className="truncate text-[11px] text-text-secondary">
+                              {grp.author}
+                              {grp.isFromZip ? ` · ${grp.trackTempIds.length} ch` : ''}
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-tint px-2.5 py-0.5 text-[10px] font-semibold text-accent">
+                            {categoryBadgeLabel(effectiveCat)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                    {groupsToCommit.length > 100 ? (
+                      <p className="pt-1 text-center text-[11px] text-text-secondary">
+                        + {groupsToCommit.length - 100} more queued
+                      </p>
+                    ) : null}
                   </div>
                 </div>
-              ) : null}
-
-              <div className="grid gap-3 md:grid-cols-[96px_1fr]">
-                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl bg-canvas">
-                  {report.coverPreviewBlobUrl ? (
-                    <img
-                      src={report.coverPreviewBlobUrl}
-                      alt="Book cover preview"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <GenreCoverFallback mediaCategory={category} />
-                  )}
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <label className="block text-xs">
-                    <span className="text-text-secondary">Title</span>
-                    <input
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-text-primary"
-                    />
-                  </label>
-                  <label className="block text-xs">
-                    <span className="text-text-secondary">Author / Creator</span>
-                    <input
-                      value={author}
-                      onChange={(e) => setAuthor(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-text-primary"
-                    />
-                  </label>
-                  <label className="block text-xs">
-                    <span className="text-text-secondary">Year</span>
-                    <input
-                      value={yearInput}
-                      onChange={(e) => setYearInput(e.target.value)}
-                      placeholder="e.g. 2024"
-                      inputMode="numeric"
-                      className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-text-primary"
-                    />
-                  </label>
-                  <label className="block text-xs">
-                    <span className="text-text-secondary">Media Type</span>
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value as MediaCategory)}
-                      className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-text-primary"
-                    >
-                      <option value="audiobook">Audiobook</option>
-                      <option value="music">Music / Album</option>
-                      <option value="podcast_audio">Audio Podcast</option>
-                      <option value="podcast_video">Video Podcast</option>
-                    </select>
-                  </label>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
-                  Chapter Order ({orderedTracks.length})
-                </p>
-                <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
-                  {orderedTracks.map((track, idx) => (
-                    <div
-                      key={track.tempId}
-                      className="flex items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
-                    >
-                      <span className="w-6 shrink-0 tabular-nums text-text-secondary">
-                        {idx + 1}.
-                      </span>
-                      <span className="min-w-0 flex-1 truncate font-medium">
-                        {track.detectedTitle ?? track.fileName}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => moveTrack(idx, -1)}
-                        aria-label={`Move ${track.fileName} up`}
-                        className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-secondary hover:bg-tint-strong disabled:opacity-30"
-                      >
-                        <ArrowUp className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === orderedTracks.length - 1}
-                        onClick={() => moveTrack(idx, 1)}
-                        aria-label={`Move ${track.fileName} down`}
-                        className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-secondary hover:bg-tint-strong disabled:opacity-30"
-                      >
-                        <ArrowDown className="h-4 w-4" aria-hidden="true" />
-                      </button>
+              ) : (
+                <>
+                  {report.duplicateItemId ? (
+                    <div className="rounded-xl border border-warn-border bg-warn-bg p-3 text-xs">
+                      <p className="font-semibold text-warn-text">
+                        Matching book already exists in your library
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setDuplicateMode('merge')}
+                          className={`min-h-11 rounded-full px-4 font-semibold ${
+                            duplicateMode === 'merge'
+                              ? 'bg-accent text-on-accent'
+                              : 'border border-line text-text-primary'
+                          }`}
+                        >
+                          Merge Missing Chapters
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDuplicateMode('new')}
+                          className={`min-h-11 rounded-full px-4 font-semibold ${
+                            duplicateMode === 'new'
+                              ? 'bg-accent text-on-accent'
+                              : 'border border-line text-text-primary'
+                          }`}
+                        >
+                          Import as Separate Copy
+                        </button>
+                      </div>
                     </div>
-                  ))}
-                </div>
-              </div>
+                  ) : null}
+
+                  <div className="grid gap-3 md:grid-cols-[96px_1fr]">
+                    <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl bg-canvas">
+                      {report.coverPreviewBlobUrl ? (
+                        <img
+                          src={report.coverPreviewBlobUrl}
+                          alt="Book cover preview"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <GenreCoverFallback mediaCategory={category} />
+                      )}
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="block text-xs">
+                        <span className="text-text-secondary">Title</span>
+                        <input
+                          value={title}
+                          onChange={(e) => setTitle(e.target.value)}
+                          className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-text-primary"
+                        />
+                      </label>
+                      <label className="block text-xs">
+                        <span className="text-text-secondary">Author / Creator</span>
+                        <input
+                          value={author}
+                          onChange={(e) => setAuthor(e.target.value)}
+                          className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-text-primary"
+                        />
+                      </label>
+                      <label className="block text-xs">
+                        <span className="text-text-secondary">Year</span>
+                        <input
+                          value={yearInput}
+                          onChange={(e) => setYearInput(e.target.value)}
+                          placeholder="e.g. 2024"
+                          inputMode="numeric"
+                          className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-text-primary"
+                        />
+                      </label>
+                      <label className="block text-xs">
+                        <span className="text-text-secondary">Media Type</span>
+                        <select
+                          value={category}
+                          onChange={(e) => setCategory(e.target.value as MediaCategory)}
+                          className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-text-primary"
+                        >
+                          <option value="audiobook">Audiobook</option>
+                          <option value="music">Music / Album</option>
+                          <option value="podcast_audio">Audio Podcast</option>
+                          <option value="podcast_video">Video Podcast</option>
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
+                      Chapter Order ({orderedTracks.length})
+                    </p>
+                    <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
+                      {orderedTracks.map((track, idx) => (
+                        <div
+                          key={track.tempId}
+                          className="flex items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
+                        >
+                          <span className="w-6 shrink-0 tabular-nums text-text-secondary">
+                            {idx + 1}.
+                          </span>
+                          <span className="min-w-0 flex-1 truncate font-medium">
+                            {track.detectedTitle ?? track.fileName}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveTrack(idx, -1)}
+                            aria-label={`Move ${track.fileName} up`}
+                            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-secondary hover:bg-tint-strong disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === orderedTracks.length - 1}
+                            onClick={() => moveTrack(idx, 1)}
+                            aria-label={`Move ${track.fileName} down`}
+                            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-secondary hover:bg-tint-strong disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           ) : null}
 
           {phase === 'transferring' ? (
             <div className="space-y-3 py-8 text-center">
               <Loader2 className="mx-auto h-8 w-8 animate-spin text-accent" aria-hidden="true" />
-              <p className="text-sm font-semibold">
-                Keep screen open while transferring chapters…
-              </p>
+              <p className="text-sm font-semibold">Saving to offline storage…</p>
               {progress ? (
                 <>
-                  <p className="text-xs text-text-secondary">
-                    Chapter {progress.completedCount} of {progress.totalCount} ·{' '}
-                    {progress.currentFileName}
+                  <p className="truncate px-2 text-xs text-text-secondary">
+                    {progress.completedCount} of {progress.totalCount} · {progress.currentFileName}
                   </p>
                   <div className="mx-auto h-2 w-full max-w-sm overflow-hidden rounded-full bg-canvas">
                     <div
@@ -588,10 +789,13 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
           {phase === 'error' ? (
             <div className="space-y-3 rounded-xl border border-danger-border bg-danger-bg p-4 text-sm">
               <div className="flex items-start gap-2.5 text-danger-text">
-                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-danger-icon" aria-hidden="true" />
+                <AlertCircle
+                  className="mt-0.5 h-5 w-5 shrink-0 text-danger-icon"
+                  aria-hidden="true"
+                />
                 <div>
                   <p className="font-semibold">Import interrupted</p>
-                  <p className="mt-1 text-xs text-danger-text">{errorMsg}</p>
+                  <p className="mt-1 break-words text-xs text-danger-text">{errorMsg}</p>
                 </div>
               </div>
               {report ? (
@@ -600,7 +804,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                   onClick={() => void handleCommitTransfer()}
                   className="min-h-11 rounded-full bg-accent px-5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
                 >
-                  Retry Remaining Chapters
+                  Retry Remaining
                 </button>
               ) : (
                 <button
@@ -608,7 +812,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                   onClick={() => setPhase('pick')}
                   className="min-h-11 rounded-full border border-line px-4 text-xs font-medium text-text-primary hover:bg-tint"
                 >
-                  Try Another File
+                  Try Again
                 </button>
               )}
             </div>
@@ -616,7 +820,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
         </div>
 
         {phase === 'preview' ? (
-          <div className="flex items-center justify-end gap-3 border-t border-line px-5 py-4">
+          <div className="flex items-center justify-end gap-3 border-t border-line px-4 py-3.5 sm:px-5 sm:py-4">
             <button
               type="button"
               onClick={() => void handleClose()}
@@ -626,11 +830,11 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
             </button>
             <button
               type="button"
-              disabled={orderedTracks.length === 0}
+              disabled={confirmCount === 0}
               onClick={() => void handleCommitTransfer()}
               className="min-h-11 rounded-full bg-accent px-6 text-sm font-semibold text-on-accent transition hover:bg-accent-hover disabled:opacity-40"
             >
-              Confirm Import ({orderedTracks.length})
+              Confirm Import ({confirmCount})
             </button>
           </div>
         ) : null}
