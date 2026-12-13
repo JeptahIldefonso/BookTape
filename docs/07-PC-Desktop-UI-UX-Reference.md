@@ -42,6 +42,17 @@ Unlike mobile (which hides the sidebar and uses a transparent bottom bar), the *
 
 > **Spacing Philosophy:** Dark outer canvas (`gap-2 p-2` = `8px` gutters) separates floating rounded workspace panels (`rounded-xl`), creating visual hierarchy without heavy white outlines.
 
+### Shell Panel State Visuals (3-Column Variations)
+
+**1. Expanded Left Library + Center Home (`>= 768px`, Right Drawer Collapsed)**
+![Expanded Left Library and Center Home](assets/pc-desktop-reference/01-home-all-expanded-library.jpg)
+
+**2. Collapsed `68px` Left Thumbnail Rail + Open Right Now-Playing Drawer**
+![Collapsed Left Rail and Open Right Drawer](assets/pc-desktop-reference/02-home-all-collapsed-rail-and-drawer.jpg)
+
+**3. Full 3-Panel Mode (`Expanded Library | Center Feed | Right Now-Playing Drawer`, `>= 1280px`)**
+![Full Three-Panel Desktop Mode](assets/pc-desktop-reference/03-home-all-three-panel-full.jpg)
+
 ---
 
 ## 2. Theme Tokens & Typography Reference (Dark + Light)
@@ -133,12 +144,21 @@ Anchored cleanly at the top of the center feed (`sticky top-0 z-10 py-3 bg-base/
 - **`Audiobooks` Mode:**
   - **2-Column Featured Audiobook Spotlight (`grid-cols-1 lg:grid-cols-2 gap-4`):** Large ambient cover-tinted cards highlighting top audiobooks with cover art, narrator/author, duration, short description preview (`Show more`), circular Play button, `+` queue/playlist, and bookmark.
   - **Quick Listens / Shelf Grid** below with crisp book covers, author, and total hours.
+
+![Audiobooks Filter Hub](assets/pc-desktop-reference/06-filter-audiobooks-hub.jpg)
+![Audiobooks Active Playing State](assets/pc-desktop-reference/07-filter-audiobooks-playing-state.jpg)
+
 - **`Podcasts` Mode:**
   - **Quick Show 4x2 Compact Grid** at top for podcast series.
   - **2-Column Rich Episode Cards (`grid-cols-1 lg:grid-cols-2 gap-4`):** Displays show/episode title, date & duration (`Dec 10 · 16m`), centered `160x160` episode artwork inside cover-tinted frame, description snippet, and inline Play / Queue actions.
+
+![Podcasts Filter Hub](assets/pc-desktop-reference/05-filter-podcasts-hub.jpg)
+
 - **`Music` Mode:**
   - **4x2 Quick Albums / Mixes Grid** at top.
   - **Albums & Singles Shelf** + **Your Playlists Shelf** (2x2 cover mosaic tiles when playlist combines multiple albums).
+
+![Music Filter Hub](assets/pc-desktop-reference/04-filter-music-hub.jpg)
 
 ### 4.4 Collection Detail Layouts (Album / Playlist / Audiobook / Track)
 1. **Hero Banner (`rounded-t-xl p-6 bg-gradient-to-b from-tint-strong/80 to-transparent`):**
@@ -159,6 +179,19 @@ Anchored cleanly at the top of the center feed (`sticky top-0 z-10 py-3 bg-base/
      - Concise `"About this audiobook"` narrative block (`Narrated by … · Show more`) above the numbered Chapter list.
    - **Single Track / Chapter Notes View:**
      - Centered clean reading block (`Lyrics / Transcript / Chapter Notes` if present in ID3 tags or chapter text), readable `max-w-prose text-base leading-7`.
+
+**Audiobook Detail View**
+![Audiobook Detail View](assets/pc-desktop-reference/08-detail-audiobook.jpg)
+
+**Album Detail View (Table Layout & Completion Badges)**
+![Album Detail View](assets/pc-desktop-reference/09-detail-album-tracks.jpg)
+
+**Playlist Detail View (`+ Add`, Details, Collapsible Right Drawer vs Active Drawer)**
+![Playlist Editable Detail View](assets/pc-desktop-reference/10-detail-playlist-editable.jpg)
+![Playlist Detail With Right Drawer Open](assets/pc-desktop-reference/11-detail-playlist-with-drawer.jpg)
+
+**Single Track / Chapter Notes Reading View**
+![Single Track and Notes Detail View](assets/pc-desktop-reference/12-detail-single-track-notes.jpg)
 
 ---
 
