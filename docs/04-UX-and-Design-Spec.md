@@ -9,7 +9,8 @@
 - **Expandable Full-Screen Now Playing Sheet:** Tapping the Mini-Player expands the full player (showing artwork or the inline `<video playsInline>` player for video podcasts); collapsing never interrupts playback because the underlying media element stays mounted in `PlayerProvider`.
 
 ### Desktop (`>= 768px`)
-- Fixed Left Sidebar (`Home`, `Search`, `Library`, `Playlists`, plus primary `+ Import` button).
+- Full 3-panel + top header + bottom transport spec: see [07 — PC Desktop UI/UX Reference](07-PC-Desktop-UI-UX-Reference.md).
+- Fixed Left Sidebar (`Home`, `Search`, `Library`, `Playlists`, `Settings`, plus primary `+ Import` button).
 - Scrollable Main Canvas with responsive grid & filter bar.
 - Persistent Bottom Playback Bar (Cover/Thumbnail + Title/Chapter left, Scrubber + `Prev / -15s / Play-Pause / +30s / Next` center, Speed + Sleep Timer + Auto-Next + PiP + Volume right).
 

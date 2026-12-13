@@ -12,7 +12,8 @@
 4. [04 — UX & Design Spec](04-UX-and-Design-Spec.md) — Spotify-familiar shell, video podcast playback, author/year/progress filters, playlists & device controls
 5. [05 — Execution Plan](plans/05-Execution-Plan.md) — Vertical-slice build sequence (`Slice 0` → `Slice 5`)
 6. [06 — Verification & QA](06-Verification-and-QA.md) — Vitest, Playwright offline E2E, and mandatory physical-iPhone QA pass/fail checks
-7. [ADR 001 — Client-First PWA & OPFS](adr/001-topic.md) — Decision record removing backend/admin in v1 and locking Worker OPFS + static PWA
+7. [07 — PC Desktop UI/UX Reference](07-PC-Desktop-UI-UX-Reference.md) — 3-panel desktop layout (`Library | Feed/Detail | Now Playing`), top search bar, right queue drawer, and Spotify-inspired desktop views
+8. [ADR 001 — Client-First PWA & OPFS](adr/001-topic.md) — Decision record removing backend/admin in v1 and locking Worker OPFS + static PWA
 
 **Repo Root Guides:** [README](../README.md) · [CLAUDE.md](../CLAUDE.md)
 
