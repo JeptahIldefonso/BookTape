@@ -24,10 +24,10 @@
 - [x] **Exit Gate:** Vitest tests on real `.zip` and `.mp3`/`.mp4` fixtures prove zero dropped chapters, accurate natural ordering, explicit unsupported disclosures, and atomic IndexedDB commit.
 
 ## Slice 3: Spotify-Familiar Library, Smart Filters & Custom Playlists
-- [ ] Build responsive `AppShell` (Mobile 3-tab bottom bar + Desktop sidebar) matching [04 — UX & Design Spec](../04-UX-and-Design-Spec.md).
-- [ ] Build `Home` (`Continue Listening`, Recently Imported, Unfinished, Completed), `Search` (instant title/author/year/chapter filtering), and `Library` (`Audiobooks` / `Podcasts & Video`, `Continue` / `Unfinished` / `Completed` / `Not Started`, `Author` & `Year` selectors, storage meter).
-- [ ] Build `Playlists` (`/playlists`) and `Book/Show Detail` (`/book/:id`) with chapter list, completion toggle, and add-to-playlist actions.
-- [ ] **Exit Gate:** Playwright desktop & mobile viewport tests confirm filtering (`author`, `year`, `completed`, `unfinished`), playlist creation, and zero horizontal overflow.
+- [x] Build responsive `AppShell` (Mobile 3-tab bottom bar + Desktop sidebar) matching [04 — UX & Design Spec](../04-UX-and-Design-Spec.md).
+- [x] Build `Home` (`Continue Listening`, Recently Imported, Unfinished, Completed), `Search` (instant title/author/year/chapter filtering), and `Library` (`Audiobooks` / `Podcasts & Video`, `Continue` / `Unfinished` / `Completed` / `Not Started`, `Author` & `Year` selectors, storage meter).
+- [x] Build `Playlists` (`/playlists`) and `Book/Show Detail` (`/book/:id`) with chapter list, completion toggle, and add-to-playlist actions.
+- [x] **Exit Gate:** Playwright desktop & mobile viewport tests confirm filtering (`author`, `year`, `completed`, `unfinished`), playlist creation, and zero horizontal overflow.
 
 ## Slice 4: Unified Audio/Video Player, Lock-Screen Auto-Next & Device Sync
 - [ ] Implement `MediaSourceResolver` (`source.kind === 'opfs'` reading typed Blob URLs via `file.slice(0, file.size, mimeType)` without `#t=` fragments; `source.kind === 'remote'` reserved for v2).

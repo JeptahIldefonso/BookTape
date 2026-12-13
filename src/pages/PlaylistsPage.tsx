@@ -1,0 +1,166 @@
+import { ListMusic, Play, Plus, Trash2 } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { formatTimestamp } from '../lib/library/filters';
+import { useLibraryStore } from '../stores/library-store';
+import type { LibraryItem, TrackChapter } from '../types/media';
+
+interface PlaylistsPageProps {
+  onOpenBook: (itemId: string) => void;
+  onPlayChapter?: (item: LibraryItem, chapter: TrackChapter, queueChapters?: TrackChapter[]) => void;
+}
+
+export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps) {
+  const playlists = useLibraryStore((s) => s.playlists);
+  const items = useLibraryStore((s) => s.items);
+  const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
+  const createPlaylist = useLibraryStore((s) => s.createPlaylist);
+  const removePlaylist = useLibraryStore((s) => s.removePlaylist);
+  const removeChapterFromPlaylist = useLibraryStore((s) => s.removeChapterFromPlaylist);
+
+  const [name, setName] = useState('');
+
+  const chapterLookup = new Map<string, { item: LibraryItem; chapter: TrackChapter }>();
+  for (const item of items) {
+    const chs = chaptersByItem.get(item.id) ?? [];
+    for (const ch of chs) {
+      chapterLookup.set(ch.id, { item, chapter: ch });
+    }
+  }
+
+  async function handleCreate(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    await createPlaylist(name);
+    setName('');
+  }
+
+  return (
+    <section className="space-y-6">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Playlists</h1>
+        <p className="text-sm text-text-secondary">
+          Group chapters or podcast episodes into custom listening queues.
+        </p>
+      </div>
+
+      <form onSubmit={(e) => void handleCreate(e)} className="flex max-w-lg gap-2">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="New playlist name (e.g. Commute Mix)"
+          className="min-h-11 flex-1 rounded-full border border-white/15 bg-surface px-4 text-sm text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
+        />
+        <button
+          type="submit"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent px-5 text-sm font-semibold text-black hover:bg-accent-hover"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <span>Create Playlist</span>
+        </button>
+      </form>
+
+      {playlists.length === 0 ? (
+        <div className="rounded-2xl border border-white/10 bg-surface p-6 text-sm text-text-secondary">
+          No playlists yet. Create one above, then add chapters from any book detail page.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {playlists.map((playlist) => {
+            const resolvedTracks = playlist.chapterIds
+              .map((id) => chapterLookup.get(id))
+              .filter((v): v is { item: LibraryItem; chapter: TrackChapter } => Boolean(v));
+            const first = resolvedTracks[0];
+
+            return (
+              <div
+                key={playlist.id}
+                className="space-y-3 rounded-2xl border border-white/10 bg-surface p-4"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface-hover text-accent">
+                      <ListMusic className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <h2 className="font-semibold">{playlist.name}</h2>
+                      <p className="text-xs text-text-secondary">
+                        {resolvedTracks.length} tracks
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {first && onPlayChapter ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onPlayChapter(
+                            first.item,
+                            first.chapter,
+                            resolvedTracks.map((t) => t.chapter),
+                          )
+                        }
+                        aria-label={`Play ${playlist.name}`}
+                        className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-accent text-black hover:bg-accent-hover"
+                      >
+                        <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => void removePlaylist(playlist.id)}
+                      aria-label={`Delete playlist ${playlist.name}`}
+                      className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-white/10 hover:text-red-400"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+
+                {resolvedTracks.length > 0 ? (
+                  <div className="space-y-1">
+                    {resolvedTracks.map(({ item, chapter }) => (
+                      <div
+                        key={chapter.id}
+                        className="flex items-center gap-2 rounded-lg bg-base/60 px-3 py-2 text-xs"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onPlayChapter
+                              ? onPlayChapter(
+                                  item,
+                                  chapter,
+                                  resolvedTracks.map((t) => t.chapter),
+                                )
+                              : onOpenBook(item.id)
+                          }
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <p className="truncate font-medium text-text-primary">{chapter.title}</p>
+                          <p className="truncate text-text-secondary">
+                            {item.title} · {item.author}
+                          </p>
+                        </button>
+                        <span className="shrink-0 tabular-nums text-text-secondary">
+                          {formatTimestamp(chapter.durationSec)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void removeChapterFromPlaylist(playlist.id, chapter.id)}
+                          aria-label={`Remove ${chapter.title} from playlist`}
+                          className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-secondary hover:text-red-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

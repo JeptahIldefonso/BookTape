@@ -7,107 +7,77 @@ import {
   detectStorageCapabilities,
   type StorageCapabilities,
 } from './lib/storage/capabilities';
-import type { LibraryItem } from './types/media';
-
-function PlaceholderSection({ tab, onOpenImport }: { tab: NavTab; onOpenImport: () => void }) {
-  if (tab === 'search') {
-    return (
-      <section className="space-y-4">
-        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Search</h1>
-        <p className="max-w-xl text-sm text-text-secondary">
-          Instant local search across titles, authors, release years, and chapters arrives in Slice 3.
-        </p>
-      </section>
-    );
-  }
-
-  if (tab === 'library') {
-    return (
-      <section className="space-y-4">
-        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Your Library</h1>
-        <p className="max-w-xl text-sm text-text-secondary">
-          Filter by audiobooks, video podcasts, author, release year, completed, or unfinished progress.
-        </p>
-      </section>
-    );
-  }
-
-  if (tab === 'playlists') {
-    return (
-      <section className="space-y-4">
-        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Playlists</h1>
-        <p className="max-w-xl text-sm text-text-secondary">
-          Create custom playlists across audiobooks and podcast episodes in Slice 3.
-        </p>
-      </section>
-    );
-  }
-
-  return (
-    <section className="space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Books on Port</h1>
-        <p className="max-w-xl text-sm text-text-secondary">
-          Import your `.zip` audiobooks, chapter `.mp3`/`.m4a`/`.m4b` files, or `.mp4` video podcasts
-          for fast offline playback on phone and desktop.
-        </p>
-      </div>
-
-      <div className="rounded-2xl border border-white/10 bg-surface p-6">
-        <h2 className="text-lg font-semibold">No audiobooks imported yet</h2>
-        <p className="mt-1 text-sm text-text-secondary">
-          Slice 0 shell is active. Zero-drop ZIP &amp; media import lands in Slice 2.
-        </p>
-        <button
-          type="button"
-          onClick={onOpenImport}
-          className="mt-4 min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-black transition hover:bg-accent-hover"
-        >
-          Import Audiobooks
-        </button>
-      </div>
-    </section>
-  );
-}
+import { BookDetailPage } from './pages/BookDetailPage';
+import { HomePage } from './pages/HomePage';
+import { LibraryPage } from './pages/LibraryPage';
+import { PlaylistsPage } from './pages/PlaylistsPage';
+import { SearchPage } from './pages/SearchPage';
+import { useLibraryStore } from './stores/library-store';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
-  const [lastImported, setLastImported] = useState<LibraryItem | null>(null);
   const [capabilities, setCapabilities] = useState<StorageCapabilities | null>(null);
+
+  const loadLibrary = useLibraryStore((s) => s.loadLibrary);
 
   useEffect(() => {
     let cancelled = false;
+    void loadLibrary();
     void detectStorageCapabilities().then((caps) => {
       if (!cancelled) setCapabilities(caps);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadLibrary]);
+
+  function handleSelectTab(tab: NavTab) {
+    setSelectedBookId(null);
+    setActiveTab(tab);
+  }
 
   return (
     <>
       <AppShell
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
         onOpenImport={() => setImportOpen(true)}
       >
         {capabilities ? <StorageWarningBanner capabilities={capabilities} /> : null}
-        {lastImported ? (
-          <div className="mb-4 rounded-xl border border-accent/40 bg-accent/10 px-4 py-3 text-sm">
-            Imported <strong>{lastImported.title}</strong> ({lastImported.chapterCount} chapters).
-          </div>
-        ) : null}
-        <PlaceholderSection tab={activeTab} onOpenImport={() => setImportOpen(true)} />
+
+        {selectedBookId ? (
+          <BookDetailPage
+            itemId={selectedBookId}
+            onBack={() => setSelectedBookId(null)}
+          />
+        ) : activeTab === 'search' ? (
+          <SearchPage onOpenBook={setSelectedBookId} />
+        ) : activeTab === 'library' ? (
+          <LibraryPage
+            onOpenBook={setSelectedBookId}
+            onOpenImport={() => setImportOpen(true)}
+            onOpenPlaylists={() => handleSelectTab('playlists')}
+          />
+        ) : activeTab === 'playlists' ? (
+          <PlaylistsPage onOpenBook={setSelectedBookId} />
+        ) : (
+          <HomePage
+            onOpenBook={setSelectedBookId}
+            onOpenImport={() => setImportOpen(true)}
+          />
+        )}
       </AppShell>
+
       <ImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
         onImported={(item) => {
-          setLastImported(item);
           setImportOpen(false);
-          setActiveTab('library');
+          void loadLibrary().then(() => {
+            setSelectedBookId(item.id);
+          });
         }}
       />
       <PwaUpdateToast />
