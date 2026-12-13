@@ -1,0 +1,30 @@
+# Books on Port — Project Dashboard
+
+> **Current Phase:** Pre-Code Planning Locked (Local-First Import/Export Pivot) — Ready for Slice 0  
+> **Architecture (v1):** 100% Client-Side Static PWA → Dedicated Web Worker (`@zip.js/zip.js` + `music-metadata`) → **OPFS (`SyncAccessHandle`)** + **IndexedDB** → Spotify-Style Audio & Video Podcast Player  
+> **Future Slot (v2):** Pluggable `BookSourceType` + `MediaSourceResolver` adapter reserved for ready-to-use remote audiobooks (no `/admin` or server in v1)
+
+## Document Map
+
+1. [01 — PRD & Scope](01-Prd-and-Scope.md) — Local import/export loops, supported formats, smart filters, v1 non-goals & v2 extension slot
+2. [02 — Architecture & Risks](02-Architecture-and-Risks.md) — Worker/OPFS architecture, phone file-picker adaptation, and verified iOS/Android WebKit realities
+3. [03 — Data Contracts](03-Data-Contracts.md) — Canonical `src/types/media.ts` contracts, zero-drop import pipeline, export pipeline, and state machines
+4. [04 — UX & Design Spec](04-UX-and-Design-Spec.md) — Spotify-familiar shell, video podcast playback, author/year/progress filters, playlists & device controls
+5. [05 — Execution Plan](plans/05-Execution-Plan.md) — Vertical-slice build sequence (`Slice 0` → `Slice 5`)
+6. [06 — Verification & QA](06-Verification-and-QA.md) — Vitest, Playwright offline E2E, and mandatory physical-iPhone QA pass/fail checks
+7. [ADR 001 — Client-First PWA & OPFS](adr/001-topic.md) — Decision record removing backend/admin in v1 and locking Worker OPFS + static PWA
+
+**Repo Root Guides:** [README](../README.md) · [CLAUDE.md](../CLAUDE.md)
+
+---
+
+## Pre-Code & Build Milestone Tracker
+
+- [x] Pivoted v1 cleanly to Import/Export-only PWA (removed `/admin` & server contradictions)
+- [x] Locked zero-drop `.zip`/audio/video-podcast pipeline, mobile WebKit fixes, and v2 remote-library extension slot
+- [ ] **Slice 0:** Vite + React 19 + TS strict + Tailwind v4 `@theme` tokens + Zustand + Vitest + Playwright + PWA `registerType: 'prompt'`
+- [ ] **Slice 1:** IndexedDB schema (`idb`) + Dedicated Web Worker OPFS (`createSyncAccessHandle()`) + capability detection
+- [ ] **Slice 2:** Zero-drop Import Inspector (`@zip.js/zip.js` + lazy `music-metadata` + JPEG cover resize), natural chapter sorting, duplicate checks & atomic transfer
+- [ ] **Slice 3:** Spotify-style Library UI, Author/Year/Completion/Type filters, Custom Playlists & Continue Listening
+- [ ] **Slice 4:** Persistent Audio + Video Podcast Player, Zustand transient scrubbers, iOS lock-screen loop-and-swap auto-next, `mediaSession`, `timeupdate` sleep timer
+- [ ] **Slice 5:** Single-file Share Sheet / Download & streaming `.zip` Book Export, Wake Lock, and Playwright + physical iPhone QA
