@@ -3,7 +3,8 @@
 ## 1. Layout Shell (Phone-First + Desktop)
 
 ### Mobile (`< 768px`)
-- Scrollable main canvas respecting `env(safe-area-inset-bottom)`.
+- Full code-ready layout & screenshot reference: see [08 — Mobile App UI/UX Reference](08-Mobile-App-UI-UX-Reference.md).
+- Scrollable main canvas respecting `env(safe-area-inset-bottom)` with global sticky `All | Music | Podcasts | Audiobooks` top bar (zero mobile sidebar).
 - **Sticky Mini-Player** docked directly above the Bottom Navigation Bar whenever media is loaded (displays cover/video frame, title, chapter name, Play/Pause, `-15s` quick button, and progress hairline).
 - **3-Tab Bottom Navigation:** `Home` · `Search` · `Library` (every interactive button `>= 44x44px`).
 - **Expandable Full-Screen Now Playing Sheet:** Tapping the Mini-Player expands the full player (showing artwork or the inline `<video playsInline>` player for video podcasts); collapsing never interrupts playback because the underlying media element stays mounted in `PlayerProvider`.

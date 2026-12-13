@@ -13,7 +13,8 @@
 5. [05 — Execution Plan](plans/05-Execution-Plan.md) — Vertical-slice build sequence (`Slice 0` → `Slice 5`)
 6. [06 — Verification & QA](06-Verification-and-QA.md) — Vitest, Playwright offline E2E, and mandatory physical-iPhone QA pass/fail checks
 7. [07 — PC Desktop UI/UX Reference](07-PC-Desktop-UI-UX-Reference.md) — 3-panel desktop layout (`Library | Feed/Detail | Now Playing`), top search bar, right queue drawer, and Spotify-inspired desktop views
-8. [ADR 001 — Client-First PWA & OPFS](adr/001-topic.md) — Decision record removing backend/admin in v1 and locking Worker OPFS + static PWA
+8. [08 — Mobile App UI/UX Reference](08-Mobile-App-UI-UX-Reference.md) — Zero-sidebar `< 768px` layout, transparent bottom bar, Quick Picks, Spotlight cards, and codebase mapping
+9. [ADR 001 — Client-First PWA & OPFS](adr/001-topic.md) — Decision record removing backend/admin in v1 and locking Worker OPFS + static PWA
 
 **Repo Root Guides:** [README](../README.md) · [CLAUDE.md](../CLAUDE.md)
 
