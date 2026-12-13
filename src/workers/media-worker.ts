@@ -1,9 +1,15 @@
 /// <reference lib="webworker" />
 
 import type {
+  WorkerEvent,
   WorkerRequest,
   WorkerResponse,
 } from '../lib/storage/opfs-worker-protocol';
+import {
+  commitScannedImportToOpfs,
+  scanInputFiles,
+  type ScannedImportSession,
+} from './import-ops';
 import {
   deleteOpfsDirectory,
   readTypedOpfsFile,
@@ -12,6 +18,8 @@ import {
 } from './opfs-ops';
 
 declare const self: DedicatedWorkerGlobalScope;
+
+const activeScans = new Map<string, { session: ScannedImportSession; verifiedIds: Set<string> }>();
 
 async function getOpfsRoot(): Promise<OpfsDirHandleLike> {
   if (!navigator.storage?.getDirectory) {
@@ -26,7 +34,89 @@ self.addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
 
 async function handleWorkerMessage(req: WorkerRequest): Promise<void> {
   try {
+    if (req.type === 'SCAN_INPUT') {
+      const session = await scanInputFiles(req.files, {
+        existingFingerprints: new Map(req.existingFingerprints),
+      });
+      activeScans.set(session.report.scanId, {
+        session,
+        verifiedIds: new Set<string>(),
+      });
+      const reply: WorkerResponse = {
+        id: req.id,
+        ok: true,
+        type: 'SCAN_INPUT',
+        report: session.report,
+        coverBytes: session.coverBytes,
+        coverMimeType: session.coverMimeType,
+        fingerprint: session.fingerprint,
+      };
+      self.postMessage(reply);
+      return;
+    }
+
+    if (req.type === 'DISCARD_SCAN') {
+      const entry = activeScans.get(req.scanId);
+      if (entry) {
+        activeScans.delete(req.scanId);
+        await entry.session.cleanup();
+      }
+      const reply: WorkerResponse = {
+        id: req.id,
+        ok: true,
+        type: 'DISCARD_SCAN',
+      };
+      self.postMessage(reply);
+      return;
+    }
+
     const root = await getOpfsRoot();
+
+    if (req.type === 'COMMIT_IMPORT') {
+      const entry = activeScans.get(req.scanId);
+      if (!entry) {
+        throw new Error('Import scan session expired or was discarded. Please select files again.');
+      }
+
+      const result = await commitScannedImportToOpfs({
+        root,
+        scan: entry.session,
+        itemId: req.itemId,
+        title: req.title,
+        author: req.author,
+        year: req.year,
+        mediaCategory: req.mediaCategory,
+        orderedTempIds: req.orderedTempIds,
+        verifiedTrackIds: entry.verifiedIds,
+        onProgress: (progress) => {
+          if (progress.bytesWritten >= progress.totalBytes) {
+            const tempId = req.orderedTempIds[progress.completedCount - 1];
+            if (tempId) entry.verifiedIds.add(tempId);
+          }
+          const evt: WorkerEvent = {
+            event: 'IMPORT_PROGRESS',
+            progress: {
+              scanId: req.scanId,
+              ...progress,
+            },
+          };
+          self.postMessage(evt);
+        },
+      });
+
+      activeScans.delete(req.scanId);
+      await entry.session.cleanup();
+
+      const reply: WorkerResponse = {
+        id: req.id,
+        ok: true,
+        type: 'COMMIT_IMPORT',
+        item: result.item,
+        chapters: result.chapters,
+      };
+      self.postMessage(reply);
+      return;
+    }
 
     if (req.type === 'WRITE_OPFS_BLOB') {
       const bytesWritten = await writeStreamAtomicSync(

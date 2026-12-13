@@ -18,10 +18,10 @@
 - [x] **Exit Gate:** Vitest suites verify IndexedDB CRUD/indexes, capability detection fallback, and `.part` atomic commit/cleanup logic.
 
 ## Slice 2: Zero-Drop Format Detection, ZIP Streaming & Atomic Import
-- [ ] Implement `src/lib/import/classifier.ts` (junk filter for `__MACOSX/`, `._*`, `.DS_Store`; audio/video vs cover image vs explicit `.ogg`/`.aax` unsupported reporting; natural numeric sorting).
-- [ ] Integrate `@zip.js/zip.js` (`BlobReader` with `uncompressedSize` zip-bomb ceiling), `music-metadata` `parseBlob()` (`duration: false` first, fallback `duration: true` when missing; `includeChapters: true`), and `OffscreenCanvas` `512x512` `image/jpeg` (`0.82`) cover resizing inside `media-worker.ts`.
-- [ ] Build phone-adapted **Import Modal** (`<input type="file" multiple>` for iOS/Android Files + desktop drag-drop), **Import Preview** (editable Title/Author/Year/MediaCategory, chapter reorder, skipped-file disclosure), duplicate-merge check, Screen Wake Lock (`navigator.wakeLock`), and partial-failure chapter retry.
-- [ ] **Exit Gate:** Vitest tests on real `.zip` and `.mp3`/`.mp4` fixtures prove zero dropped chapters, accurate natural ordering, explicit unsupported disclosures, and atomic IndexedDB commit.
+- [x] Implement `src/lib/import/classifier.ts` (junk filter for `__MACOSX/`, `._*`, `.DS_Store`; audio/video vs cover image vs explicit `.ogg`/`.aax` unsupported reporting; natural numeric sorting).
+- [x] Integrate `@zip.js/zip.js` (`BlobReader` with `uncompressedSize` zip-bomb ceiling), `music-metadata` `parseBlob()` (`duration: false` first, fallback `duration: true` when missing; `includeChapters: true`), and `OffscreenCanvas` `512x512` `image/jpeg` (`0.82`) cover resizing inside `media-worker.ts`.
+- [x] Build phone-adapted **Import Modal** (`<input type="file" multiple>` for iOS/Android Files + desktop drag-drop), **Import Preview** (editable Title/Author/Year/MediaCategory, chapter reorder, skipped-file disclosure), duplicate-merge check, Screen Wake Lock (`navigator.wakeLock`), and partial-failure chapter retry.
+- [x] **Exit Gate:** Vitest tests on real `.zip` and `.mp3`/`.mp4` fixtures prove zero dropped chapters, accurate natural ordering, explicit unsupported disclosures, and atomic IndexedDB commit.
 
 ## Slice 3: Spotify-Familiar Library, Smart Filters & Custom Playlists
 - [ ] Build responsive `AppShell` (Mobile 3-tab bottom bar + Desktop sidebar) matching [04 — UX & Design Spec](../04-UX-and-Design-Spec.md).

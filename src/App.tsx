@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ImportModal } from './components/import/ImportModal';
 import { AppShell, type NavTab } from './components/layout/AppShell';
 import { PwaUpdateToast } from './components/pwa/PwaUpdateToast';
 import { StorageWarningBanner } from './components/storage/StorageWarningBanner';
@@ -6,6 +7,7 @@ import {
   detectStorageCapabilities,
   type StorageCapabilities,
 } from './lib/storage/capabilities';
+import type { LibraryItem } from './types/media';
 
 function PlaceholderSection({ tab, onOpenImport }: { tab: NavTab; onOpenImport: () => void }) {
   if (tab === 'search') {
@@ -70,7 +72,8 @@ function PlaceholderSection({ tab, onOpenImport }: { tab: NavTab; onOpenImport: 
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [importNoticeOpen, setImportNoticeOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [lastImported, setLastImported] = useState<LibraryItem | null>(null);
   const [capabilities, setCapabilities] = useState<StorageCapabilities | null>(null);
 
   useEffect(() => {
@@ -88,31 +91,25 @@ export function App() {
       <AppShell
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        onOpenImport={() => setImportNoticeOpen(true)}
+        onOpenImport={() => setImportOpen(true)}
       >
         {capabilities ? <StorageWarningBanner capabilities={capabilities} /> : null}
-        <PlaceholderSection tab={activeTab} onOpenImport={() => setImportNoticeOpen(true)} />
-        {importNoticeOpen ? (
-          <div
-            role="dialog"
-            aria-label="Import preview notice"
-            className="mt-6 max-w-lg rounded-xl border border-accent/40 bg-surface-hover p-4 text-sm"
-          >
-            <p className="font-semibold text-text-primary">Import Pipeline Ready in Slice 2</p>
-            <p className="mt-1 text-text-secondary">
-              Worker OPFS storage (`Slice 1`) and streaming `.zip` / media ingestion (`Slice 2`) will
-              connect here.
-            </p>
-            <button
-              type="button"
-              onClick={() => setImportNoticeOpen(false)}
-              className="mt-3 min-h-11 rounded-full border border-white/15 px-4 text-xs font-medium text-text-primary hover:bg-white/10"
-            >
-              Close
-            </button>
+        {lastImported ? (
+          <div className="mb-4 rounded-xl border border-accent/40 bg-accent/10 px-4 py-3 text-sm">
+            Imported <strong>{lastImported.title}</strong> ({lastImported.chapterCount} chapters).
           </div>
         ) : null}
+        <PlaceholderSection tab={activeTab} onOpenImport={() => setImportOpen(true)} />
       </AppShell>
+      <ImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={(item) => {
+          setLastImported(item);
+          setImportOpen(false);
+          setActiveTab('library');
+        }}
+      />
       <PwaUpdateToast />
     </>
   );

@@ -1,3 +1,19 @@
+import type {
+  ImportScanReport,
+  LibraryItem,
+  MediaCategory,
+  TrackChapter,
+} from '../../types/media';
+
+export interface ImportProgressInfo {
+  scanId: string;
+  completedCount: number;
+  totalCount: number;
+  currentFileName: string;
+  bytesWritten: number;
+  totalBytes: number;
+}
+
 export type WorkerRequest =
   | {
       id: string;
@@ -15,7 +31,34 @@ export type WorkerRequest =
       id: string;
       type: 'DELETE_OPFS_DIR';
       dirPath: string;
+    }
+  | {
+      id: string;
+      type: 'SCAN_INPUT';
+      files: File[];
+      existingFingerprints: Array<[string, string]>;
+    }
+  | {
+      id: string;
+      type: 'COMMIT_IMPORT';
+      scanId: string;
+      itemId: string;
+      title: string;
+      author: string;
+      year: number | null;
+      mediaCategory: MediaCategory;
+      orderedTempIds: string[];
+    }
+  | {
+      id: string;
+      type: 'DISCARD_SCAN';
+      scanId: string;
     };
+
+export type WorkerEvent = {
+  event: 'IMPORT_PROGRESS';
+  progress: ImportProgressInfo;
+};
 
 export type WorkerResponse =
   | {
@@ -34,6 +77,27 @@ export type WorkerResponse =
       id: string;
       ok: true;
       type: 'DELETE_OPFS_DIR';
+    }
+  | {
+      id: string;
+      ok: true;
+      type: 'SCAN_INPUT';
+      report: ImportScanReport;
+      coverBytes: Uint8Array | null;
+      coverMimeType: string | null;
+      fingerprint: string;
+    }
+  | {
+      id: string;
+      ok: true;
+      type: 'COMMIT_IMPORT';
+      item: LibraryItem;
+      chapters: TrackChapter[];
+    }
+  | {
+      id: string;
+      ok: true;
+      type: 'DISCARD_SCAN';
     }
   | {
       id: string;

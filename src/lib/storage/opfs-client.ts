@@ -1,4 +1,15 @@
-import type { WorkerRequest, WorkerResponse } from './opfs-worker-protocol';
+import type {
+  ImportScanReport,
+  LibraryItem,
+  MediaCategory,
+  TrackChapter,
+} from '../../types/media';
+import type {
+  ImportProgressInfo,
+  WorkerEvent,
+  WorkerRequest,
+  WorkerResponse,
+} from './opfs-worker-protocol';
 
 interface PendingCall {
   resolve: (res: Extract<WorkerResponse, { ok: true }>) => void;
@@ -7,26 +18,41 @@ interface PendingCall {
 
 let workerInstance: Worker | null = null;
 const pendingCalls = new Map<string, PendingCall>();
+const progressListeners = new Map<string, (progress: ImportProgressInfo) => void>();
+
+function isWorkerEvent(data: WorkerResponse | WorkerEvent): data is WorkerEvent {
+  return 'event' in data;
+}
 
 function getMediaWorker(): Worker {
   if (!workerInstance) {
     workerInstance = new Worker(new URL('../../workers/media-worker.ts', import.meta.url), {
       type: 'module',
     });
-    workerInstance.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
-      const res = event.data;
-      const pending = pendingCalls.get(res.id);
-      if (!pending) return;
-      pendingCalls.delete(res.id);
+    workerInstance.addEventListener(
+      'message',
+      (event: MessageEvent<WorkerResponse | WorkerEvent>) => {
+        const msg = event.data;
+        if (isWorkerEvent(msg)) {
+          if (msg.event === 'IMPORT_PROGRESS') {
+            progressListeners.get(msg.progress.scanId)?.(msg.progress);
+          }
+          return;
+        }
 
-      if (res.ok) {
-        pending.resolve(res);
-      } else {
-        const err = new Error(res.errorMessage);
-        err.name = res.errorName;
-        pending.reject(err);
-      }
-    });
+        const pending = pendingCalls.get(msg.id);
+        if (!pending) return;
+        pendingCalls.delete(msg.id);
+
+        if (msg.ok) {
+          pending.resolve(msg);
+        } else {
+          const err = new Error(msg.errorMessage);
+          err.name = msg.errorName;
+          pending.reject(err);
+        }
+      },
+    );
   }
   return workerInstance;
 }
@@ -74,4 +100,80 @@ export async function deleteOpfsDir(dirPath: string): Promise<void> {
   if (res.type !== 'DELETE_OPFS_DIR') {
     throw new Error(`Unexpected worker response: ${res.type}`);
   }
+}
+
+export async function scanFilesInWorker(
+  files: File[],
+  existingFingerprints: Map<string, string>,
+): Promise<{
+  report: ImportScanReport;
+  coverBytes: Uint8Array | null;
+  coverMimeType: string | null;
+  fingerprint: string;
+}> {
+  const res = await callWorker({
+    id: crypto.randomUUID(),
+    type: 'SCAN_INPUT',
+    files,
+    existingFingerprints: Array.from(existingFingerprints.entries()),
+  });
+  if (res.type !== 'SCAN_INPUT') {
+    throw new Error(`Unexpected worker response: ${res.type}`);
+  }
+
+  let coverPreviewBlobUrl: string | null = null;
+  if (res.coverBytes && res.coverMimeType) {
+    const copy = new Uint8Array(res.coverBytes.byteLength);
+    copy.set(res.coverBytes);
+    coverPreviewBlobUrl = URL.createObjectURL(new Blob([copy], { type: res.coverMimeType }));
+  }
+
+  return {
+    report: { ...res.report, coverPreviewBlobUrl },
+    coverBytes: res.coverBytes,
+    coverMimeType: res.coverMimeType,
+    fingerprint: res.fingerprint,
+  };
+}
+
+export async function commitImportInWorker(params: {
+  scanId: string;
+  itemId: string;
+  title: string;
+  author: string;
+  year: number | null;
+  mediaCategory: MediaCategory;
+  orderedTempIds: string[];
+  onProgress?: (progress: ImportProgressInfo) => void;
+}): Promise<{ item: LibraryItem; chapters: TrackChapter[] }> {
+  if (params.onProgress) {
+    progressListeners.set(params.scanId, params.onProgress);
+  }
+  try {
+    const res = await callWorker({
+      id: crypto.randomUUID(),
+      type: 'COMMIT_IMPORT',
+      scanId: params.scanId,
+      itemId: params.itemId,
+      title: params.title,
+      author: params.author,
+      year: params.year,
+      mediaCategory: params.mediaCategory,
+      orderedTempIds: params.orderedTempIds,
+    });
+    if (res.type !== 'COMMIT_IMPORT') {
+      throw new Error(`Unexpected worker response: ${res.type}`);
+    }
+    return { item: res.item, chapters: res.chapters };
+  } finally {
+    progressListeners.delete(params.scanId);
+  }
+}
+
+export async function discardScanInWorker(scanId: string): Promise<void> {
+  await callWorker({
+    id: crypto.randomUUID(),
+    type: 'DISCARD_SCAN',
+    scanId,
+  });
 }

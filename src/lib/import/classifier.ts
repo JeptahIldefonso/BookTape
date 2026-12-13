@@ -1,0 +1,195 @@
+import type { ScannedEntryStatus, ScannedImportEntry } from '../../types/media';
+
+export const MAX_ZIP_ENTRY_BYTES = 1.5 * 1024 * 1024 * 1024; // 1.5 GiB ceiling per ZIP entry
+
+const AUDIO_EXTENSIONS = new Map<string, string>([
+  ['.mp3', 'audio/mpeg'],
+  ['.m4a', 'audio/mp4'],
+  ['.m4b', 'audio/mp4'],
+  ['.aac', 'audio/aac'],
+]);
+
+const VIDEO_EXTENSIONS = new Map<string, string>([
+  ['.mp4', 'video/mp4'],
+  ['.m4v', 'video/mp4'],
+  ['.webm', 'video/webm'],
+]);
+
+const COVER_EXTENSIONS = new Map<string, string>([
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.png', 'image/png'],
+  ['.webp', 'image/webp'],
+]);
+
+const UNSUPPORTED_REASONS = new Map<string, string>([
+  ['.ogg', 'OGG/Opus is deferred in v1 due to pre-iOS 18.4 and iOS Files compatibility issues.'],
+  ['.oga', 'OGG/Opus is deferred in v1 due to pre-iOS 18.4 and iOS Files compatibility issues.'],
+  ['.opus', 'OGG/Opus is deferred in v1 due to pre-iOS 18.4 and iOS Files compatibility issues.'],
+  ['.aax', 'Audible DRM-protected (.aax) files cannot be decoded by browsers.'],
+  ['.aa', 'Audible DRM-protected (.aa) files cannot be decoded by browsers.'],
+  ['.wma', 'WMA is not supported in mobile Safari or Chrome.'],
+]);
+
+const JUNK_EXTENSIONS = new Set(['.txt', '.nfo', '.cue', '.sfv', '.md5', '.html', '.htm', '.xml', '.pdf']);
+
+const naturalCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+export interface FileClassification {
+  fileName: string;
+  extension: string;
+  status: ScannedEntryStatus;
+  mimeType: string;
+  hasVideo: boolean;
+  reason: string | null;
+}
+
+export function getExtension(pathOrName: string): string {
+  const base = getBaseName(pathOrName);
+  const dotIdx = base.lastIndexOf('.');
+  if (dotIdx <= 0) return '';
+  return base.slice(dotIdx).toLowerCase();
+}
+
+export function getBaseName(pathOrName: string): string {
+  const normalized = pathOrName.replaceAll('\\', '/');
+  const lastSlash = normalized.lastIndexOf('/');
+  return lastSlash >= 0 ? normalized.slice(lastSlash + 1) : normalized;
+}
+
+export function stripFileExtension(fileName: string): string {
+  const ext = getExtension(fileName);
+  return ext ? fileName.slice(0, fileName.length - ext.length) : fileName;
+}
+
+export function classifyImportFile(originalPath: string, sizeBytes: number): FileClassification {
+  const normalized = originalPath.replaceAll('\\', '/');
+  const fileName = getBaseName(normalized);
+  const ext = getExtension(fileName);
+
+  const isMacJunk =
+    normalized.includes('__MACOSX/') ||
+    normalized.startsWith('__MACOSX/') ||
+    fileName.startsWith('._') ||
+    fileName === '.DS_Store' ||
+    fileName.toLowerCase() === 'thumbs.db';
+
+  if (isMacJunk) {
+    return {
+      fileName,
+      extension: ext,
+      status: 'ignored_junk',
+      mimeType: 'application/octet-stream',
+      hasVideo: false,
+      reason: 'System metadata or hidden AppleDouble file.',
+    };
+  }
+
+  if (sizeBytes === 0) {
+    return {
+      fileName,
+      extension: ext,
+      status: 'corrupt_or_empty',
+      mimeType: 'application/octet-stream',
+      hasVideo: false,
+      reason: 'File is empty (0 bytes).',
+    };
+  }
+
+  if (sizeBytes > MAX_ZIP_ENTRY_BYTES) {
+    return {
+      fileName,
+      extension: ext,
+      status: 'corrupt_or_empty',
+      mimeType: 'application/octet-stream',
+      hasVideo: false,
+      reason: 'Entry exceeds the 1.5 GiB safety ceiling.',
+    };
+  }
+
+  const audioMime = AUDIO_EXTENSIONS.get(ext);
+  if (audioMime) {
+    return {
+      fileName,
+      extension: ext,
+      status: 'ready',
+      mimeType: audioMime,
+      hasVideo: false,
+      reason: null,
+    };
+  }
+
+  const videoMime = VIDEO_EXTENSIONS.get(ext);
+  if (videoMime) {
+    return {
+      fileName,
+      extension: ext,
+      status: 'ready',
+      mimeType: videoMime,
+      hasVideo: true,
+      reason: null,
+    };
+  }
+
+  const coverMime = COVER_EXTENSIONS.get(ext);
+  if (coverMime) {
+    return {
+      fileName,
+      extension: ext,
+      status: 'cover_image',
+      mimeType: coverMime,
+      hasVideo: false,
+      reason: null,
+    };
+  }
+
+  if (JUNK_EXTENSIONS.has(ext) || fileName === 'book.json') {
+    return {
+      fileName,
+      extension: ext,
+      status: 'ignored_junk',
+      mimeType: 'text/plain',
+      hasVideo: false,
+      reason: 'Non-media companion file.',
+    };
+  }
+
+  const knownUnsupported = UNSUPPORTED_REASONS.get(ext);
+  return {
+    fileName,
+    extension: ext,
+    status: 'unsupported_format',
+    mimeType: 'application/octet-stream',
+    hasVideo: false,
+    reason: knownUnsupported ?? `Unsupported file format (${ext || 'unknown'}).`,
+  };
+}
+
+export function sortImportEntriesNaturally<T extends Pick<ScannedImportEntry, 'detectedTrackNumber' | 'originalPath'>>(
+  entries: T[],
+): T[] {
+  return [...entries].sort((a, b) => {
+    const aTrack = a.detectedTrackNumber;
+    const bTrack = b.detectedTrackNumber;
+    if (aTrack !== null && bTrack !== null && aTrack !== bTrack) {
+      return aTrack - bTrack;
+    }
+    if (aTrack !== null && bTrack === null) return -1;
+    if (aTrack === null && bTrack !== null) return 1;
+    return naturalCollator.compare(a.originalPath, b.originalPath);
+  });
+}
+
+export async function computeImportFingerprint(
+  entries: ReadonlyArray<{ name: string; size: number }>,
+): Promise<string> {
+  const canonical = [...entries]
+    .map((e) => `${getBaseName(e.name).toLowerCase()}:${e.size}`)
+    .sort((a, b) => naturalCollator.compare(a, b))
+    .join('|');
+  const encoded = new TextEncoder().encode(canonical);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
