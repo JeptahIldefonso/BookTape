@@ -64,16 +64,42 @@ export async function deliverFileToDevice(
   return 'download';
 }
 
+const MIME_TO_EXT: Record<string, string> = {
+  'audio/mpeg': '.mp3',
+  'audio/mp4': '.m4a',
+  'audio/aac': '.aac',
+  'audio/flac': '.flac',
+  'audio/wav': '.wav',
+  'audio/x-wav': '.wav',
+  'audio/ogg': '.ogg',
+  'audio/opus': '.opus',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+};
+
 export async function exportChapterToDevice(
   chapter: TrackChapter,
 ): Promise<{ method: 'share' | 'download' | 'needs_tap'; file: File }> {
-  if (chapter.source.kind !== 'opfs') {
+  let blob: Blob;
+  let extSourcePath: string;
+
+  if (chapter.source.kind === 'opfs') {
+    blob = await readOpfsFile(chapter.source.path, chapter.mimeType);
+    extSourcePath = chapter.source.path;
+  } else if (chapter.source.kind === 'remote' && chapter.source.url.includes('/_capacitor_')) {
+    const response = await fetch(chapter.source.url);
+    if (!response.ok) {
+      throw new Error(`Unable to read local device track (${response.status}).`);
+    }
+    blob = await response.blob();
+    extSourcePath = decodeURIComponent(chapter.source.url.split('?')[0] ?? '');
+  } else {
     throw new Error('Only locally stored offline chapters can be exported in v1.');
   }
-  const opfsFile = await readOpfsFile(chapter.source.path, chapter.mimeType);
-  const ext = getExtension(chapter.source.path) || '.mp3';
+
+  const ext = getExtension(extSourcePath) || MIME_TO_EXT[chapter.mimeType.toLowerCase()] || '.mp3';
   const fileName = `${String(chapter.chapterNumber).padStart(2, '0')} - ${sanitizeExportFilename(chapter.title)}${ext}`;
-  const namedFile = new File([opfsFile], fileName, { type: chapter.mimeType });
+  const namedFile = new File([blob], fileName, { type: chapter.mimeType });
   const method = await deliverFileToDevice(namedFile);
   return { method, file: namedFile };
 }

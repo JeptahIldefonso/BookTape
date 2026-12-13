@@ -6,11 +6,19 @@ import {
   FileArchive,
   FolderOpen,
   Loader2,
+  Smartphone,
   Upload,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { pickDirectoryFilesNative, supportsNativeDirectoryPicker } from '../../lib/import/directory-picker';
+import {
+  hasNativeAndroidMediaBridge,
+  importNativeScannedTracks,
+  pickNativeFolder,
+  scanNativeDeviceAudio,
+  type NativeScanResult,
+} from '../../lib/import/native-android-scanner';
 import { acquireScreenWakeLock } from '../../lib/import/wake-lock';
 import { requestPersistentStorage } from '../../lib/storage/capabilities';
 import {
@@ -69,10 +77,12 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
 
   const isAndroid =
     typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+  const hasNativeBridge = hasNativeAndroidMediaBridge();
 
   const [phase, setPhase] = useState<'pick' | 'scanning' | 'preview' | 'transferring' | 'error'>(
     'pick',
   );
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [showSkipped, setShowSkipped] = useState(false);
   const [report, setReport] = useState<ImportScanReport | null>(null);
   const [importMode, setImportMode] = useState<'single' | 'split'>('single');
@@ -117,7 +127,65 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
     input.click();
   }
 
+  async function handleNativeScan(runScan: () => Promise<NativeScanResult>) {
+    setPhase('scanning');
+    setErrorMsg(null);
+    setScanNotice(null);
+    try {
+      const result = await runScan();
+      if (!result.ok) {
+        if (result.message === 'Cancelled') {
+          setPhase('pick');
+          return;
+        }
+        setErrorMsg(result.message ?? 'Unable to scan selected phone storage.');
+        setPhase('error');
+        return;
+      }
+
+      if (result.items.length === 0) {
+        setErrorMsg('No supported audio, video, or .zip files found.');
+        setPhase('error');
+        return;
+      }
+
+      const { added, skippedCount, zipFiles } = await importNativeScannedTracks(result.items, {
+        sourceKind: result.source,
+      });
+
+      if (zipFiles.length > 0) {
+        await startScan(zipFiles);
+        if (added.length > 0) {
+          setScanNotice(
+            `Added ${added.length} loose ${added.length === 1 ? 'track' : 'tracks'} to your library. Review ${zipFiles.length} .zip ${zipFiles.length === 1 ? 'archive' : 'archives'} below.`,
+          );
+        }
+        return;
+      }
+
+      if (added.length > 0) {
+        completeImportReset(added);
+        return;
+      }
+
+      setPhase('pick');
+      setScanNotice(
+        skippedCount > 0
+          ? `All ${skippedCount} scanned ${skippedCount === 1 ? 'track is' : 'tracks are'} already in your library.`
+          : 'No new supported tracks were found.',
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      setErrorMsg(msg && msg !== 'undefined' ? msg : 'Unable to scan device storage.');
+      setPhase('error');
+    }
+  }
+
   async function handleChooseFolder() {
+    if (hasNativeBridge) {
+      await handleNativeScan(() => pickNativeFolder());
+      return;
+    }
     if (supportsNativeDirectoryPicker()) {
       try {
         const picked = await pickDirectoryFilesNative();
@@ -164,6 +232,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
     setPhase('pick');
     setReport(null);
     setErrorMsg(null);
+    setScanNotice(null);
     setProgress(null);
     setActiveItemId(null);
     onClose();
@@ -442,7 +511,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
             >
               <Upload className="h-7 w-7 text-accent" aria-hidden="true" />
               <p className="mt-3 text-base font-semibold">Choose files or folder</p>
-              <p className="mt-1 text-xs text-text-secondary">ZIP · MP3 · M4A · M4B · MP4</p>
+              <p className="mt-1 text-xs text-text-secondary">ZIP · MP3 · M4A · M4B · FLAC · MP4</p>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -472,6 +541,16 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                   <span>Choose Folder</span>
                 </button>
               </div>
+              {hasNativeBridge ? (
+                <button
+                  type="button"
+                  onClick={() => void handleNativeScan(() => scanNativeDeviceAudio('all'))}
+                  className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full border border-accent/40 bg-tint px-4 text-xs font-semibold text-accent transition hover:bg-tint-strong"
+                >
+                  <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Scan Phone Audio Library</span>
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => openFilePicker({ unrestricted: true })}
@@ -479,6 +558,14 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
               >
                 All file formats (.zip / .m4b)
               </button>
+              {scanNotice ? (
+                <p
+                  role="status"
+                  className="mt-3 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs text-text-primary"
+                >
+                  {scanNotice}
+                </p>
+              ) : null}
             </div>
           ) : null}
 

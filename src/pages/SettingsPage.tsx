@@ -1,13 +1,36 @@
-import { CheckCircle2, Download, HardDrive, Palette, ShieldCheck, Smartphone } from 'lucide-react';
+import {
+  CheckCircle2,
+  Download,
+  FolderOpen,
+  FolderSearch,
+  HardDrive,
+  Loader2,
+  Palette,
+  ShieldCheck,
+  Smartphone,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ThemeToggle } from '../components/theme/ThemeToggle';
+import {
+  hasNativeAndroidMediaBridge,
+  importNativeScannedTracks,
+  pickNativeFolder,
+  scanNativeDeviceAudio,
+  type NativeAudioScope,
+  type NativeScanResult,
+} from '../lib/import/native-android-scanner';
 import { formatBytesHuman } from '../lib/library/filters';
 import { getStorageEstimate, type StorageEstimateInfo } from '../lib/storage/capabilities';
 import { useLibraryStore } from '../stores/library-store';
 import { usePwaStore } from '../stores/pwa-store';
 import { useThemeStore } from '../stores/theme-store';
 
-export function SettingsPage() {
+interface SettingsPageProps {
+  onOpenImport?: () => void;
+  onOpenMusic?: () => void;
+}
+
+export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = {}) {
   const theme = useThemeStore((s) => s.theme);
   const items = useLibraryStore((s) => s.items);
   const swCached = usePwaStore((s) => s.swCached);
@@ -18,6 +41,56 @@ export function SettingsPage() {
     usageBytes: null,
     quotaBytes: null,
   });
+  const [audioScope, setAudioScope] = useState<NativeAudioScope>('all');
+  const [scanningAudio, setScanningAudio] = useState(false);
+  const [scanSummary, setScanSummary] = useState<string | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [lastAddedCount, setLastAddedCount] = useState(0);
+  const hasNativeBridge = hasNativeAndroidMediaBridge();
+
+  async function runNativeScanner(runner: () => Promise<NativeScanResult>) {
+    setScanningAudio(true);
+    setScanSummary(null);
+    setScanError(null);
+    setLastAddedCount(0);
+    try {
+      const result = await runner();
+      if (!result.ok) {
+        if (result.message !== 'Cancelled') {
+          setScanError(result.message ?? 'Unable to scan device storage.');
+        }
+        return;
+      }
+
+      if (result.items.length === 0) {
+        setScanSummary('No supported audio files found in that folder scope.');
+        return;
+      }
+
+      const { added, skippedCount, zipFiles } = await importNativeScannedTracks(result.items, {
+        sourceKind: result.source,
+      });
+
+      setLastAddedCount(added.length);
+      const parts: string[] = [];
+      if (added.length > 0) {
+        parts.push(`Added ${added.length} ${added.length === 1 ? 'track' : 'tracks'}`);
+      } else {
+        parts.push('No new loose tracks added');
+      }
+      if (skippedCount > 0) {
+        parts.push(`${skippedCount} already in library`);
+      }
+      if (zipFiles.length > 0) {
+        parts.push(`${zipFiles.length} .zip found (unpack via Import tab)`);
+      }
+      setScanSummary(parts.join(' · '));
+    } catch (err) {
+      setScanError(err instanceof Error ? err.message : 'Unable to scan audio storage.');
+    } finally {
+      setScanningAudio(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -53,6 +126,104 @@ export function SettingsPage() {
             </div>
           </div>
           <ThemeToggle />
+        </div>
+      </div>
+
+      {/* Phone Music & Audio Scanner */}
+      <div className="rounded-2xl border border-line bg-surface p-5">
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint text-accent">
+            <FolderSearch className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-3">
+            <div>
+              <h2 className="text-base font-semibold text-text-primary">
+                Phone Music &amp; Audio Scanner
+              </h2>
+              <p className="mt-0.5 text-xs text-text-secondary">
+                {hasNativeBridge
+                  ? 'Scan Android storage or pick a music folder for MP3, M4A, FLAC, WAV, OGG, AAC & Opus tracks.'
+                  : 'Scan local audio folders directly inside the installed Android APK, or pick files/folders from Import.'}
+              </p>
+            </div>
+
+            {hasNativeBridge ? (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <select
+                  aria-label="Phone audio folder scope"
+                  value={audioScope}
+                  disabled={scanningAudio}
+                  onChange={(e) => setAudioScope(e.target.value as NativeAudioScope)}
+                  className="min-h-11 w-full rounded-xl border border-line bg-canvas px-3 text-xs text-text-primary sm:w-auto"
+                >
+                  <option value="all">All Audio Folders</option>
+                  <option value="music">Music Folder Only</option>
+                  <option value="downloads">Downloads Folder Only</option>
+                  <option value="audio">Audio / Podcasts / Recordings</option>
+                </select>
+
+                <button
+                  type="button"
+                  disabled={scanningAudio}
+                  onClick={() => void runNativeScanner(() => scanNativeDeviceAudio(audioScope))}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-5 text-xs font-semibold text-on-accent transition hover:bg-accent-hover disabled:opacity-50"
+                >
+                  {scanningAudio ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <FolderSearch className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>{scanningAudio ? 'Scanning…' : 'Scan Phone Audio'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={scanningAudio}
+                  onClick={() => void runNativeScanner(() => pickNativeFolder())}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-text-primary transition hover:bg-tint-strong disabled:opacity-50"
+                >
+                  <FolderOpen className="h-4 w-4 text-accent" aria-hidden="true" />
+                  <span>Pick Folder…</span>
+                </button>
+              </div>
+            ) : onOpenImport ? (
+              <button
+                type="button"
+                onClick={onOpenImport}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-text-primary transition hover:bg-tint-strong"
+              >
+                <FolderOpen className="h-4 w-4 text-accent" aria-hidden="true" />
+                <span>Open Folder / File Importer</span>
+              </button>
+            ) : null}
+
+            {scanSummary ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-xs text-text-primary"
+              >
+                <span>{scanSummary}</span>
+                {lastAddedCount > 0 && onOpenMusic ? (
+                  <button
+                    type="button"
+                    onClick={onOpenMusic}
+                    className="font-semibold text-accent underline underline-offset-2"
+                  >
+                    Open Music Library
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {scanError ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-warn-border bg-warn-bg px-3.5 py-2.5 text-xs text-warn-text"
+              >
+                {scanError}
+              </p>
+            ) : null}
+          </div>
         </div>
       </div>
 

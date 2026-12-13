@@ -17,9 +17,27 @@ export async function resolveChapterMediaSource(
   deps: SourceResolverDeps = {},
 ): Promise<ResolvedMediaSource> {
   if (chapter.source.kind === 'remote') {
+    const remoteUrl = chapter.source.url;
+    if (remoteUrl.includes('/_capacitor_')) {
+      const response = await fetch(remoteUrl);
+      if (!response.ok) {
+        throw new Error(`Unable to read device file (${response.status}).`);
+      }
+      const rawBlob = await response.blob();
+      const mimeType = chapter.mimeType || rawBlob.type || 'audio/mpeg';
+      const typedBlob = new Blob([rawBlob], { type: mimeType });
+      const createUrl = deps.createObjectUrl ?? ((blob: Blob) => URL.createObjectURL(blob));
+      const revokeUrl = deps.revokeObjectUrl ?? ((url: string) => URL.revokeObjectURL(url));
+      const objectUrl = createUrl(typedBlob);
+      return {
+        url: objectUrl,
+        revoke: () => revokeUrl(objectUrl),
+      };
+    }
+
     // Reserved v2 path for hosted R2/CDN streaming
     return {
-      url: chapter.source.url,
+      url: remoteUrl,
       revoke: () => {},
     };
   }

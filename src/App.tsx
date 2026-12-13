@@ -257,7 +257,18 @@ export function App() {
             onPlayChapter={handlePlayPlaylistChapter}
           />
         ) : activeTab === 'settings' ? (
-          <SettingsPage />
+          <SettingsPage
+            onOpenImport={() => setImportOpen(true)}
+            onOpenMusic={() => {
+              setGlobalCategory('music');
+              setLibraryPreset((prev) => ({
+                category: 'music',
+                progress: 'all',
+                nonce: prev.nonce + 1,
+              }));
+              setActiveTab('library');
+            }}
+          />
         ) : (
           <HomePage
             category={globalCategory}

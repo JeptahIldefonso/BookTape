@@ -120,6 +120,7 @@ export function BookCover({
   const sourceKey =
     coverSource?.kind === 'opfs' ? `${coverSource.path}:${coverMimeType ?? 'image/jpeg'}` : null;
   const [resolved, setResolved] = useState<{ key: string; url: string } | null>(null);
+  const [failedRemoteUrl, setFailedRemoteUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -143,14 +144,27 @@ export function BookCover({
     };
   }, [coverSource, coverMimeType, sourceKey]);
 
-  const url = sourceKey && resolved?.key === sourceKey ? resolved.url : null;
+  const remoteUrl =
+    coverSource?.kind === 'remote' && coverSource.url !== failedRemoteUrl
+      ? coverSource.url
+      : null;
+  const url = remoteUrl ?? (sourceKey && resolved?.key === sourceKey ? resolved.url : null);
 
   return (
     <div
       className={`flex items-center justify-center overflow-hidden rounded-lg ${className}`}
     >
       {url ? (
-        <img src={url} alt={`${title} cover`} className="h-full w-full object-cover" />
+        <img
+          src={url}
+          alt={`${title} cover`}
+          className="h-full w-full object-cover"
+          onError={() => {
+            if (coverSource?.kind === 'remote') {
+              setFailedRemoteUrl(coverSource.url);
+            }
+          }}
+        />
       ) : (
         <GenreCoverFallback mediaCategory={mediaCategory} title={title} />
       )}

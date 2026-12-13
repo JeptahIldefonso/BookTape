@@ -9,6 +9,8 @@ const AUDIO_EXTENSIONS = new Map<string, string>([
   ['.m4a', 'audio/mp4'],
   ['.m4b', 'audio/mp4'],
   ['.aac', 'audio/aac'],
+  ['.flac', 'audio/flac'],
+  ['.wav', 'audio/wav'],
 ]);
 
 const VIDEO_EXTENSIONS = new Map<string, string>([
