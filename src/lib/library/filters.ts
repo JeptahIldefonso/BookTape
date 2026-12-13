@@ -1,6 +1,6 @@
 import type { LibraryItem, PlaybackProgress, TrackChapter } from '../../types/media';
 
-export type CategoryFilter = 'all' | 'audiobook' | 'podcasts';
+export type CategoryFilter = 'all' | 'music' | 'podcasts' | 'audiobook';
 export type ProgressFilter = 'all' | 'continue' | 'in_progress' | 'completed' | 'not_started';
 
 export interface LibraryFilterState {
@@ -87,6 +87,9 @@ export function filterLibraryItems(
   const q = filter.query.trim().toLowerCase();
 
   const filtered = items.filter((item) => {
+    if (filter.category === 'music' && item.mediaCategory !== 'music') {
+      return false;
+    }
     if (filter.category === 'audiobook' && item.mediaCategory !== 'audiobook') {
       return false;
     }

@@ -22,9 +22,10 @@ interface LibraryPageProps {
 }
 
 const CATEGORY_TABS: ReadonlyArray<{ id: CategoryFilter; label: string }> = [
-  { id: 'all', label: 'All Media' },
+  { id: 'all', label: 'All' },
+  { id: 'music', label: 'Music' },
+  { id: 'podcasts', label: 'Podcasts' },
   { id: 'audiobook', label: 'Audiobooks' },
-  { id: 'podcasts', label: 'Podcasts / Video' },
 ];
 
 const PROGRESS_TABS: ReadonlyArray<{ id: ProgressFilter; label: string }> = [
@@ -78,52 +79,53 @@ export function LibraryPage({
   });
 
   return (
-    <section className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Your Library</h1>
           {estimate.usageBytes !== null ? (
-            <p className="mt-1 flex items-center gap-1.5 text-xs tabular-nums text-text-secondary">
-              <HardDrive className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+            <p className="mt-0.5 flex items-center gap-1.5 text-[11px] tabular-nums text-text-secondary">
+              <HardDrive className="h-3 w-3 text-accent" aria-hidden="true" />
               <span>
-                Offline storage: {formatBytesHuman(estimate.usageBytes)}
-                {estimate.quotaBytes ? ` of ${formatBytesHuman(estimate.quotaBytes)}` : ''} used
+                Offline: {formatBytesHuman(estimate.usageBytes)}
+                {estimate.quotaBytes ? ` / ${formatBytesHuman(estimate.quotaBytes)}` : ''}
               </span>
             </p>
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={onOpenPlaylists}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-text-primary hover:bg-surface-hover"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-hover"
           >
-            <ListMusic className="h-4 w-4 text-accent" aria-hidden="true" />
+            <ListMusic className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
             <span>Playlists</span>
           </button>
           <button
             type="button"
             onClick={onOpenImport}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover"
           >
-            <Upload className="h-4 w-4" aria-hidden="true" />
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Import</span>
           </button>
         </div>
       </div>
 
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap gap-2">
+      {/* Sleek Single-Row Category + Filter Chips (Spotify Style) */}
+      <div className="space-y-2">
+        <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
           {CATEGORY_TABS.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setCategory(tab.id)}
-              className={`min-h-11 rounded-full px-4 text-xs font-semibold transition ${
+              className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-medium whitespace-nowrap transition-colors ${
                 category === tab.id
                   ? 'bg-accent text-on-accent'
-                  : 'bg-surface text-text-primary hover:bg-surface-hover'
+                  : 'border border-line bg-surface text-text-primary hover:bg-surface-hover'
               }`}
             >
               {tab.label}
@@ -131,13 +133,13 @@ export function LibraryPage({
           ))}
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
           {PROGRESS_TABS.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setProgress(tab.id)}
-              className={`min-h-11 rounded-full px-4 text-xs font-medium transition ${
+              className={`h-8 shrink-0 rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors ${
                 progress === tab.id
                   ? 'bg-contrast text-on-contrast'
                   : 'bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'
@@ -146,14 +148,12 @@ export function LibraryPage({
               {tab.label}
             </button>
           ))}
-        </div>
 
-        <div className="flex flex-wrap gap-2">
           <select
             aria-label="Filter by author"
             value={author}
             onChange={(e) => setAuthor(e.target.value)}
-            className="min-h-11 rounded-xl border border-line bg-surface px-3 text-xs text-text-primary"
+            className="h-8 shrink-0 rounded-full border border-line bg-surface px-3 text-xs text-text-primary focus:border-accent focus:outline-none"
           >
             <option value="all">All Authors</option>
             {authors.map((name) => (
@@ -170,7 +170,7 @@ export function LibraryPage({
               const val = e.target.value;
               setYear(val === 'all' ? 'all' : Number.parseInt(val, 10));
             }}
-            className="min-h-11 rounded-xl border border-line bg-surface px-3 text-xs text-text-primary"
+            className="h-8 shrink-0 rounded-full border border-line bg-surface px-3 text-xs text-text-primary focus:border-accent focus:outline-none"
           >
             <option value="all">All Years</option>
             {years.map((yr) => (
@@ -185,11 +185,11 @@ export function LibraryPage({
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-line bg-surface p-6 text-sm text-text-secondary">
           {items.length === 0
-            ? 'No imported audiobooks or podcasts yet.'
+            ? 'No imported audiobooks, music, or podcasts yet.'
             : 'No titles match the current filters.'}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {filtered.map((item) => (
             <BookCard
               key={item.id}

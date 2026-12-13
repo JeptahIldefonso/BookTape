@@ -1,6 +1,6 @@
 export type BookSourceType = 'local_import' | 'remote_catalog'; // 'remote_catalog' reserved for v2
 
-export type MediaCategory = 'audiobook' | 'podcast_audio' | 'podcast_video';
+export type MediaCategory = 'audiobook' | 'music' | 'podcast_audio' | 'podcast_video';
 
 export type CompletionState = 'not_started' | 'in_progress' | 'completed';
 

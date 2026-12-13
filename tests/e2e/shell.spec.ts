@@ -10,6 +10,9 @@ test.describe('Slice 0 App Shell Smoke', () => {
 
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Books on Port' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Music' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Podcasts' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Audiobooks' })).toBeVisible();
 
     const overflow = await page.evaluate(() => {
       return document.documentElement.scrollWidth > document.documentElement.clientWidth;

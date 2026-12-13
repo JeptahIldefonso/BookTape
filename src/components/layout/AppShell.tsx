@@ -217,47 +217,47 @@ export function AppShell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Translucent Mobile Top Bar */}
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-line bg-base/80 px-3 py-2.5 backdrop-blur-xl md:hidden">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-2 bg-base/75 px-3.5 py-2 backdrop-blur-xl md:hidden">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Open sidepanel"
-              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface/80 text-text-primary hover:bg-surface-hover"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-primary transition-colors hover:bg-tint"
             >
               <PanelLeft className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="flex min-w-0 items-center gap-2">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-on-accent">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent text-on-accent">
                 <BookOpen className="h-4 w-4" aria-hidden="true" />
               </div>
               <span className="truncate text-sm font-bold tracking-tight">Books on Port</span>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <ThemeToggle compact />
             <button
               type="button"
               onClick={onOpenImport}
-              className="flex min-h-11 items-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
+              className="flex h-8 items-center gap-1 rounded-full bg-accent px-3 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover"
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Import</span>
             </button>
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 overflow-y-auto px-4 py-5 pb-40 md:px-8 md:py-5 md:pb-28">
-          <div className="mb-3 hidden items-center justify-end md:flex">
+        <main className="min-w-0 flex-1 overflow-y-auto px-4 py-4 pb-36 md:px-8 md:py-5 md:pb-24">
+          <div className="mb-2 hidden items-center justify-end md:flex">
             <ThemeToggle />
           </div>
           {children}
         </main>
 
-        {/* Mobile Translucent Floating Bottom Pill Dock */}
+        {/* Transparent Spotify-Style Mobile Bottom Navigation */}
         <nav
           aria-label="Mobile navigation"
-          className="fixed inset-x-3 bottom-[max(0.6rem,env(safe-area-inset-bottom))] z-30 flex items-center justify-around rounded-2xl border border-line bg-dock/80 px-2 py-1 shadow-xl backdrop-blur-xl md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around bg-gradient-to-t from-base via-base/80 to-transparent px-2 pt-5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
         >
           {NAV_ITEMS.slice(0, 3).map(({ id, label, icon: Icon }) => {
             const isActive = activeTab === id;
@@ -267,8 +267,8 @@ export function AppShell({
                 type="button"
                 onClick={() => pickTab(id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`flex min-h-12 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 text-xs font-medium transition ${
-                  isActive ? 'bg-surface-hover text-text-primary' : 'text-text-secondary'
+                className={`flex min-h-11 min-w-16 flex-col items-center justify-center gap-0.5 px-3 py-1 text-[11px] font-medium transition-colors ${
+                  isActive ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
                 <Icon className="h-5 w-5" aria-hidden="true" />
@@ -280,7 +280,7 @@ export function AppShell({
             type="button"
             onClick={() => setMobileDrawerOpen(true)}
             aria-label="Open sidepanel menu"
-            className="flex min-h-12 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 text-xs font-medium text-text-secondary transition hover:text-text-primary"
+            className="flex min-h-11 min-w-16 flex-col items-center justify-center gap-0.5 px-3 py-1 text-[11px] font-medium text-text-secondary transition-colors hover:text-text-primary"
           >
             <ListMusic className="h-5 w-5" aria-hidden="true" />
             <span>More</span>

@@ -469,6 +469,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                       className="mt-1 w-full rounded-lg border border-line bg-base px-3 py-2 text-sm text-text-primary"
                     >
                       <option value="audiobook">Audiobook</option>
+                      <option value="music">Music / Album</option>
                       <option value="podcast_audio">Audio Podcast</option>
                       <option value="podcast_video">Video Podcast</option>
                     </select>

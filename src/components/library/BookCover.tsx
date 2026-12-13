@@ -1,4 +1,4 @@
-import { BookOpen, Film, Mic } from 'lucide-react';
+import { BookOpen, Film, Mic, Music } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { readOpfsFile } from '../../lib/storage/opfs-client';
 import type { MediaCategory, MediaSourceRef } from '../../types/media';
@@ -47,7 +47,13 @@ export function BookCover({
   const url = sourceKey && resolved?.key === sourceKey ? resolved.url : null;
 
   const FallbackIcon =
-    mediaCategory === 'podcast_video' ? Film : mediaCategory === 'podcast_audio' ? Mic : BookOpen;
+    mediaCategory === 'podcast_video'
+      ? Film
+      : mediaCategory === 'podcast_audio'
+        ? Mic
+        : mediaCategory === 'music'
+          ? Music
+          : BookOpen;
 
   return (
     <div

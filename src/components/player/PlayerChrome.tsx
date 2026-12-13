@@ -138,9 +138,9 @@ export function PlayerChrome() {
 
   return (
     <>
-      {/* Mobile Sticky Mini-Player directly above floating translucent dock */}
-      <div className="fixed inset-x-3 bottom-[calc(4.65rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-2xl border border-line bg-surface/85 shadow-xl backdrop-blur-xl md:hidden">
-        <div className="flex items-center gap-2.5 px-3 py-2">
+      {/* Mobile Sticky Mini-Player directly above transparent nav */}
+      <div className="fixed inset-x-2.5 bottom-[calc(4.1rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-xl border border-line bg-surface/90 shadow-xl backdrop-blur-xl md:hidden">
+        <div className="flex items-center gap-2.5 px-2.5 py-1.5">
           <button
             type="button"
             onClick={() => setExpanded(true)}
@@ -151,7 +151,7 @@ export function PlayerChrome() {
               coverMimeType={activeItem.coverMimeType}
               mediaCategory={activeItem.mediaCategory}
               title={activeItem.title}
-              className="h-10 w-10 shrink-0"
+              className="h-9 w-9 shrink-0 rounded-md"
             />
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold text-text-primary">{activeItem.title}</p>
@@ -163,7 +163,7 @@ export function PlayerChrome() {
             type="button"
             onClick={() => actions?.seekBy(-15)}
             aria-label="Rewind 15 seconds"
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-primary hover:bg-tint-strong"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-text-primary hover:bg-tint-strong"
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -171,12 +171,12 @@ export function PlayerChrome() {
             type="button"
             onClick={() => void actions?.togglePlayPause()}
             aria-label={isPlaying ? 'Pause' : 'Play'}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-contrast text-on-contrast"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-contrast text-on-contrast"
           >
             {isPlaying ? (
-              <Pause className="h-5 w-5 fill-current" aria-hidden="true" />
+              <Pause className="h-4 w-4 fill-current" aria-hidden="true" />
             ) : (
-              <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
+              <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
             )}
           </button>
         </div>

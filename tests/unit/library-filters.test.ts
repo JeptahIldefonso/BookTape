@@ -63,6 +63,24 @@ const items: LibraryItem[] = [
     createdAt: 250,
     updatedAt: 250,
   },
+  {
+    id: 'm1',
+    sourceType: 'local_import',
+    mediaCategory: 'music',
+    title: 'Channel Orange',
+    author: 'Frank Ocean',
+    narrator: null,
+    year: 2012,
+    description: '',
+    coverSource: null,
+    coverMimeType: null,
+    totalDurationSec: 3200,
+    chapterCount: 17,
+    fingerprint: 'fp4',
+    completionState: 'not_started',
+    createdAt: 260,
+    updatedAt: 260,
+  },
 ];
 
 const chaptersByItem = new Map<string, TrackChapter[]>([
@@ -107,6 +125,16 @@ describe('library filters & time formatting', () => {
   it('filters by completionState, author, year, mediaCategory, and chapter search', () => {
     expect(
       filterLibraryItems(items, progressByItem, chaptersByItem, {
+        category: 'music',
+        progress: 'all',
+        author: 'all',
+        year: 'all',
+        query: '',
+      }).map((i) => i.id),
+    ).toEqual(['m1']);
+
+    expect(
+      filterLibraryItems(items, progressByItem, chaptersByItem, {
         category: 'podcasts',
         progress: 'all',
         author: 'all',
@@ -147,8 +175,8 @@ describe('library filters & time formatting', () => {
   });
 
   it('extracts sorted authors and years and formats durations cleanly', () => {
-    expect(getAvailableAuthors(items)).toEqual(['Homer', 'Mary Shelley', 'Systems Lab']);
-    expect(getAvailableYears(items)).toEqual([2024, 2022, 2020]);
+    expect(getAvailableAuthors(items)).toEqual(['Frank Ocean', 'Homer', 'Mary Shelley', 'Systems Lab']);
+    expect(getAvailableYears(items)).toEqual([2024, 2022, 2020, 2012]);
     expect(formatTimestamp(65)).toBe('01:05');
     expect(formatTimestamp(3665)).toBe('1:01:05');
     expect(formatDurationHuman(5400)).toBe('1h 30m');

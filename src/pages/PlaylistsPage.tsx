@@ -67,13 +67,13 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="New playlist name (e.g. Commute Mix)"
-          className="min-h-11 flex-1 rounded-full border border-line bg-surface px-4 text-sm text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
+          className="h-9 flex-1 rounded-full border border-line bg-surface px-4 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
         />
         <button
           type="submit"
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent px-5 text-sm font-semibold text-on-accent hover:bg-accent-hover"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent hover:bg-accent-hover"
         >
-          <Plus className="h-4 w-4" aria-hidden="true" />
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Create Playlist</span>
         </button>
       </form>
@@ -139,9 +139,9 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
                           )
                         }
                         aria-label={`Play ${playlist.name}`}
-                        className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-hover"
+                        className="flex h-9 w-9 items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-hover"
                       >
-                        <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
+                        <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
                       </button>
                     ) : null}
                     {!isEditing ? (
@@ -152,7 +152,7 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
                           setEditingName(playlist.name);
                         }}
                         aria-label={`Rename playlist ${playlist.name}`}
-                        className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary"
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary"
                       >
                         <Pencil className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -161,7 +161,7 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
                       type="button"
                       onClick={() => void removePlaylist(playlist.id)}
                       aria-label={`Delete playlist ${playlist.name}`}
-                      className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-danger-icon"
+                      className="flex h-9 w-9 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-danger-icon"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
