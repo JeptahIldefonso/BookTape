@@ -1,12 +1,9 @@
 import {
   AudioLines,
   BookOpen,
-  Film,
   LayoutGrid,
   LibraryBig,
   ListMusic,
-  Mic,
-  Music,
   PanelRight,
   Plus,
   PlusCircle,
@@ -254,14 +251,6 @@ export function AppShell({
                 <div className="flex flex-col gap-1">
                   {quickItems.map((item) => {
                     const isPlayingThis = activeItem?.id === item.id;
-                    const FallbackIcon =
-                      item.mediaCategory === 'podcast_video'
-                        ? Film
-                        : item.mediaCategory === 'podcast_audio'
-                          ? Mic
-                          : item.mediaCategory === 'music'
-                            ? Music
-                            : BookOpen;
 
                     return (
                       <button
@@ -273,9 +262,13 @@ export function AppShell({
                           isPlayingThis ? 'bg-tint text-accent' : 'text-text-secondary hover:text-text-primary'
                         }`}
                       >
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface">
-                          <FallbackIcon className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
-                        </div>
+                        <BookCover
+                          coverSource={item.coverSource}
+                          coverMimeType={item.coverMimeType}
+                          mediaCategory={item.mediaCategory}
+                          title={item.title}
+                          className="h-7 w-7 shrink-0 rounded-lg"
+                        />
                         <span className="hidden min-w-0 flex-1 truncate whitespace-nowrap group-hover/sidebar:block group-focus-within/sidebar:block">
                           {item.title}
                         </span>

@@ -27,6 +27,7 @@ import type {
   ScannedImportEntry,
   TrackChapter,
 } from '../../types/media';
+import { GenreCoverFallback } from '../library/BookCover';
 
 interface ImportModalProps {
   open: boolean;
@@ -431,7 +432,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <FileArchive className="h-8 w-8 text-text-secondary" aria-hidden="true" />
+                    <GenreCoverFallback mediaCategory={category} />
                   )}
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
