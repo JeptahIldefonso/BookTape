@@ -36,7 +36,7 @@
 - [x] **Exit Gate:** Vitest verifies sleep-timer math, completion transitions, and source resolver; Playwright verifies progress survives navigation and reload, and video collapses cleanly to mini-player.
 
 ## Slice 5: Clean Device Export & Airplane-Mode E2E Verification
-- [ ] Implement single-chapter export (`navigator.canShare?.({ files })` → `navigator.share({ files })` on iOS PWAs, `<a download>` on Desktop/Android).
-- [ ] Implement streaming `.zip` book export via Worker `@zip.js/zip.js` `ZipWriter` (verifying `level: 0` store-mode `.d.ts` options) bundling chapters, cover art, and a portable `book.json` manifest (and test re-importing exported `.zip` cleanly!).
-- [ ] Add Playwright end-to-end offline test (`import fixture ZIP -> switch context.setOffline(true) -> reload PWA -> verify playback & filtering`).
+- [x] Implement single-chapter export (`navigator.canShare?.({ files })` → `navigator.share({ files })` on iOS PWAs, `<a download>` on Desktop/Android).
+- [x] Implement streaming `.zip` book export via Worker `@zip.js/zip.js` `ZipWriter` (verifying `level: 0` store-mode `.d.ts` options) bundling chapters, cover art, and a portable `book.json` manifest (and test re-importing exported `.zip` cleanly!).
+- [x] Add Playwright end-to-end offline test (`import fixture ZIP -> switch context.setOffline(true) -> reload PWA -> verify playback & filtering`).
 - [ ] Complete physical iPhone & Android QA checklist in [06 — Verification & QA](../06-Verification-and-QA.md).

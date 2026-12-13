@@ -79,6 +79,7 @@ export interface ScannedImportEntry {
   mimeType: string;
   status: ScannedEntryStatus;
   reason: string | null;
+  detectedDiscNumber: number | null;
   detectedTrackNumber: number | null;
   detectedTitle: string | null;
   detectedDurationSec: number | null;

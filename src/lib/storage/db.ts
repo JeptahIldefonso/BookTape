@@ -180,6 +180,11 @@ export async function saveProgress(progress: PlaybackProgress): Promise<void> {
   await db.put('progress', progress);
 }
 
+export async function deleteProgress(itemId: string): Promise<void> {
+  const db = await getDb();
+  await db.delete('progress', itemId);
+}
+
 export async function listPlaylists(): Promise<Playlist[]> {
   const db = await getDb();
   const all = await db.getAll('playlists');

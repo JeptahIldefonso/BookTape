@@ -2,6 +2,7 @@ import type {
   ImportScanReport,
   LibraryItem,
   MediaCategory,
+  PlaybackProgress,
   TrackChapter,
 } from '../../types/media';
 
@@ -48,11 +49,19 @@ export type WorkerRequest =
       year: number | null;
       mediaCategory: MediaCategory;
       orderedTempIds: string[];
+      skipCoverWrite?: boolean;
     }
   | {
       id: string;
       type: 'DISCARD_SCAN';
       scanId: string;
+    }
+  | {
+      id: string;
+      type: 'EXPORT_BOOK_ZIP';
+      item: LibraryItem;
+      chapters: TrackChapter[];
+      progress?: PlaybackProgress | null;
     };
 
 export type WorkerEvent = {
@@ -98,6 +107,12 @@ export type WorkerResponse =
       id: string;
       ok: true;
       type: 'DISCARD_SCAN';
+    }
+  | {
+      id: string;
+      ok: true;
+      type: 'EXPORT_BOOK_ZIP';
+      file: File;
     }
   | {
       id: string;

@@ -59,6 +59,8 @@ async function removeQuietly(dir: OpfsDirHandleLike, entryName: string): Promise
   }
 }
 
+const MAX_OPFS_WRITE_BYTES = 1.5 * 1024 * 1024 * 1024;
+
 export async function writeStreamAtomicSync(
   root: OpfsDirHandleLike,
   finalPath: string,
@@ -66,6 +68,10 @@ export async function writeStreamAtomicSync(
   expectedBytes: number,
   onProgress?: (bytesWritten: number) => void,
 ): Promise<number> {
+  if (expectedBytes > MAX_OPFS_WRITE_BYTES) {
+    throw new Error(`Stream size ${expectedBytes}B exceeds 1.5 GiB OPFS safety ceiling.`);
+  }
+
   const segments = sanitizeOpfsPath(finalPath);
   const { dir, fileName } = await resolveParentDir(root, segments, true);
 
@@ -81,16 +87,22 @@ export async function writeStreamAtomicSync(
     fileHandle = await dir.getFileHandle(fileName, { create: true });
   }
 
-  const access = await fileHandle.createSyncAccessHandle();
-  const reader = stream.getReader();
+  let access: OpfsSyncHandleLike | null = null;
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let offset = 0;
 
   try {
+    access = await fileHandle.createSyncAccessHandle();
+    reader = stream.getReader();
     access.truncate(0);
+
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       if (value.byteLength === 0) continue;
+      if (offset + value.byteLength > expectedBytes || offset + value.byteLength > MAX_OPFS_WRITE_BYTES) {
+        throw new Error(`Stream exceeded declared size (${expectedBytes}B) for ${finalPath}`);
+      }
       const written = access.write(value, { at: offset });
       offset += written;
       onProgress?.(offset);
@@ -102,6 +114,7 @@ export async function writeStreamAtomicSync(
 
     access.flush();
     access.close();
+    access = null;
 
     if (canMove && fileHandle.move) {
       await removeQuietly(dir, fileName);
@@ -109,15 +122,20 @@ export async function writeStreamAtomicSync(
     }
     return offset;
   } catch (err) {
-    try {
-      access.close();
-    } catch {
-      // Handle may already be closed
+    if (reader) {
+      await reader.cancel().catch(() => {});
+    }
+    if (access) {
+      try {
+        access.close();
+      } catch {
+        // Handle may already be closed
+      }
     }
     await removeQuietly(dir, activeName);
     throw err;
   } finally {
-    reader.releaseLock();
+    reader?.releaseLock();
   }
 }
 

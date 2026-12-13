@@ -5,6 +5,7 @@ import type {
   WorkerRequest,
   WorkerResponse,
 } from '../lib/storage/opfs-worker-protocol';
+import { buildPortableBookZip } from './export-ops';
 import {
   commitScannedImportToOpfs,
   scanInputFiles,
@@ -87,12 +88,12 @@ async function handleWorkerMessage(req: WorkerRequest): Promise<void> {
         year: req.year,
         mediaCategory: req.mediaCategory,
         orderedTempIds: req.orderedTempIds,
+        skipCoverWrite: req.skipCoverWrite,
         verifiedTrackIds: entry.verifiedIds,
+        onChapterVerified: (tempId) => {
+          entry.verifiedIds.add(tempId);
+        },
         onProgress: (progress) => {
-          if (progress.bytesWritten >= progress.totalBytes) {
-            const tempId = req.orderedTempIds[progress.completedCount - 1];
-            if (tempId) entry.verifiedIds.add(tempId);
-          }
           const evt: WorkerEvent = {
             event: 'IMPORT_PROGRESS',
             progress: {
@@ -153,6 +154,18 @@ async function handleWorkerMessage(req: WorkerRequest): Promise<void> {
         id: req.id,
         ok: true,
         type: 'DELETE_OPFS_DIR',
+      };
+      self.postMessage(reply);
+      return;
+    }
+
+    if (req.type === 'EXPORT_BOOK_ZIP') {
+      const file = await buildPortableBookZip(root, req.item, req.chapters, req.progress);
+      const reply: WorkerResponse = {
+        id: req.id,
+        ok: true,
+        type: 'EXPORT_BOOK_ZIP',
+        file,
       };
       self.postMessage(reply);
     }

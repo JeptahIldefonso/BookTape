@@ -58,9 +58,9 @@ export function LibraryPage({
       if (active) setEstimate(info);
     });
     return () => {
-      active = true;
+      active = false;
     };
-  }, [items.length]);
+  }, [items, chaptersByItem]);
 
   const authors = getAvailableAuthors(items);
   const years = getAvailableYears(items);

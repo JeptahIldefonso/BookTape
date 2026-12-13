@@ -165,10 +165,18 @@ export function classifyImportFile(originalPath: string, sizeBytes: number): Fil
   };
 }
 
-export function sortImportEntriesNaturally<T extends Pick<ScannedImportEntry, 'detectedTrackNumber' | 'originalPath'>>(
-  entries: T[],
-): T[] {
+export function sortImportEntriesNaturally<
+  T extends Pick<
+    ScannedImportEntry,
+    'detectedDiscNumber' | 'detectedTrackNumber' | 'originalPath'
+  >,
+>(entries: T[]): T[] {
   return [...entries].sort((a, b) => {
+    const aDisc = a.detectedDiscNumber ?? 1;
+    const bDisc = b.detectedDiscNumber ?? 1;
+    if (aDisc !== bDisc) {
+      return aDisc - bDisc;
+    }
     const aTrack = a.detectedTrackNumber;
     const bTrack = b.detectedTrackNumber;
     if (aTrack !== null && bTrack !== null && aTrack !== bTrack) {

@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ImportModal } from './components/import/ImportModal';
 import { AppShell, type NavTab } from './components/layout/AppShell';
 import { PlayerChrome } from './components/player/PlayerChrome';
 import { PlayerProvider } from './components/player/PlayerProvider';
 import { PwaUpdateToast } from './components/pwa/PwaUpdateToast';
 import { StorageWarningBanner } from './components/storage/StorageWarningBanner';
+import { deliverFileToDevice, exportChapterToDevice } from './lib/export/device-export';
+import { acquireScreenWakeLock } from './lib/import/wake-lock';
 import {
   detectStorageCapabilities,
   type StorageCapabilities,
 } from './lib/storage/capabilities';
+import { exportBookZipInWorker } from './lib/storage/opfs-client';
 import { BookDetailPage } from './pages/BookDetailPage';
 import { HomePage } from './pages/HomePage';
 import { LibraryPage } from './pages/LibraryPage';
@@ -22,11 +25,15 @@ export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [readyExportFile, setReadyExportFile] = useState<File | null>(null);
   const [capabilities, setCapabilities] = useState<StorageCapabilities | null>(null);
+  const exportingRef = useRef(false);
 
   const loadLibrary = useLibraryStore((s) => s.loadLibrary);
   const items = useLibraryStore((s) => s.items);
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
+  const progressByItem = useLibraryStore((s) => s.progressByItem);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,6 +73,56 @@ export function App() {
     void usePlayerStore.getState().actions?.playBook(item, queue, chapter);
   }
 
+  async function handleExportBookZip(item: LibraryItem) {
+    if (exportingRef.current) return;
+    const chapters = chaptersByItem.get(item.id) ?? [];
+    if (chapters.length === 0) return;
+
+    exportingRef.current = true;
+    setReadyExportFile(null);
+    setExportNotice(`Packing ${item.title}.zip — keep screen open…`);
+    const releaseWakeLock = await acquireScreenWakeLock();
+    try {
+      const zipFile = await exportBookZipInWorker(
+        item,
+        chapters,
+        progressByItem.get(item.id) ?? null,
+      );
+      const method = await deliverFileToDevice(zipFile);
+      if (method === 'needs_tap') {
+        setReadyExportFile(zipFile);
+        setExportNotice(`${zipFile.name} is ready — tap Save / Share below.`);
+      } else {
+        setExportNotice(null);
+      }
+    } catch (err) {
+      setExportNotice(err instanceof Error ? err.message : 'Export failed.');
+    } finally {
+      exportingRef.current = false;
+      await releaseWakeLock();
+    }
+  }
+
+  async function handleExportChapter(chapter: TrackChapter) {
+    if (exportingRef.current) return;
+    exportingRef.current = true;
+    setReadyExportFile(null);
+    setExportNotice(`Preparing ${chapter.title}…`);
+    try {
+      const { method, file } = await exportChapterToDevice(chapter);
+      if (method === 'needs_tap') {
+        setReadyExportFile(file);
+        setExportNotice(`${file.name} is ready — tap Save / Share below.`);
+      } else {
+        setExportNotice(null);
+      }
+    } catch (err) {
+      setExportNotice(err instanceof Error ? err.message : 'Chapter export failed.');
+    } finally {
+      exportingRef.current = false;
+    }
+  }
+
   return (
     <PlayerProvider>
       <AppShell
@@ -74,12 +131,48 @@ export function App() {
         onOpenImport={() => setImportOpen(true)}
       >
         {capabilities ? <StorageWarningBanner capabilities={capabilities} /> : null}
+        {exportNotice ? (
+          <div
+            role="status"
+            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/40 bg-surface px-4 py-3 text-xs text-text-primary"
+          >
+            <span>{exportNotice}</span>
+            <div className="flex items-center gap-2">
+              {readyExportFile ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const file = readyExportFile;
+                    setReadyExportFile(null);
+                    setExportNotice(null);
+                    void deliverFileToDevice(file);
+                  }}
+                  className="min-h-11 rounded-full bg-accent px-4 font-semibold text-black hover:bg-accent-hover"
+                >
+                  Save / Share File
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  setReadyExportFile(null);
+                  setExportNotice(null);
+                }}
+                className="min-h-11 px-2 font-semibold text-accent"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {selectedBookId ? (
           <BookDetailPage
             itemId={selectedBookId}
             onBack={() => setSelectedBookId(null)}
             onPlayBook={handlePlayBook}
+            onExportBookZip={(item) => void handleExportBookZip(item)}
+            onExportChapter={(_item, ch) => void handleExportChapter(ch)}
           />
         ) : activeTab === 'search' ? (
           <SearchPage onOpenBook={setSelectedBookId} onPlayBook={handlePlayBookById} />

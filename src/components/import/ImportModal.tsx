@@ -11,9 +11,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { acquireScreenWakeLock } from '../../lib/import/wake-lock';
+import { requestPersistentStorage } from '../../lib/storage/capabilities';
 import { getItem, listChaptersByItem, listItems, saveItemWithChapters } from '../../lib/storage/db';
 import {
   commitImportInWorker,
+  deleteOpfsDir,
   discardScanInWorker,
   scanFilesInWorker,
 } from '../../lib/storage/opfs-client';
@@ -23,6 +25,7 @@ import type {
   LibraryItem,
   MediaCategory,
   ScannedImportEntry,
+  TrackChapter,
 } from '../../types/media';
 
 interface ImportModalProps {
@@ -36,6 +39,12 @@ const PHONE_SAFE_ACCEPT =
 
 export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const scanCancelledRef = useRef(false);
+  const committedResultRef = useRef<{
+    item: LibraryItem;
+    chapters: TrackChapter[];
+  } | null>(null);
+
   const [phase, setPhase] = useState<'pick' | 'scanning' | 'preview' | 'transferring' | 'error'>(
     'pick',
   );
@@ -63,9 +72,16 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
 
   async function handleClose() {
     if (phase === 'transferring') return;
+    if (phase === 'scanning') {
+      scanCancelledRef.current = true;
+    }
     if (report?.scanId) {
       await discardScanInWorker(report.scanId).catch(() => {});
     }
+    if (phase === 'error' && activeItemId && duplicateMode !== 'merge') {
+      await deleteOpfsDir(`books/${activeItemId}`).catch(() => {});
+    }
+    committedResultRef.current = null;
     setPhase('pick');
     setReport(null);
     setErrorMsg(null);
@@ -77,6 +93,8 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
   async function handleFilesSelected(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
     const files = Array.from(fileList);
+    scanCancelledRef.current = false;
+    committedResultRef.current = null;
     setPhase('scanning');
     setErrorMsg(null);
 
@@ -84,6 +102,12 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
       const existingItems = await listItems();
       const fpMap = new Map(existingItems.map((it) => [it.fingerprint, it.id]));
       const result = await scanFilesInWorker(files, fpMap);
+
+      if (scanCancelledRef.current) {
+        await discardScanInWorker(result.report.scanId).catch(() => {});
+        return;
+      }
+
       setReport(result.report);
       setTitle(result.report.suggestedTitle);
       setAuthor(result.report.suggestedAuthor);
@@ -94,6 +118,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
       setShowSkipped(result.report.ignoredOrUnsupported.length > 0);
       setPhase('preview');
     } catch (err) {
+      if (scanCancelledRef.current) return;
       setErrorMsg(err instanceof Error ? err.message : 'Failed to inspect files.');
       setPhase('error');
     }
@@ -120,17 +145,64 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
     if (!report || orderedTracks.length === 0) return;
     setPhase('transferring');
     setErrorMsg(null);
+    void requestPersistentStorage();
     const releaseWakeLock = await acquireScreenWakeLock();
 
     try {
-      const isMerge = duplicateMode === 'merge' && report.duplicateItemId;
-      const targetId = isMerge
-        ? report.duplicateItemId!
-        : (activeItemId ?? crypto.randomUUID());
+      // If OPFS commit already succeeded and only IDB write failed earlier, retry saving IDB directly
+      if (committedResultRef.current) {
+        await saveItemWithChapters(
+          committedResultRef.current.item,
+          committedResultRef.current.chapters,
+        );
+        const saved = committedResultRef.current.item;
+        committedResultRef.current = null;
+        setReport(null);
+        setPhase('pick');
+        onImported(saved);
+        return;
+      }
+
+      const mergeTargetId = duplicateMode === 'merge' ? report.duplicateItemId : null;
+      const existingItem = mergeTargetId ? await getItem(mergeTargetId) : undefined;
+      const existingChapters = mergeTargetId ? await listChaptersByItem(mergeTargetId) : [];
+
+      let tracksToCommit = orderedTracks;
+      if (mergeTargetId && existingItem) {
+        const existingKeys = new Set(
+          existingChapters.map((c) => `${c.title}:${c.fileSizeBytes}`),
+        );
+        tracksToCommit = orderedTracks.filter((t) => {
+          const trackTitle = t.detectedTitle ?? t.fileName;
+          return (
+            !existingKeys.has(`${trackTitle}:${t.sizeBytes}`) &&
+            !existingKeys.has(`${t.fileName}:${t.sizeBytes}`)
+          );
+        });
+      }
+
+      const targetId = mergeTargetId ?? activeItemId ?? crypto.randomUUID();
       setActiveItemId(targetId);
 
       const parsedYear = yearInput.trim() ? Number.parseInt(yearInput.trim(), 10) : null;
       const safeYear = parsedYear && Number.isFinite(parsedYear) ? parsedYear : null;
+
+      if (mergeTargetId && existingItem && tracksToCommit.length === 0) {
+        const updatedExisting: LibraryItem = {
+          ...existingItem,
+          title: title.trim() || existingItem.title,
+          author: author.trim() || existingItem.author,
+          year: safeYear ?? existingItem.year,
+          mediaCategory: category,
+          updatedAt: Date.now(),
+        };
+        await saveItemWithChapters(updatedExisting, existingChapters);
+        await discardScanInWorker(report.scanId).catch(() => {});
+        setReport(null);
+        setPhase('pick');
+        onImported(updatedExisting);
+        return;
+      }
 
       const { item, chapters } = await commitImportInWorker({
         scanId: report.scanId,
@@ -139,34 +211,43 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
         author,
         year: safeYear,
         mediaCategory: category,
-        orderedTempIds: orderedTracks.map((t) => t.tempId),
+        orderedTempIds: tracksToCommit.map((t) => t.tempId),
+        skipCoverWrite: Boolean(existingItem?.coverSource),
         onProgress: (info) => setProgress(info),
       });
 
-      if (isMerge) {
-        const existingItem = await getItem(targetId);
-        const existingChapters = await listChaptersByItem(targetId);
-        if (existingItem) {
-          const existingNames = new Set(existingChapters.map((c) => `${c.title}:${c.fileSizeBytes}`));
-          const added = chapters
-            .filter((c) => !existingNames.has(`${c.title}:${c.fileSizeBytes}`))
-            .map((c, idx) => ({ ...c, chapterNumber: existingChapters.length + idx + 1 }));
-          const merged = [...existingChapters, ...added];
-          const updatedItem: LibraryItem = {
-            ...existingItem,
-            chapterCount: merged.length,
-            totalDurationSec: merged.reduce((sum, c) => sum + c.durationSec, 0),
-            updatedAt: Date.now(),
-          };
-          await saveItemWithChapters(updatedItem, merged);
-          setReport(null);
-          setPhase('pick');
-          onImported(updatedItem);
-          return;
-        }
+      if (mergeTargetId && existingItem) {
+        const appended = chapters.map((ch, idx) => ({
+          ...ch,
+          chapterNumber: existingChapters.length + idx + 1,
+        }));
+        const merged = [...existingChapters, ...appended];
+        const updatedItem: LibraryItem = {
+          ...existingItem,
+          title: title.trim() || existingItem.title,
+          author: author.trim() || existingItem.author,
+          year: safeYear ?? existingItem.year,
+          mediaCategory: category,
+          chapterCount: merged.length,
+          totalDurationSec: merged.reduce((sum, c) => sum + c.durationSec, 0),
+          completionState:
+            existingItem.completionState === 'completed' && appended.length > 0
+              ? 'in_progress'
+              : existingItem.completionState,
+          updatedAt: Date.now(),
+        };
+        committedResultRef.current = { item: updatedItem, chapters: merged };
+        await saveItemWithChapters(updatedItem, merged);
+        committedResultRef.current = null;
+        setReport(null);
+        setPhase('pick');
+        onImported(updatedItem);
+        return;
       }
 
+      committedResultRef.current = { item, chapters };
       await saveItemWithChapters(item, chapters);
+      committedResultRef.current = null;
       setReport(null);
       setPhase('pick');
       onImported(item);
@@ -224,7 +305,10 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                   multiple
                   accept={PHONE_SAFE_ACCEPT}
                   className="hidden"
-                  onChange={(e) => void handleFilesSelected(e.target.files)}
+                  onChange={(e) => {
+                    void handleFilesSelected(e.target.files);
+                    e.target.value = '';
+                  }}
                 />
                 <button
                   type="button"

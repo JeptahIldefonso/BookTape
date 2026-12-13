@@ -2,6 +2,7 @@ import type {
   ImportScanReport,
   LibraryItem,
   MediaCategory,
+  PlaybackProgress,
   TrackChapter,
 } from '../../types/media';
 import type {
@@ -24,10 +25,25 @@ function isWorkerEvent(data: WorkerResponse | WorkerEvent): data is WorkerEvent 
   return 'event' in data;
 }
 
+function failAllPending(reason: string): void {
+  for (const [id, pending] of pendingCalls.entries()) {
+    pendingCalls.delete(id);
+    pending.reject(new Error(reason));
+  }
+  progressListeners.clear();
+  workerInstance = null;
+}
+
 function getMediaWorker(): Worker {
   if (!workerInstance) {
     workerInstance = new Worker(new URL('../../workers/media-worker.ts', import.meta.url), {
       type: 'module',
+    });
+    workerInstance.addEventListener('error', (event: ErrorEvent) => {
+      failAllPending(event.message || 'Media worker crashed unexpectedly.');
+    });
+    workerInstance.addEventListener('messageerror', () => {
+      failAllPending('Media worker failed to deserialize response.');
     });
     workerInstance.addEventListener(
       'message',
@@ -144,6 +160,7 @@ export async function commitImportInWorker(params: {
   year: number | null;
   mediaCategory: MediaCategory;
   orderedTempIds: string[];
+  skipCoverWrite?: boolean;
   onProgress?: (progress: ImportProgressInfo) => void;
 }): Promise<{ item: LibraryItem; chapters: TrackChapter[] }> {
   if (params.onProgress) {
@@ -160,6 +177,7 @@ export async function commitImportInWorker(params: {
       year: params.year,
       mediaCategory: params.mediaCategory,
       orderedTempIds: params.orderedTempIds,
+      skipCoverWrite: params.skipCoverWrite,
     });
     if (res.type !== 'COMMIT_IMPORT') {
       throw new Error(`Unexpected worker response: ${res.type}`);
@@ -176,4 +194,22 @@ export async function discardScanInWorker(scanId: string): Promise<void> {
     type: 'DISCARD_SCAN',
     scanId,
   });
+}
+
+export async function exportBookZipInWorker(
+  item: LibraryItem,
+  chapters: TrackChapter[],
+  progress?: PlaybackProgress | null,
+): Promise<File> {
+  const res = await callWorker({
+    id: crypto.randomUUID(),
+    type: 'EXPORT_BOOK_ZIP',
+    item,
+    chapters,
+    progress,
+  });
+  if (res.type !== 'EXPORT_BOOK_ZIP') {
+    throw new Error(`Unexpected worker response: ${res.type}`);
+  }
+  return res.file;
 }

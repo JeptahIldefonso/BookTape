@@ -1,4 +1,13 @@
-import { ListMusic, Play, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ListMusic,
+  Pencil,
+  Play,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { formatTimestamp } from '../lib/library/filters';
 import { useLibraryStore } from '../stores/library-store';
@@ -14,10 +23,14 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
   const items = useLibraryStore((s) => s.items);
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
   const createPlaylist = useLibraryStore((s) => s.createPlaylist);
+  const renamePlaylist = useLibraryStore((s) => s.renamePlaylist);
   const removePlaylist = useLibraryStore((s) => s.removePlaylist);
+  const reorderPlaylistTrack = useLibraryStore((s) => s.reorderPlaylistTrack);
   const removeChapterFromPlaylist = useLibraryStore((s) => s.removeChapterFromPlaylist);
 
   const [name, setName] = useState('');
+  const [editingPlaylistId, setEditingPlaylistId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
 
   const chapterLookup = new Map<string, { item: LibraryItem; chapter: TrackChapter }>();
   for (const item of items) {
@@ -32,6 +45,12 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
     if (!name.trim()) return;
     await createPlaylist(name);
     setName('');
+  }
+
+  async function handleSaveRename(playlistId: string) {
+    await renamePlaylist(playlistId, editingName);
+    setEditingPlaylistId(null);
+    setEditingName('');
   }
 
   return (
@@ -70,6 +89,7 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
               .map((id) => chapterLookup.get(id))
               .filter((v): v is { item: LibraryItem; chapter: TrackChapter } => Boolean(v));
             const first = resolvedTracks[0];
+            const isEditing = editingPlaylistId === playlist.id;
 
             return (
               <div
@@ -77,18 +97,37 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
                 className="space-y-3 rounded-2xl border border-white/10 bg-surface p-4"
               >
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface-hover text-accent">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface-hover text-accent">
                       <ListMusic className="h-5 w-5" aria-hidden="true" />
                     </div>
-                    <div>
-                      <h2 className="font-semibold">{playlist.name}</h2>
-                      <p className="text-xs text-text-secondary">
-                        {resolvedTracks.length} tracks
-                      </p>
-                    </div>
+                    {isEditing ? (
+                      <div className="flex flex-1 items-center gap-2">
+                        <input
+                          aria-label="Edit playlist name"
+                          value={editingName}
+                          onChange={(e) => setEditingName(e.target.value)}
+                          className="min-h-11 flex-1 rounded-lg border border-white/15 bg-base px-3 text-sm text-text-primary"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleSaveRename(playlist.id)}
+                          aria-label="Save name"
+                          className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-accent text-black hover:bg-accent-hover"
+                        >
+                          <Check className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="min-w-0">
+                        <h2 className="truncate font-semibold">{playlist.name}</h2>
+                        <p className="text-xs text-text-secondary">
+                          {resolvedTracks.length} tracks
+                        </p>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     {first && onPlayChapter ? (
                       <button
                         type="button"
@@ -105,6 +144,19 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
                         <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
                       </button>
                     ) : null}
+                    {!isEditing ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingPlaylistId(playlist.id);
+                          setEditingName(playlist.name);
+                        }}
+                        aria-label={`Rename playlist ${playlist.name}`}
+                        className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-white/10 hover:text-text-primary"
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => void removePlaylist(playlist.id)}
@@ -118,10 +170,10 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
 
                 {resolvedTracks.length > 0 ? (
                   <div className="space-y-1">
-                    {resolvedTracks.map(({ item, chapter }) => (
+                    {resolvedTracks.map(({ item, chapter }, idx) => (
                       <div
                         key={chapter.id}
-                        className="flex items-center gap-2 rounded-lg bg-base/60 px-3 py-2 text-xs"
+                        className="flex items-center gap-1 rounded-lg bg-base/60 px-3 py-2 text-xs"
                       >
                         <button
                           type="button"
@@ -144,6 +196,24 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
                         <span className="shrink-0 tabular-nums text-text-secondary">
                           {formatTimestamp(chapter.durationSec)}
                         </span>
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => void reorderPlaylistTrack(playlist.id, idx, -1)}
+                          aria-label={`Move ${chapter.title} up`}
+                          className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-secondary hover:text-text-primary disabled:opacity-30"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === resolvedTracks.length - 1}
+                          onClick={() => void reorderPlaylistTrack(playlist.id, idx, 1)}
+                          aria-label={`Move ${chapter.title} down`}
+                          className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-secondary hover:text-text-primary disabled:opacity-30"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => void removeChapterFromPlaylist(playlist.id, chapter.id)}

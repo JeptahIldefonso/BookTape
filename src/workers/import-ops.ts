@@ -15,13 +15,18 @@ import {
   stripFileExtension,
 } from '../lib/import/classifier';
 import type {
+  CompletionState,
   ImportScanReport,
   LibraryItem,
   MediaCategory,
+  PlaybackProgress,
   ScannedImportEntry,
   TrackChapter,
 } from '../types/media';
 import { writeStreamAtomicSync, type OpfsDirHandleLike } from './opfs-ops';
+
+export const MAX_TOTAL_ARCHIVE_BYTES = 4 * 1024 * 1024 * 1024; // 4 GiB aggregate ZIP ceiling
+const HEADER_SAMPLE_CAP_BYTES = 512 * 1024; // 512 KB header sample for large ZIP entries
 
 export interface PortableBookManifest {
   title?: string;
@@ -29,6 +34,11 @@ export interface PortableBookManifest {
   narrator?: string | null;
   year?: number | null;
   mediaCategory?: MediaCategory;
+  completionState?: CompletionState;
+  progress?: Pick<
+    PlaybackProgress,
+    'chapterNumber' | 'positionSec' | 'playbackRate' | 'completedChapterIds'
+  > | null;
 }
 
 export interface StagedTrackSource {
@@ -44,11 +54,12 @@ export interface ScannedImportSession {
   coverBytes: Uint8Array | null;
   coverMimeType: string | null;
   fingerprint: string;
+  manifest: PortableBookManifest | null;
   cleanup: () => Promise<void>;
 }
 
 export interface ScanOptions {
-  existingFingerprints: Map<string, string>; // fingerprint -> itemId
+  existingFingerprints: Map<string, string>;
   skipCoverResize?: boolean;
 }
 
@@ -61,7 +72,9 @@ export interface CommitImportArgs {
   year: number | null;
   mediaCategory: MediaCategory;
   orderedTempIds: string[];
+  skipCoverWrite?: boolean;
   verifiedTrackIds?: Set<string>;
+  onChapterVerified?: (tempId: string) => void;
   onProgress?: (progress: {
     completedCount: number;
     totalCount: number;
@@ -80,6 +93,56 @@ function isZipFile(file: File): boolean {
   );
 }
 
+function bytesToReadableStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
+}
+
+function mimeToImageExtension(mimeType: string): string {
+  if (mimeType === 'image/png') return '.png';
+  if (mimeType === 'image/webp') return '.webp';
+  return '.jpg';
+}
+
+async function readZipEntryHeaderSample(zipEntry: FileEntry): Promise<Blob> {
+  if (zipEntry.uncompressedSize <= 4 * 1024 * 1024) {
+    return zipEntry.getData(new BlobWriter());
+  }
+
+  // Cap large ZIP metadata sampling at 512 KB via AbortController to prevent multi-hundred-MB RAM spikes
+  const controller = new AbortController();
+  const chunks: Uint8Array[] = [];
+  let collected = 0;
+
+  const sink = new WritableStream<Uint8Array>({
+    write(chunk) {
+      const remaining = HEADER_SAMPLE_CAP_BYTES - collected;
+      if (remaining > 0) {
+        const slice = chunk.byteLength > remaining ? chunk.slice(0, remaining) : chunk;
+        chunks.push(slice);
+        collected += slice.byteLength;
+      }
+      if (collected >= HEADER_SAMPLE_CAP_BYTES) {
+        controller.abort();
+      }
+    },
+  });
+
+  try {
+    await zipEntry.getData(sink, { signal: controller.signal });
+  } catch (err) {
+    if (!controller.signal.aborted) {
+      throw err;
+    }
+  }
+
+  return new Blob(chunks as BlobPart[]);
+}
+
 async function parseMetadataLazy(blob: Blob): Promise<IAudioMetadata | null> {
   try {
     const firstPass = await parseBlob(blob, {
@@ -90,7 +153,6 @@ async function parseMetadataLazy(blob: Blob): Promise<IAudioMetadata | null> {
     if (firstPass.format.duration && firstPass.format.duration > 0) {
       return firstPass;
     }
-    // Only scan full file when header/CBR duration is missing and file size is safe
     if (blob.size <= 32 * 1024 * 1024) {
       return await parseBlob(blob, {
         duration: true,
@@ -107,10 +169,11 @@ export async function resizeCoverToJpeg(
   coverBlob: Blob,
   skipResize = false,
 ): Promise<{ bytes: Uint8Array; mimeType: string }> {
+  const fallbackMime = coverBlob.type || 'image/jpeg';
   if (skipResize || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') {
     return {
       bytes: new Uint8Array(await coverBlob.arrayBuffer()),
-      mimeType: coverBlob.type || 'image/jpeg',
+      mimeType: fallbackMime,
     };
   }
 
@@ -126,32 +189,22 @@ export async function resizeCoverToJpeg(
       bitmap.close();
       return {
         bytes: new Uint8Array(await coverBlob.arrayBuffer()),
-        mimeType: coverBlob.type || 'image/jpeg',
+        mimeType: fallbackMime,
       };
     }
     ctx.drawImage(bitmap, 0, 0, width, height);
     bitmap.close();
-    // Standardize strictly on image/jpeg (Safari silently falls back to huge PNG for image/webp)
-    const jpegBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 });
+    const outBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 });
     return {
-      bytes: new Uint8Array(await jpegBlob.arrayBuffer()),
-      mimeType: jpegBlob.type || 'image/jpeg',
+      bytes: new Uint8Array(await outBlob.arrayBuffer()),
+      mimeType: outBlob.type || 'image/jpeg',
     };
   } catch {
     return {
       bytes: new Uint8Array(await coverBlob.arrayBuffer()),
-      mimeType: coverBlob.type || 'image/jpeg',
+      mimeType: fallbackMime,
     };
   }
-}
-
-function bytesToReadableStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(bytes);
-      controller.close();
-    },
-  });
 }
 
 function makeZipEntryStream(entry: FileEntry): {
@@ -208,7 +261,11 @@ export async function scanInputFiles(
 
     if (classification.status === 'cover_image') {
       if (!coverBlobCandidate) {
-        coverBlobCandidate = await params.readSampleBlob();
+        try {
+          coverBlobCandidate = await params.readSampleBlob();
+        } catch {
+          // Ignore unreadable optional cover image
+        }
       }
       return;
     }
@@ -222,6 +279,7 @@ export async function scanInputFiles(
         mimeType: classification.mimeType,
         status: classification.status,
         reason: classification.reason,
+        detectedDiscNumber: null,
         detectedTrackNumber: null,
         detectedTitle: null,
         detectedDurationSec: null,
@@ -230,8 +288,27 @@ export async function scanInputFiles(
       return;
     }
 
-    // Read small metadata slice or blob for ID3/MP4 inspection (max 16 MB if standalone, full entry if inside ZIP)
-    const sampleBlob = await params.readSampleBlob();
+    let sampleBlob: Blob;
+    try {
+      sampleBlob = await params.readSampleBlob();
+    } catch (err) {
+      ignoredOrUnsupported.push({
+        tempId,
+        originalPath: params.originalPath,
+        fileName: classification.fileName,
+        sizeBytes: params.sizeBytes,
+        mimeType: classification.mimeType,
+        status: 'corrupt_or_empty',
+        reason: err instanceof Error ? err.message : 'Unable to read entry (corrupt or encrypted).',
+        detectedDiscNumber: null,
+        detectedTrackNumber: null,
+        detectedTitle: null,
+        detectedDurationSec: null,
+        hasVideo: false,
+      });
+      return;
+    }
+
     const meta = await parseMetadataLazy(sampleBlob);
 
     if (meta?.common.album && !suggestedTitle) {
@@ -250,9 +327,9 @@ export async function scanInputFiles(
       coverBlobCandidate = new Blob([picBytes], { type: pic.format });
     }
 
-    const totalDur = meta?.format.duration ?? 0;
+    let totalDur = meta?.format.duration ?? 0;
     const m4bChapters: Array<{ title: string; startTimeSec: number; endTimeSec: number }> = [];
-    if (meta?.common.chapters && meta.common.chapters.length > 1 && totalDur > 0) {
+    if (meta?.common.chapters && meta.common.chapters.length > 1) {
       for (let i = 0; i < meta.common.chapters.length; i += 1) {
         const ch = meta.common.chapters[i];
         if (!ch) continue;
@@ -264,12 +341,17 @@ export async function scanInputFiles(
             ? ch.end / scale
             : nextCh
               ? nextCh.start / (nextCh.timeScale ?? 1)
-              : totalDur;
+              : totalDur > startSec
+                ? totalDur
+                : startSec;
         m4bChapters.push({
           title: ch.title || `Chapter ${i + 1}`,
           startTimeSec: startSec,
           endTimeSec: Math.max(startSec, endSec),
         });
+      }
+      if (totalDur <= 0 && m4bChapters.length > 0) {
+        totalDur = m4bChapters[m4bChapters.length - 1]?.endTimeSec ?? 0;
       }
     }
 
@@ -281,6 +363,7 @@ export async function scanInputFiles(
       mimeType: classification.mimeType,
       status: 'ready',
       reason: null,
+      detectedDiscNumber: meta?.common.discNumber ?? null,
       detectedTrackNumber: meta?.common.trackNumber ?? null,
       detectedTitle: meta?.common.title ?? stripFileExtension(classification.fileName),
       detectedDurationSec: totalDur > 0 ? Math.round(totalDur) : null,
@@ -296,124 +379,140 @@ export async function scanInputFiles(
     });
   }
 
-  for (const file of files) {
-    if (isZipFile(file)) {
-      const zipReader = new ZipReader(new BlobReader(file));
-      openReaders.push(zipReader);
-      const entries = await zipReader.getEntries();
+  try {
+    let aggregateZipBytes = 0;
 
-      for (const zipEntry of entries) {
-        if (zipEntry.directory) continue;
-        if (getBaseName(zipEntry.filename) === 'book.json') {
-          try {
-            const rawJson = await zipEntry.getData(new TextWriter());
-            manifest = JSON.parse(rawJson) as PortableBookManifest;
-          } catch {
-            // Ignore malformed companion JSON
+    for (const file of files) {
+      if (isZipFile(file)) {
+        const zipReader = new ZipReader(new BlobReader(file));
+        openReaders.push(zipReader);
+        const entries = await zipReader.getEntries();
+
+        for (const zipEntry of entries) {
+          if (zipEntry.directory) continue;
+          if (getBaseName(zipEntry.filename) === 'book.json') {
+            try {
+              const rawJson = await zipEntry.getData(new TextWriter());
+              manifest = JSON.parse(rawJson) as PortableBookManifest;
+            } catch {
+              // Ignore malformed companion JSON
+            }
+            continue;
           }
-          continue;
-        }
-        if (zipEntry.uncompressedSize > MAX_ZIP_ENTRY_BYTES) {
-          totalEntriesScanned += 1;
-          ignoredOrUnsupported.push({
-            tempId: crypto.randomUUID(),
-            originalPath: zipEntry.filename,
-            fileName: getBaseName(zipEntry.filename),
-            sizeBytes: zipEntry.uncompressedSize,
-            mimeType: 'application/octet-stream',
-            status: 'corrupt_or_empty',
-            reason: 'Entry exceeds 1.5 GiB safety ceiling.',
-            detectedTrackNumber: null,
-            detectedTitle: null,
-            detectedDurationSec: null,
-            hasVideo: false,
-          });
-          continue;
-        }
 
+          aggregateZipBytes += zipEntry.uncompressedSize;
+          if (
+            zipEntry.uncompressedSize > MAX_ZIP_ENTRY_BYTES ||
+            aggregateZipBytes > MAX_TOTAL_ARCHIVE_BYTES
+          ) {
+            totalEntriesScanned += 1;
+            ignoredOrUnsupported.push({
+              tempId: crypto.randomUUID(),
+              originalPath: zipEntry.filename,
+              fileName: getBaseName(zipEntry.filename),
+              sizeBytes: zipEntry.uncompressedSize,
+              mimeType: 'application/octet-stream',
+              status: 'corrupt_or_empty',
+              reason: 'Entry exceeds single-file (1.5 GiB) or archive (4 GiB) safety ceiling.',
+              detectedDiscNumber: null,
+              detectedTrackNumber: null,
+              detectedTitle: null,
+              detectedDurationSec: null,
+              hasVideo: false,
+            });
+            continue;
+          }
+
+          await processMediaSource({
+            originalPath: zipEntry.filename,
+            sizeBytes: zipEntry.uncompressedSize,
+            readSampleBlob: () => readZipEntryHeaderSample(zipEntry),
+            readStream: () => Promise.resolve(makeZipEntryStream(zipEntry)),
+          });
+        }
+      } else {
         await processMediaSource({
-          originalPath: zipEntry.filename,
-          sizeBytes: zipEntry.uncompressedSize,
-          readSampleBlob: () => zipEntry.getData(new BlobWriter()),
-          readStream: () => Promise.resolve(makeZipEntryStream(zipEntry)),
+          originalPath: file.name,
+          sizeBytes: file.size,
+          readSampleBlob: () => Promise.resolve(file),
+          readStream: async () => ({
+            stream:
+              typeof file.stream === 'function'
+                ? file.stream()
+                : bytesToReadableStream(new Uint8Array(await file.arrayBuffer())),
+            done: Promise.resolve(),
+          }),
         });
       }
-    } else {
-      await processMediaSource({
-        originalPath: file.name,
-        sizeBytes: file.size,
-        readSampleBlob: () => Promise.resolve(file),
-        readStream: async () => ({
-          stream:
-            typeof file.stream === 'function'
-              ? file.stream()
-              : bytesToReadableStream(new Uint8Array(await file.arrayBuffer())),
-          done: Promise.resolve(),
-        }),
-      });
     }
+
+    const sortedReady = sortImportEntriesNaturally(readyEntries);
+    const fingerprint = await computeImportFingerprint(
+      sortedReady.map((r) => ({ name: r.fileName, size: r.sizeBytes })),
+    );
+    const duplicateItemId = options.existingFingerprints.get(fingerprint) ?? null;
+
+    let coverBytes: Uint8Array | null = null;
+    let coverMimeType: string | null = null;
+    if (coverBlobCandidate) {
+      const resized = await resizeCoverToJpeg(coverBlobCandidate, options.skipCoverResize);
+      coverBytes = resized.bytes;
+      coverMimeType = resized.mimeType;
+    }
+
+    const anyVideo = sortedReady.some((t) => t.hasVideo);
+    const suggestedCategory: MediaCategory =
+      manifest?.mediaCategory ?? (anyVideo ? 'podcast_video' : 'audiobook');
+
+    const report: ImportScanReport = {
+      scanId,
+      suggestedTitle:
+        manifest?.title ??
+        suggestedTitle ??
+        inferTitleFromZipOrFiles(
+          files,
+          sortedReady.map((r) => r.originalPath),
+        ),
+      suggestedAuthor: manifest?.author ?? suggestedAuthor ?? 'Unknown Author',
+      suggestedYear: manifest?.year ?? suggestedYear ?? null,
+      suggestedCategory,
+      coverPreviewBlobUrl: null,
+      totalEntriesScanned,
+      readyTracks: sortedReady,
+      ignoredOrUnsupported,
+      duplicateItemId,
+    };
+
+    return {
+      report,
+      stagedTracks,
+      coverBytes,
+      coverMimeType,
+      fingerprint,
+      manifest,
+      cleanup: async () => {
+        await Promise.allSettled(openReaders.map((reader) => reader.close()));
+      },
+    };
+  } catch (err) {
+    await Promise.allSettled(openReaders.map((reader) => reader.close()));
+    throw err;
   }
-
-  const sortedReady = sortImportEntriesNaturally(readyEntries);
-  const fingerprint = await computeImportFingerprint(
-    sortedReady.map((r) => ({ name: r.fileName, size: r.sizeBytes })),
-  );
-  const duplicateItemId = options.existingFingerprints.get(fingerprint) ?? null;
-
-  let coverBytes: Uint8Array | null = null;
-  let coverMimeType: string | null = null;
-  if (coverBlobCandidate) {
-    const resized = await resizeCoverToJpeg(coverBlobCandidate, options.skipCoverResize);
-    coverBytes = resized.bytes;
-    coverMimeType = resized.mimeType;
-  }
-
-  const anyVideo = sortedReady.some((t) => t.hasVideo);
-  const suggestedCategory: MediaCategory =
-    manifest?.mediaCategory ?? (anyVideo ? 'podcast_video' : 'audiobook');
-
-  const report: ImportScanReport = {
-    scanId,
-    suggestedTitle:
-      manifest?.title ??
-      suggestedTitle ??
-      inferTitleFromZipOrFiles(
-        files,
-        sortedReady.map((r) => r.originalPath),
-      ),
-    suggestedAuthor: manifest?.author ?? suggestedAuthor ?? 'Unknown Author',
-    suggestedYear: manifest?.year ?? suggestedYear ?? null,
-    suggestedCategory,
-    coverPreviewBlobUrl: null,
-    totalEntriesScanned,
-    readyTracks: sortedReady,
-    ignoredOrUnsupported,
-    duplicateItemId,
-  };
-
-  return {
-    report,
-    stagedTracks,
-    coverBytes,
-    coverMimeType,
-    fingerprint,
-    cleanup: async () => {
-      for (const reader of openReaders) {
-        await reader.close();
-      }
-    },
-  };
 }
 
 export async function commitScannedImportToOpfs(
   args: CommitImportArgs,
 ): Promise<{ item: LibraryItem; chapters: TrackChapter[] }> {
-  const { root, scan, itemId, orderedTempIds, verifiedTrackIds, onProgress } = args;
+  const { root, scan, itemId, orderedTempIds, verifiedTrackIds, onChapterVerified, onProgress } =
+    args;
   const now = Date.now();
 
   let coverSource: LibraryItem['coverSource'] = null;
-  if (scan.coverBytes && scan.coverBytes.byteLength > 0) {
-    const coverPath = `books/${itemId}/cover.jpg`;
+  let finalCoverMime: string | null = null;
+  if (!args.skipCoverWrite && scan.coverBytes && scan.coverBytes.byteLength > 0) {
+    finalCoverMime = scan.coverMimeType ?? 'image/jpeg';
+    const coverExt = mimeToImageExtension(finalCoverMime);
+    const coverPath = `books/${itemId}/cover${coverExt}`;
     const copy = new Uint8Array(scan.coverBytes.byteLength);
     copy.set(scan.coverBytes);
     await writeStreamAtomicSync(root, coverPath, bytesToReadableStream(copy), copy.byteLength);
@@ -441,7 +540,7 @@ export async function commitScannedImportToOpfs(
           staged.entry.sizeBytes,
           (bytesWritten) => {
             onProgress?.({
-              completedCount: i,
+              completedCount: i + 1,
               totalCount: orderedTempIds.length,
               currentFileName: staged.entry.fileName,
               bytesWritten,
@@ -451,6 +550,7 @@ export async function commitScannedImportToOpfs(
         ),
         done,
       ]);
+      onChapterVerified?.(tempId);
     }
 
     if (staged.virtualChapters.length > 1) {
@@ -510,15 +610,15 @@ export async function commitScannedImportToOpfs(
     mediaCategory: args.mediaCategory,
     title: args.title.trim() || 'Untitled Audiobook',
     author: args.author.trim() || 'Unknown Author',
-    narrator: null,
+    narrator: scan.manifest?.narrator ?? null,
     year: args.year,
     description: '',
     coverSource,
-    coverMimeType: coverSource ? 'image/jpeg' : null,
+    coverMimeType: finalCoverMime,
     totalDurationSec,
     chapterCount: chapters.length,
     fingerprint: scan.fingerprint,
-    completionState: 'not_started',
+    completionState: scan.manifest?.completionState ?? 'not_started',
     createdAt: now,
     updatedAt: now,
   };

@@ -12,6 +12,7 @@ export interface PlayerMediaActions {
   selectChapterIndex: (index: number) => Promise<void>;
   setPlaybackRate: (rate: number) => void;
   requestPiP: () => Promise<void>;
+  stopAndClear: () => void;
 }
 
 interface PlayerState {
