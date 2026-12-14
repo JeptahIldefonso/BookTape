@@ -10,6 +10,7 @@ export type DiscoverTopicId =
   | 'scifi'
   | 'mystery'
   | 'history'
+  | 'self_improvement'
   | 'short_stories'
   | 'poetry_classics';
 
@@ -37,6 +38,11 @@ export const DISCOVER_TOPICS: ReadonlyArray<DiscoverTopicOption> = [
   { id: 'scifi', label: 'Sci-Fi', archiveSubjectClause: 'subject:("science fiction" OR scifi OR fantasy)' },
   { id: 'mystery', label: 'Mystery', archiveSubjectClause: 'subject:(mystery OR detective OR crime)' },
   { id: 'history', label: 'History', archiveSubjectClause: 'subject:(history OR biography)' },
+  {
+    id: 'self_improvement',
+    label: 'Self-Improvement',
+    archiveSubjectClause: 'subject:("self-improvement" OR "self help" OR psychology OR stoicism)',
+  },
   {
     id: 'short_stories',
     label: 'Short Stories',

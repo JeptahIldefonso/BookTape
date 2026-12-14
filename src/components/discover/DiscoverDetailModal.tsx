@@ -1,7 +1,10 @@
 import {
   AlertCircle,
+  BookmarkCheck,
+  BookmarkPlus,
   CheckCircle2,
   Download,
+  HardDriveDownload,
   Loader2,
   Mic,
   Play,
@@ -14,8 +17,15 @@ import {
   streamDiscoverItemNow,
   type DiscoverDownloadProgress,
 } from '../../lib/discover/discover-download';
+import { remoteDownloadBlob } from '../../lib/discover/remote-fetch';
 import type { CatalogProvider, DiscoverCatalogItem } from '../../lib/discover/types';
+import { exportTrackAndCoverToDownloads } from '../../lib/export/device-export';
 import { formatDurationHuman } from '../../lib/library/filters';
+import {
+  listFollowedPodcasts,
+  removeFollowedPodcastRecord,
+  saveFollowedPodcast,
+} from '../../lib/storage/discover-db';
 import type { LibraryItem } from '../../types/media';
 import { GenreCoverFallback } from '../library/BookCover';
 
@@ -48,7 +58,25 @@ export function DiscoverDetailModal({
     sourceId: string;
     saved: LibraryItem;
   } | null>(null);
+  const [followedPodcastIds, setFollowedPodcastIds] = useState<Set<string>>(() => new Set());
+  const [savingToDownloadsIdx, setSavingToDownloadsIdx] = useState<number | null>(null);
+  const [deviceExportNotice, setDeviceExportNotice] = useState<string | null>(null);
   const downloadAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!item || item.mode !== 'podcasts') return;
+    let active = true;
+    void listFollowedPodcasts()
+      .then((records) => {
+        if (active) {
+          setFollowedPodcastIds(new Set(records.map((r) => r.id)));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [item]);
 
   useEffect(() => {
     if (!item || item.chapters.length > 0) {
@@ -143,6 +171,94 @@ export function DiscoverDetailModal({
 
   function handleCancelDownload() {
     downloadAbortRef.current?.abort();
+  }
+
+  const isFollowedPodcast = loadedItem.mode === 'podcasts' && followedPodcastIds.has(loadedItem.id);
+
+  async function handleToggleFollowPodcast() {
+    if (loadedItem.mode !== 'podcasts') return;
+    if (followedPodcastIds.has(loadedItem.id)) {
+      await removeFollowedPodcastRecord(loadedItem.id);
+      setFollowedPodcastIds((prev) => {
+        const next = new Set(prev);
+        next.delete(loadedItem.id);
+        return next;
+      });
+    } else {
+      await saveFollowedPodcast(loadedItem);
+      setFollowedPodcastIds((prev) => {
+        const next = new Set(prev);
+        next.add(loadedItem.id);
+        return next;
+      });
+    }
+  }
+
+  async function handleSaveChapterToDownloads(chapterIndex = 0) {
+    const ch = loadedItem.chapters[chapterIndex];
+    if (!ch || downloadingKey || savingToDownloadsIdx !== null) return;
+    const controller = new AbortController();
+    downloadAbortRef.current = controller;
+    setSavingToDownloadsIdx(chapterIndex);
+    setDownloadError(null);
+    setDeviceExportNotice(null);
+
+    try {
+      const audioRes = await remoteDownloadBlob(
+        ch.streamUrl,
+        `${String(ch.chapterNumber).padStart(2, '0')} - ${ch.title}.mp3`,
+        {
+          signal: controller.signal,
+        },
+      );
+
+      let coverBlob: Blob | null = null;
+      if (loadedItem.coverUrl) {
+        try {
+          const coverRes = await remoteDownloadBlob(
+            loadedItem.coverUrl,
+            'cover.jpg',
+            {
+              signal: controller.signal,
+            },
+          );
+          coverBlob = coverRes.blob;
+        } catch {
+          coverBlob = null;
+        }
+      }
+
+      const exported = await exportTrackAndCoverToDownloads({
+        item: {
+          title: loadedItem.title,
+          coverSource: loadedItem.coverUrl
+            ? { kind: 'remote', url: loadedItem.coverUrl }
+            : null,
+          coverMimeType: coverBlob?.type ?? 'image/jpeg',
+        },
+        chapter: {
+          chapterNumber: ch.chapterNumber,
+          title: ch.title,
+          mimeType: ch.mimeType || audioRes.mimeType || 'audio/mpeg',
+          source: { kind: 'remote', url: ch.streamUrl, mimeType: ch.mimeType },
+        },
+        audioBlob: audioRes.blob,
+        coverBlob,
+      });
+
+      setDeviceExportNotice(
+        `Saved ${ch.title}${exported.savedCover ? ' + cover' : ''} to ${exported.audioLocation}.`,
+      );
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setDownloadError(
+          err instanceof Error ? err.message : 'Unable to save file to device Downloads.',
+        );
+      }
+    } finally {
+      downloadAbortRef.current = null;
+      setSavingToDownloadsIdx(null);
+    }
   }
 
   return (
@@ -244,14 +360,14 @@ export function DiscoverDetailModal({
               <span>Stream Now</span>
             </button>
 
-            {downloadingKey ? (
+            {downloadingKey || savingToDownloadsIdx !== null ? (
               <button
                 type="button"
                 onClick={handleCancelDownload}
                 className="inline-flex min-h-11 items-center gap-2 rounded-full border border-warn-border bg-warn-bg px-4 text-xs font-semibold text-warn-text"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
-                <span>Cancel Download</span>
+                <span>{savingToDownloadsIdx !== null ? 'Cancel Save' : 'Cancel Download'}</span>
               </button>
             ) : activeSaved ? (
               <button
@@ -286,7 +402,52 @@ export function DiscoverDetailModal({
                 </span>
               </button>
             )}
+
+            <button
+              type="button"
+              disabled={
+                loadingChapters ||
+                loadedItem.chapters.length === 0 ||
+                Boolean(downloadingKey) ||
+                savingToDownloadsIdx !== null
+              }
+              onClick={() => void handleSaveChapterToDownloads(0)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-text-primary transition hover:bg-tint-strong disabled:opacity-50"
+            >
+              {savingToDownloadsIdx === 0 ? (
+                <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
+              ) : (
+                <HardDriveDownload className="h-4 w-4 text-accent" aria-hidden="true" />
+              )}
+              <span>Save MP3 + Cover to Downloads</span>
+            </button>
+
+            {loadedItem.mode === 'podcasts' && loadedItem.feedUrl ? (
+              <button
+                type="button"
+                onClick={() => void handleToggleFollowPodcast()}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-xs font-semibold transition ${
+                  isFollowedPodcast
+                    ? 'border-accent/50 bg-tint text-accent'
+                    : 'border-line bg-canvas text-text-primary hover:bg-tint-strong'
+                }`}
+              >
+                {isFollowedPodcast ? (
+                  <BookmarkCheck className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <BookmarkPlus className="h-4 w-4 text-accent" aria-hidden="true" />
+                )}
+                <span>{isFollowedPodcast ? 'Following RSS' : '+ Follow Podcast'}</span>
+              </button>
+            ) : null}
           </div>
+
+          {deviceExportNotice ? (
+            <div className="flex items-center gap-2 rounded-xl border border-accent/40 bg-tint px-3 py-2 text-xs text-accent">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{deviceExportNotice}</span>
+            </div>
+          ) : null}
 
           {/* Live Download Progress */}
           {downloadProgress ? (
@@ -389,7 +550,7 @@ export function DiscoverDetailModal({
                     {loadedItem.mode === 'podcasts' ? (
                       <button
                         type="button"
-                        disabled={Boolean(downloadingKey)}
+                        disabled={Boolean(downloadingKey) || savingToDownloadsIdx !== null}
                         onClick={() => void handleDownloadOffline([idx])}
                         aria-label={`Download ${ch.title}`}
                         className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-text-secondary hover:bg-tint hover:text-accent disabled:opacity-40"
@@ -397,6 +558,21 @@ export function DiscoverDetailModal({
                         <Download className="h-4 w-4" aria-hidden="true" />
                       </button>
                     ) : null}
+
+                    <button
+                      type="button"
+                      disabled={Boolean(downloadingKey) || savingToDownloadsIdx !== null}
+                      onClick={() => void handleSaveChapterToDownloads(idx)}
+                      aria-label={`Save ${ch.title} to Downloads`}
+                      title="Save MP3 + Cover to Downloads"
+                      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-text-secondary hover:bg-tint hover:text-accent disabled:opacity-40"
+                    >
+                      {savingToDownloadsIdx === idx ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
+                      ) : (
+                        <HardDriveDownload className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
                   </div>
                 ))}
               </div>

@@ -3,6 +3,7 @@ package com.booktape.app;
 import android.Manifest;
 import android.content.ContentResolver;
 import android.content.ContentUris;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -13,8 +14,10 @@ import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
+import android.util.Base64;
 import android.util.Size;
 import android.view.View;
 import android.view.Window;
@@ -33,6 +36,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -76,6 +80,16 @@ public class MainActivity extends BridgeActivity {
     private final ExecutorService scanExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService httpExecutor = Executors.newFixedThreadPool(3);
     private final Map<String, AtomicBoolean> activeDownloads = new ConcurrentHashMap<>();
+    private final Map<String, PendingPublicExport> pendingExports = new ConcurrentHashMap<>();
+
+    private static final class PendingPublicExport {
+        final Uri mediaUri;
+        final OutputStream out;
+        PendingPublicExport(Uri mediaUri, OutputStream out) {
+            this.mediaUri = mediaUri;
+            this.out = out;
+        }
+    }
     private ActivityResultLauncher<Intent> folderPickerLauncher;
     private ActivityResultLauncher<String> audioPermissionLauncher;
     private String pendingAudioScope = "all";
@@ -830,6 +844,97 @@ public class MainActivity extends BridgeActivity {
                 }
             } catch (Exception ignored) {
                 // Ignore cleanup failure
+            }
+        }
+
+        @JavascriptInterface
+        public boolean hasNativeDownloadsExport() {
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
+        }
+
+        @JavascriptInterface
+        public String beginPublicDownloadExport(
+            final String exportId,
+            final String fileName,
+            final String mimeType
+        ) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                return "ERR:Android 10+ required for MediaStore.Downloads";
+            }
+            try {
+                String safeName = sanitizeDownloadName(fileName);
+                String safeMime = (mimeType != null && !mimeType.trim().isEmpty())
+                    ? mimeType.trim()
+                    : "audio/mpeg";
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
+                values.put(
+                    MediaStore.Downloads.RELATIVE_PATH,
+                    Environment.DIRECTORY_DOWNLOADS + "/BookTape"
+                );
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                ContentResolver resolver = getContentResolver();
+                Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) {
+                    return "ERR:Unable to allocate Downloads file";
+                }
+                OutputStream out = resolver.openOutputStream(uri);
+                if (out == null) {
+                    resolver.delete(uri, null, null);
+                    return "ERR:Unable to open Downloads output stream";
+                }
+                pendingExports.put(exportId, new PendingPublicExport(uri, out));
+                return "OK";
+            } catch (Exception err) {
+                return "ERR:" + (err.getMessage() != null ? err.getMessage() : "Export failed");
+            }
+        }
+
+        @JavascriptInterface
+        public String appendPublicDownloadChunk(final String exportId, final String base64Chunk) {
+            PendingPublicExport entry = pendingExports.get(exportId);
+            if (entry == null) {
+                return "ERR:Export session not found";
+            }
+            try {
+                byte[] bytes = Base64.decode(base64Chunk, Base64.DEFAULT);
+                entry.out.write(bytes);
+                return "OK";
+            } catch (Exception err) {
+                return "ERR:" + (err.getMessage() != null ? err.getMessage() : "Chunk write failed");
+            }
+        }
+
+        @JavascriptInterface
+        public String finishPublicDownloadExport(final String exportId, final boolean commit) {
+            PendingPublicExport entry = pendingExports.remove(exportId);
+            if (entry == null) {
+                return "ERR:Export session not found";
+            }
+            try {
+                entry.out.flush();
+                entry.out.close();
+            } catch (Exception ignored) {
+                // Continue cleanup
+            }
+            ContentResolver resolver = getContentResolver();
+            if (!commit || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                try {
+                    resolver.delete(entry.mediaUri, null, null);
+                } catch (Exception ignored) {
+                    // Ignore delete failure
+                }
+                return commit ? "ERR:Unsupported OS version" : "CANCELLED";
+            }
+            try {
+                ContentValues done = new ContentValues();
+                done.put(MediaStore.Downloads.IS_PENDING, 0);
+                resolver.update(entry.mediaUri, done, null, null);
+                return "OK";
+            } catch (Exception err) {
+                return "ERR:" + (err.getMessage() != null ? err.getMessage() : "Finalize failed");
             }
         }
 

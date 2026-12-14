@@ -40,7 +40,7 @@ export const STARTER_WEB_VIDEO_ESSAYS: ReadonlyArray<VideoEssayItem> = [
     publishedAt: '2016-02-08',
     description: 'Introduction to philosophical inquiry, logic, and how great thinkers examine meaning.',
     thumbnailUrl: 'https://i.ytimg.com/vi/1A_CAkYt3GY/hqdefault.jpg',
-    embedUrl: 'https://www.youtube-nocookie.com/embed/1A_CAkYt3GY?autoplay=1&rel=0',
+    embedUrl: 'https://www.youtube-nocookie.com/embed/1A_CAkYt3GY?autoplay=1&rel=0&enablejsapi=1',
   },
   {
     id: 'yt-vid-MS4jk5kavy4',
@@ -50,7 +50,7 @@ export const STARTER_WEB_VIDEO_ESSAYS: ReadonlyArray<VideoEssayItem> = [
     publishedAt: '2014-02-27',
     description: "Exploration of Homer's Odyssey, storytelling traditions, heroism, and epic poetry.",
     thumbnailUrl: 'https://i.ytimg.com/vi/MS4jk5kavy4/hqdefault.jpg',
-    embedUrl: 'https://www.youtube-nocookie.com/embed/MS4jk5kavy4?autoplay=1&rel=0',
+    embedUrl: 'https://www.youtube-nocookie.com/embed/MS4jk5kavy4?autoplay=1&rel=0&enablejsapi=1',
   },
   {
     id: 'yt-vid-SyyrwoCec1k',
@@ -60,7 +60,7 @@ export const STARTER_WEB_VIDEO_ESSAYS: ReadonlyArray<VideoEssayItem> = [
     publishedAt: '2014-03-27',
     description: "Mary Shelley's Gothic masterpiece, ambition, isolation, and creation themes.",
     thumbnailUrl: 'https://i.ytimg.com/vi/SyyrwoCec1k/hqdefault.jpg',
-    embedUrl: 'https://www.youtube-nocookie.com/embed/SyyrwoCec1k?autoplay=1&rel=0',
+    embedUrl: 'https://www.youtube-nocookie.com/embed/SyyrwoCec1k?autoplay=1&rel=0&enablejsapi=1',
   },
   {
     id: 'yt-vid-hRDjmyEvmBI',
@@ -70,7 +70,7 @@ export const STARTER_WEB_VIDEO_ESSAYS: ReadonlyArray<VideoEssayItem> = [
     publishedAt: '2014-04-03',
     description: 'Sympathy, narrative framing, and tragic consequences in Frankenstein.',
     thumbnailUrl: 'https://i.ytimg.com/vi/hRDjmyEvmBI/hqdefault.jpg',
-    embedUrl: 'https://www.youtube-nocookie.com/embed/hRDjmyEvmBI?autoplay=1&rel=0',
+    embedUrl: 'https://www.youtube-nocookie.com/embed/hRDjmyEvmBI?autoplay=1&rel=0&enablejsapi=1',
   },
 ];
 
@@ -81,7 +81,7 @@ export function buildOfficialYouTubeEmbedUrl(videoId: string): string {
   if (!YOUTUBE_VIDEO_ID_RE.test(videoId)) {
     throw new Error('Invalid YouTube video ID.');
   }
-  return `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0`;
+  return `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0&enablejsapi=1`;
 }
 
 export function loadSavedVideoChannels(): VideoChannelFeed[] {

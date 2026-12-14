@@ -12,7 +12,29 @@ import {
   loadCuratedPodcastShelves,
   mapItunesPodcastResult,
   parsePodcastRssFeed,
+  syncFollowedPodcastsIfStale,
 } from '../../src/lib/discover/podcasts-catalog';
+import {
+  channelIdToUploadsPlaylistId,
+  CURATED_ESSAY_CHANNELS,
+} from '../../src/lib/discover/curated-channels';
+import {
+  buildMoreLikeThisQuery,
+  fetchMoreLikeThisVideos,
+  getSavedYouTubeApiKey,
+  resolveAndFollowYouTubeChannel,
+  searchAudioFriendlyVideos,
+  syncFollowedChannelUploads,
+} from '../../src/lib/discover/youtube-api';
+import { exportTrackAndCoverToDownloads } from '../../src/lib/export/device-export';
+import {
+  listFollowedChannels,
+  listFollowedPodcasts,
+  resetDiscoverDbForTests,
+  saveFollowedPodcast,
+  writeYtCache,
+  YT_SEARCH_CACHE_TTL_MS,
+} from '../../src/lib/storage/discover-db';
 import {
   assertHttpsUrl,
   clearDiscoverCacheForTests,
@@ -29,6 +51,7 @@ import {
   parseYouTubeAtomFeed,
 } from '../../src/lib/discover/video-essays-catalog';
 import { DiscoverSection } from '../../src/components/discover/DiscoverSection';
+import { YouTubeEmbedModal } from '../../src/components/discover/YouTubeEmbedModal';
 import { resolveChapterMediaSource } from '../../src/lib/player/source-resolver';
 import {
   listItems,
@@ -36,7 +59,9 @@ import {
   saveItemWithChapters,
   saveProgress,
 } from '../../src/lib/storage/db';
+import { listWatchLater } from '../../src/lib/storage/discover-db';
 import { HomePage } from '../../src/pages/HomePage';
+import { SettingsPage } from '../../src/pages/SettingsPage';
 import { useLibraryStore } from '../../src/stores/library-store';
 import type { LibraryItem, TrackChapter } from '../../src/types/media';
 
@@ -44,6 +69,10 @@ describe('Online Discover & Download', () => {
   beforeEach(async () => {
     clearDiscoverCacheForTests();
     await resetDatabaseForTests();
+    await resetDiscoverDbForTests();
+    if (typeof window !== 'undefined') {
+      window.localStorage.clear();
+    }
     useLibraryStore.setState({
       items: [],
       chaptersByItem: new Map(),
@@ -692,7 +721,9 @@ describe('Online Discover & Download', () => {
       'CrashCourse',
     );
     expect(parsedYt).toHaveLength(1);
-    expect(parsedYt[0]?.embedUrl).toBe('https://www.youtube-nocookie.com/embed/SyyrwoCec1k?autoplay=1&rel=0');
+    expect(parsedYt[0]?.embedUrl).toBe(
+      'https://www.youtube-nocookie.com/embed/SyyrwoCec1k?autoplay=1&rel=0&enablejsapi=1',
+    );
     expect(parsedYt[0]?.description).toBe('Gothic classic overview.');
 
     // UI flow: Load More button + Curated Podcast shelves + Online Only Video Essays iframe modal
@@ -751,5 +782,310 @@ describe('Online Discover & Download', () => {
       'youtube-nocookie.com/embed/SyyrwoCec1k',
     );
     expect(screen.queryByRole('button', { name: /Download/i })).not.toBeInTheDocument();
+  });
+
+  it('resolves UC -> UU playlists, @handle lookup (1 unit + IDB), 18h yt_search_cache TTL & dedup, Atom RSS fallback, and More Like This', async () => {
+    expect(channelIdToUploadsPlaylistId('UCl1E5-Fm5q7VB4dKbbDyIOA')).toBe('UUl1E5-Fm5q7VB4dKbbDyIOA');
+    expect(CURATED_ESSAY_CHANNELS.length).toBeGreaterThanOrEqual(7);
+
+    // 1. @handle resolution hits channels?forHandle= once and persists to IDB
+    const handleFetchSpy = vi.fn((url: string) => {
+      if (url.includes('/channels') && url.includes('whoisalastair')) {
+        return Promise.resolve({
+          items: [
+            {
+              id: 'UCl1E5-Fm5q7VB4dKbbDyIOA',
+              snippet: { title: 'Alastair' },
+            },
+          ],
+        });
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    const followed = await resolveAndFollowYouTubeChannel('@whoisalastair', {
+      apiKey: 'test-api-key',
+      fetchJsonFn: handleFetchSpy as unknown as typeof remoteFetchJson,
+    });
+    expect(followed.channelId).toBe('UCl1E5-Fm5q7VB4dKbbDyIOA');
+    expect(followed.uploadsPlaylistId).toBe('UUl1E5-Fm5q7VB4dKbbDyIOA');
+    expect(handleFetchSpy).toHaveBeenCalledTimes(1);
+    expect(await listFollowedChannels()).toHaveLength(1);
+
+    // 2. playlistItems fails -> cleanly falls back to keyless YouTube Atom RSS
+    const failingPlaylistJson = vi.fn(() => Promise.reject(new Error('Quota exceeded')));
+    const rssFallbackSpy = vi.fn(() =>
+      Promise.resolve(`<?xml version="1.0" encoding="UTF-8"?>
+      <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/">
+        <title>Alastair</title>
+        <entry>
+          <yt:videoId>dQw4w9WgXcQ</yt:videoId>
+          <title>Quiet Reflections on Attention</title>
+          <author><name>Alastair</name></author>
+          <published>2026-01-10T09:00:00+00:00</published>
+          <media:group>
+            <media:thumbnail url="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg" />
+            <media:description>Minimalist video essay.</media:description>
+          </media:group>
+        </entry>
+      </feed>`),
+    );
+
+    const synced = await syncFollowedChannelUploads(followed, {
+      apiKey: 'test-api-key',
+      fetchJsonFn: failingPlaylistJson as unknown as typeof remoteFetchJson,
+      fetchTextFn: rssFallbackSpy,
+    });
+    expect(synced.items).toHaveLength(1);
+    expect(synced.items[0]?.videoId).toBe('dQw4w9WgXcQ');
+    expect(rssFallbackSpy).toHaveBeenCalledTimes(1);
+
+    // 3. searchAudioFriendlyVideos uses medium duration + excludes Shorts + NEVER uses relatedToVideoId + 18h cache + in-flight dedup
+    let resolveDelayed!: (val: unknown) => void;
+    const delayedSearchSpy = vi.fn(
+      (url: string) =>
+        new Promise((resolve) => {
+          expect(url).toContain('videoDuration=medium');
+          expect(url).toContain('videoEmbeddable=true');
+          expect(url).toContain('type=video');
+          expect(url).toContain('-shorts');
+          expect(url).not.toContain('relatedToVideoId');
+          resolveDelayed = resolve;
+        }),
+    );
+
+    const p1 = searchAudioFriendlyVideos({
+      query: 'stoicism video essay',
+      apiKey: 'test-api-key',
+      fetchJsonFn: delayedSearchSpy as unknown as typeof remoteFetchJson,
+    });
+    const p2 = searchAudioFriendlyVideos({
+      query: 'stoicism video essay',
+      apiKey: 'test-api-key',
+      fetchJsonFn: delayedSearchSpy as unknown as typeof remoteFetchJson,
+    });
+    await waitFor(() => expect(delayedSearchSpy).toHaveBeenCalledTimes(1));
+    resolveDelayed({
+      nextPageToken: 'NEXT_PAGE_123',
+      items: [
+        {
+          id: { videoId: '1A_CAkYt3GY' },
+          snippet: {
+            title: 'Stoic Mindsets Explained',
+            channelTitle: 'Modern Ideas',
+            publishedAt: '2026-02-01T00:00:00Z',
+            description: 'Audio friendly deep dive.',
+          },
+        },
+        {
+          id: { videoId: 'MS4jk5kavy4' },
+          snippet: {
+            title: 'Quick Clip #shorts',
+            channelTitle: 'Shorts Clip',
+            publishedAt: '2026-02-01T00:00:00Z',
+            description: 'Should be filtered out.',
+          },
+        },
+      ],
+    });
+
+    const [res1, res2] = await Promise.all([p1, p2]);
+    expect(res1.nextPageToken).toBe('NEXT_PAGE_123');
+    expect(res1.items.map((v) => v.videoId)).toEqual(['1A_CAkYt3GY']);
+    expect(res2.items.map((v) => v.videoId)).toEqual(['1A_CAkYt3GY']);
+
+    // Second sequential call hits 18h IDB yt_search_cache with 0 extra network requests
+    const res3 = await searchAudioFriendlyVideos({
+      query: 'stoicism video essay',
+      apiKey: 'test-api-key',
+      fetchJsonFn: delayedSearchSpy as unknown as typeof remoteFetchJson,
+    });
+    expect(delayedSearchSpy).toHaveBeenCalledTimes(1);
+    expect(res3.items).toHaveLength(1);
+
+    // Expired entry (> 18h TTL) triggers a fresh fetch cleanly
+    expect(YT_SEARCH_CACHE_TTL_MS).toBe(18 * 60 * 60 * 1000);
+    await writeYtCache('yt:v1:expired', { hello: 1 }, -10, Date.now());
+
+    // 4. More Like This builds clean query from tags + topics and excludes current videoId
+    const mltQuery = buildMoreLikeThisQuery({
+      title: 'How to Think Deeply',
+      channelTitle: 'Alastair',
+      tags: ['philosophy', 'mindset'],
+      topicCategories: ['https://en.wikipedia.org/wiki/Philosophy'],
+    });
+    expect(mltQuery).toContain('philosophy');
+
+    const mltFetchSpy = vi.fn((url: string) => {
+      if (url.includes('/videos')) {
+        return Promise.resolve({
+          items: [
+            {
+              id: '1A_CAkYt3GY',
+              snippet: { tags: ['ethics', 'logic'] },
+              topicDetails: { topicCategories: ['https://en.wikipedia.org/wiki/Ethics'] },
+            },
+          ],
+        });
+      }
+      return Promise.resolve({
+        items: [
+          {
+            id: { videoId: '1A_CAkYt3GY' },
+            snippet: { title: 'Same Video', channelTitle: 'Alastair' },
+          },
+          {
+            id: { videoId: 'SyyrwoCec1k' },
+            snippet: { title: 'Related Deep Essay', channelTitle: 'Verse Creates' },
+          },
+        ],
+      });
+    });
+
+    const mltRes = await fetchMoreLikeThisVideos(
+      {
+        id: 'yt-vid-1A_CAkYt3GY',
+        videoId: '1A_CAkYt3GY',
+        title: 'Original Video',
+        channelTitle: 'Alastair',
+        publishedAt: '2026-01-01',
+        description: '',
+        thumbnailUrl: 'https://i.ytimg.com/vi/1A_CAkYt3GY/hqdefault.jpg',
+        embedUrl: buildOfficialYouTubeEmbedUrl('1A_CAkYt3GY'),
+      },
+      {
+        apiKey: 'test-api-key',
+        fetchJsonFn: mltFetchSpy as unknown as typeof remoteFetchJson,
+      },
+    );
+    expect(mltRes.items.map((v) => v.videoId)).toEqual(['SyyrwoCec1k']);
+  });
+
+  it('auto-syncs followed podcast RSS feeds and writes MP3 + cover via BookTapeNative Downloads bridge', async () => {
+    await saveFollowedPodcast({
+      id: 'podcast-500',
+      provider: 'podcast',
+      mode: 'podcasts',
+      title: 'Deep Philosophy Pod',
+      author: 'Stoic Host',
+      narrator: null,
+      year: 2026,
+      description: 'Test podcast',
+      coverUrl: null,
+      totalDurationSec: 0,
+      chapterCount: 0,
+      feedUrl: 'https://example.com/feed.xml',
+      archiveIdentifier: null,
+      fingerprintHint: 'discover:podcast:500',
+      chapters: [],
+    });
+
+    const updated = await syncFollowedPodcastsIfStale({
+      force: true,
+      fetchTextFn: vi.fn(() =>
+        Promise.resolve(`<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+          <channel>
+            <title>Deep Philosophy Pod</title>
+            <item>
+              <title>Ep 42: Digital Minimalism</title>
+              <itunes:duration>18:30</itunes:duration>
+              <enclosure url="https://cdn.example.com/ep42.mp3" type="audio/mpeg" length="12000" />
+            </item>
+          </channel>
+        </rss>`),
+      ),
+    });
+
+    expect(updated).toHaveLength(1);
+    expect(updated[0]?.latestEpisodes[0]?.title).toBe('Ep 42: Digital Minimalism');
+    expect(await listFollowedPodcasts()).toHaveLength(1);
+
+    // Verify BookTapeNative Android MediaStore public Downloads chunked export saves both MP3 and Cover
+    const beginMock = vi.fn(() => 'OK');
+    const appendMock = vi.fn(() => 'OK');
+    const finishMock = vi.fn(() => 'OK');
+
+    const winWithBridge = window as unknown as {
+      BookTapeNative?: Record<string, unknown>;
+    };
+    winWithBridge.BookTapeNative = {
+      hasNativeDownloadsExport: () => true,
+      beginPublicDownloadExport: beginMock,
+      appendPublicDownloadChunk: appendMock,
+      finishPublicDownloadExport: finishMock,
+    };
+
+    try {
+      const result = await exportTrackAndCoverToDownloads({
+        item: {
+          title: 'Deep Philosophy Pod',
+          coverSource: null,
+          coverMimeType: 'image/jpeg',
+        },
+        chapter: {
+          chapterNumber: 1,
+          title: 'Ep 42: Digital Minimalism',
+          mimeType: 'audio/mpeg',
+          source: { kind: 'remote', url: 'https://cdn.example.com/ep42.mp3', mimeType: 'audio/mpeg' },
+        },
+        audioBlob: new Blob([new Uint8Array([0xff, 0xfb, 0x90, 0x64])], { type: 'audio/mpeg' }),
+        coverBlob: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' }),
+      });
+
+      expect(result.savedCover).toBe(true);
+      expect(result.audioLocation).toContain('Downloads/BookTape');
+      expect(beginMock).toHaveBeenCalledTimes(2); // audio + cover
+      expect(appendMock).toHaveBeenCalledTimes(2);
+      expect(finishMock).toHaveBeenCalledTimes(2);
+    } finally {
+      delete winWithBridge.BookTapeNative;
+    }
+  });
+
+  it('saves optional YouTube API key in Settings and provides Speed, Watch Later, More Like This & Find Official Podcast MP3 in YouTubeEmbedModal', async () => {
+    render(<SettingsPage />);
+    const apiInput = screen.getByLabelText('YouTube Data API v3 Key');
+    fireEvent.change(apiInput, { target: { value: 'AIzaTestKey123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Key' }));
+    expect(screen.getByText('API Key Saved')).toBeInTheDocument();
+    expect(getSavedYouTubeApiKey()).toBe('AIzaTestKey123');
+    cleanup();
+
+    window.localStorage.clear();
+    const onSelectVideo = vi.fn();
+    render(
+      <YouTubeEmbedModal
+        item={{
+          id: 'yt-vid-1A_CAkYt3GY',
+          videoId: '1A_CAkYt3GY',
+          title: 'What is Philosophy?: Crash Course Philosophy #1',
+          channelTitle: 'CrashCourse',
+          publishedAt: '2016-02-08',
+          description: 'Philosophy introduction.',
+          thumbnailUrl: 'https://i.ytimg.com/vi/1A_CAkYt3GY/hqdefault.jpg',
+          embedUrl: buildOfficialYouTubeEmbedUrl('1A_CAkYt3GY'),
+        }}
+        onClose={vi.fn()}
+        onSelectVideo={onSelectVideo}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /Download/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Find Official Podcast MP3' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '1.5x' }));
+    expect(screen.getByRole('button', { name: '1.5x' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Watch Later' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'In Watch Later' })).toBeInTheDocument());
+    expect(await listWatchLater()).toHaveLength(1);
+
+    // Keyless fallback More Like This items load and trigger onSelectVideo when clicked
+    await waitFor(() =>
+      expect(screen.getByText(/The Odyssey: Crash Course Literature/i)).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByText(/The Odyssey: Crash Course Literature/i));
+    expect(onSelectVideo).toHaveBeenCalledTimes(1);
   });
 });

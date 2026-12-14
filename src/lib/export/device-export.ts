@@ -1,6 +1,83 @@
 import { getExtension } from '../import/classifier';
+import { createSafeId } from '../storage/id';
 import { readOpfsFile } from '../storage/opfs-client';
-import { isLocalMediaSource, type TrackChapter } from '../../types/media';
+import { isLocalMediaSource, type LibraryItem, type TrackChapter } from '../../types/media';
+
+interface AndroidDownloadsBridge {
+  hasNativeDownloadsExport?: () => boolean;
+  beginPublicDownloadExport?: (id: string, fileName: string, mimeType: string) => string;
+  appendPublicDownloadChunk?: (id: string, base64Chunk: string) => string;
+  finishPublicDownloadExport?: (id: string, commit: boolean) => string;
+}
+
+const EXPORT_CHUNK_BYTES = 192 * 1024; // 192 KB chunk keeps WebView bridge memory flat
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  return btoa(binary);
+}
+
+export function hasAndroidPublicDownloadsExport(): boolean {
+  if (typeof window === 'undefined') return false;
+  const bridge = (window as Window & { BookTapeNative?: AndroidDownloadsBridge }).BookTapeNative;
+  try {
+    return Boolean(bridge?.hasNativeDownloadsExport?.());
+  } catch {
+    return false;
+  }
+}
+
+export async function saveBlobToPublicDownloads(
+  blob: Blob,
+  fileName: string,
+  mimeType: string,
+): Promise<{ method: 'android_downloads' | 'browser_download'; location: string }> {
+  const bridge =
+    typeof window !== 'undefined'
+      ? (window as Window & { BookTapeNative?: AndroidDownloadsBridge }).BookTapeNative
+      : undefined;
+
+  if (bridge?.hasNativeDownloadsExport?.() && bridge.beginPublicDownloadExport) {
+    const exportId = `exp_${createSafeId()}`;
+    const startRes = bridge.beginPublicDownloadExport(exportId, fileName, mimeType);
+    if (!startRes.startsWith('OK')) {
+      throw new Error(startRes.replace(/^ERR:/, '') || 'Failed starting Android Downloads export.');
+    }
+
+    try {
+      for (let offset = 0; offset < blob.size; offset += EXPORT_CHUNK_BYTES) {
+        const slice = blob.slice(offset, Math.min(blob.size, offset + EXPORT_CHUNK_BYTES));
+        const buf = new Uint8Array(await slice.arrayBuffer());
+        const chunkRes = bridge.appendPublicDownloadChunk?.(exportId, bytesToBase64(buf)) ?? 'ERR';
+        if (!chunkRes.startsWith('OK')) {
+          throw new Error(chunkRes.replace(/^ERR:/, '') || 'Failed writing chunk to Downloads.');
+        }
+      }
+      const doneRes = bridge.finishPublicDownloadExport?.(exportId, true) ?? 'ERR';
+      if (!doneRes.startsWith('OK')) {
+        throw new Error(doneRes.replace(/^ERR:/, '') || 'Failed finalizing Android download.');
+      }
+      return {
+        method: 'android_downloads',
+        location: `Downloads/BookTape/${fileName}`,
+      };
+    } catch (err) {
+      bridge.finishPublicDownloadExport?.(exportId, false);
+      throw err;
+    }
+  }
+
+  const file = new File([blob], fileName, { type: mimeType });
+  await deliverFileToDevice(file);
+  return {
+    method: 'browser_download',
+    location: fileName,
+  };
+}
 
 export interface ExportDeliveryDeps {
   isIosDevice?: boolean;
@@ -100,6 +177,91 @@ export async function exportChapterToDevice(
   const ext = getExtension(extSourcePath) || MIME_TO_EXT[chapter.mimeType.toLowerCase()] || '.mp3';
   const fileName = `${String(chapter.chapterNumber).padStart(2, '0')} - ${sanitizeExportFilename(chapter.title)}${ext}`;
   const namedFile = new File([blob], fileName, { type: chapter.mimeType });
+  if (hasAndroidPublicDownloadsExport()) {
+    await saveBlobToPublicDownloads(namedFile, fileName, chapter.mimeType);
+    return { method: 'download', file: namedFile };
+  }
   const method = await deliverFileToDevice(namedFile);
   return { method, file: namedFile };
+}
+
+export async function exportTrackAndCoverToDownloads(params: {
+  item: Pick<LibraryItem, 'title' | 'coverSource' | 'coverMimeType'>;
+  chapter: Pick<TrackChapter, 'chapterNumber' | 'title' | 'mimeType' | 'source'>;
+  audioBlob?: Blob;
+  coverBlob?: Blob | null;
+}): Promise<{ audioLocation: string; savedCover: boolean }> {
+  const { item, chapter } = params;
+  let audioBlob = params.audioBlob;
+  let extSourcePath = '';
+
+  if (!audioBlob) {
+    if (isLocalMediaSource(chapter.source)) {
+      audioBlob = await readOpfsFile(
+        chapter.source.path,
+        chapter.source.mimeType ?? chapter.mimeType,
+      );
+      extSourcePath = chapter.source.path;
+    } else if (chapter.source.kind === 'remote' && chapter.source.url.includes('/_capacitor_')) {
+      const response = await fetch(chapter.source.url);
+      if (!response.ok) {
+        throw new Error(`Unable to read local track (${response.status}).`);
+      }
+      audioBlob = await response.blob();
+      extSourcePath = decodeURIComponent(chapter.source.url.split('?')[0] ?? '');
+    } else {
+      throw new Error('Only locally downloaded tracks or stream-fetched blobs can be exported.');
+    }
+  }
+
+  const ext = getExtension(extSourcePath) || MIME_TO_EXT[chapter.mimeType.toLowerCase()] || '.mp3';
+  const baseTitle = `${sanitizeExportFilename(item.title)} - ${String(chapter.chapterNumber).padStart(2, '0')} - ${sanitizeExportFilename(chapter.title)}`;
+  const audioFileName = `${baseTitle}${ext}`;
+  const audioResult = await saveBlobToPublicDownloads(
+    audioBlob,
+    audioFileName,
+    chapter.mimeType || 'audio/mpeg',
+  );
+
+  let savedCover = false;
+  let coverBlob = params.coverBlob ?? null;
+  if (!coverBlob && item.coverSource) {
+    try {
+      if (isLocalMediaSource(item.coverSource)) {
+        coverBlob = await readOpfsFile(
+          item.coverSource.path,
+          item.coverSource.mimeType ?? item.coverMimeType ?? 'image/jpeg',
+        );
+      } else if (item.coverSource.kind === 'remote') {
+        const res = await fetch(item.coverSource.url);
+        if (res.ok) coverBlob = await res.blob();
+      }
+    } catch {
+      coverBlob = null;
+    }
+  }
+
+  if (coverBlob && coverBlob.size > 0) {
+    try {
+      const coverMime = coverBlob.type || item.coverMimeType || 'image/jpeg';
+      const coverExt = coverMime.includes('png')
+        ? '.png'
+        : coverMime.includes('webp')
+          ? '.webp'
+          : '.jpg';
+      await saveBlobToPublicDownloads(
+        coverBlob,
+        `${sanitizeExportFilename(item.title)} - Cover${coverExt}`,
+        coverMime,
+      );
+      savedCover = true;
+    } catch {
+      savedCover = false;
+    }
+  }
+
+  return {
+    audioLocation: audioResult.location,
+    savedCover,
+  };
 }

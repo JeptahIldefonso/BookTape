@@ -5,7 +5,12 @@ import { PlayerChrome } from './components/player/PlayerChrome';
 import { PlayerProvider } from './components/player/PlayerProvider';
 import { PwaUpdateToast } from './components/pwa/PwaUpdateToast';
 import { StorageWarningBanner } from './components/storage/StorageWarningBanner';
-import { deliverFileToDevice, exportChapterToDevice } from './lib/export/device-export';
+import {
+  deliverFileToDevice,
+  exportChapterToDevice,
+  exportTrackAndCoverToDownloads,
+  hasAndroidPublicDownloadsExport,
+} from './lib/export/device-export';
 import { acquireScreenWakeLock } from './lib/import/wake-lock';
 import {
   detectStorageCapabilities,
@@ -152,12 +157,25 @@ export function App() {
     }
   }
 
-  async function handleExportChapter(chapter: TrackChapter) {
+  async function handleExportChapter(item: LibraryItem, chapter: TrackChapter) {
     if (exportingRef.current) return;
     exportingRef.current = true;
     setReadyExportFile(null);
     setExportNotice(`Preparing ${chapter.title}…`);
     try {
+      const isIos =
+        typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (hasAndroidPublicDownloadsExport() || !isIos) {
+        const { audioLocation, savedCover } = await exportTrackAndCoverToDownloads({
+          item,
+          chapter,
+        });
+        setExportNotice(
+          `Saved ${chapter.title}${savedCover ? ' + cover' : ''} to ${audioLocation}.`,
+        );
+        return;
+      }
+
       const { method, file } = await exportChapterToDevice(chapter);
       if (method === 'needs_tap') {
         setReadyExportFile(file);
@@ -230,7 +248,7 @@ export function App() {
             onBack={() => setSelectedBookId(null)}
             onPlayBook={handlePlayBook}
             onExportBookZip={(item) => void handleExportBookZip(item)}
-            onExportChapter={(_item, ch) => void handleExportChapter(ch)}
+            onExportChapter={(item, ch) => void handleExportChapter(item, ch)}
           />
         ) : activeTab === 'discover' ? (
           <DiscoverPage

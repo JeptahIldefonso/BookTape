@@ -471,8 +471,9 @@ export function BookDetailPage({
                       <button
                         type="button"
                         onClick={() => onExportChapter(item, chapter)}
-                        aria-label={`Export ${chapter.title}`}
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-text-secondary opacity-70 hover:bg-tint-strong hover:text-text-primary hover:opacity-100"
+                        aria-label={`Save ${chapter.title} to Downloads`}
+                        title="Save MP3 + Cover to Downloads"
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-text-secondary opacity-80 hover:bg-tint-strong hover:text-accent hover:opacity-100"
                       >
                         <Download className="h-4 w-4" aria-hidden="true" />
                       </button>

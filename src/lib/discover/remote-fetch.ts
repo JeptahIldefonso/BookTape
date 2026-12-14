@@ -67,6 +67,7 @@ const PROXY_ALLOWED_HOSTS = new Set([
   'itunes.apple.com',
   'youtube.com',
   'www.youtube.com',
+  'www.googleapis.com',
 ]);
 
 const memoryTextCache = new Map<string, { expiresAt: number; value: string }>();

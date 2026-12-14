@@ -1,3 +1,8 @@
+import {
+  listFollowedPodcasts,
+  updateFollowedPodcastRecord,
+  type FollowedPodcastRecord,
+} from '../storage/discover-db';
 import { parsePlaytimeSeconds } from './audiobooks-catalog';
 import {
   assertHttpsUrl,
@@ -323,4 +328,83 @@ export class PodcastCatalogProvider implements CatalogProvider {
       chapters: parsed.episodes,
     };
   }
+}
+
+export const PODCAST_AUTO_SYNC_INTERVAL_MS = 30 * 60 * 1000;
+
+export function followedPodcastToCatalogItem(record: FollowedPodcastRecord): DiscoverCatalogItem {
+  const totalDurationSec = record.latestEpisodes.reduce((sum, ep) => sum + ep.durationSec, 0);
+  return {
+    id: record.id,
+    provider: 'podcast',
+    mode: 'podcasts',
+    title: record.title,
+    author: record.author,
+    narrator: null,
+    year: null,
+    description: `${record.latestEpisodes.length} latest synced episode${record.latestEpisodes.length === 1 ? '' : 's'}`,
+    coverUrl: record.coverUrl,
+    totalDurationSec,
+    chapterCount: record.latestEpisodes.length,
+    feedUrl: record.feedUrl,
+    archiveIdentifier: null,
+    fingerprintHint: `discover:${record.id}`,
+    chapters: record.latestEpisodes,
+  };
+}
+
+export async function syncFollowedPodcastsIfStale(
+  options: {
+    fetchTextFn?: typeof remoteFetchText;
+    force?: boolean;
+    signal?: AbortSignal;
+    now?: number;
+  } = {},
+): Promise<FollowedPodcastRecord[]> {
+  const records = await listFollowedPodcasts();
+  if (records.length === 0) return [];
+  if (!options.force && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return records;
+  }
+
+  const now = options.now ?? Date.now();
+  const fetchText = options.fetchTextFn ?? remoteFetchText;
+
+  const updatedRecords = await Promise.all(
+    records.map(async (record): Promise<FollowedPodcastRecord> => {
+      const safeFeed = safeHttps(record.feedUrl);
+      if (!safeFeed) return record;
+
+      const isStale =
+        options.force ||
+        !record.lastSyncedAt ||
+        now - record.lastSyncedAt >= PODCAST_AUTO_SYNC_INTERVAL_MS;
+      if (!isStale) return record;
+
+      try {
+        const xmlText = await fetchText(safeFeed, {
+          ttlMs: PODCAST_SEARCH_CACHE_TTL_MS,
+          skipCache: Boolean(options.force),
+          signal: options.signal,
+        });
+        const parsed = parsePodcastRssFeed(xmlText, record.author);
+        const latestEpisodes = parsed.episodes.slice(0, 12);
+        const prevTopUrl = record.latestEpisodes[0]?.streamUrl;
+        const nextTopUrl = latestEpisodes[0]?.streamUrl;
+
+        const nextRecord: FollowedPodcastRecord = {
+          ...record,
+          latestEpisodes,
+          lastSyncedAt: now,
+          updatedAt: prevTopUrl !== nextTopUrl ? now : record.updatedAt,
+        };
+        await updateFollowedPodcastRecord(nextRecord);
+        return nextRecord;
+      } catch {
+        return record;
+      }
+    }),
+  );
+
+  return updatedRecords.sort((a, b) => b.updatedAt - a.updatedAt);
 }

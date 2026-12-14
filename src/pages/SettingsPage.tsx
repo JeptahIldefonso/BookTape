@@ -4,6 +4,7 @@ import {
   FolderOpen,
   FolderSearch,
   HardDrive,
+  KeyRound,
   Loader2,
   Palette,
   ShieldCheck,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ThemeToggle } from '../components/theme/ThemeToggle';
+import { getSavedYouTubeApiKey, saveYouTubeApiKey } from '../lib/discover/youtube-api';
 import {
   hasNativeAndroidMediaBridge,
   importNativeScannedTracks,
@@ -46,6 +48,9 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
   const [scanSummary, setScanSummary] = useState<string | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
   const [lastAddedCount, setLastAddedCount] = useState(0);
+  const [ytApiKeyInput, setYtApiKeyInput] = useState(() => getSavedYouTubeApiKey());
+  const [hasYtApiKey, setHasYtApiKey] = useState(() => Boolean(getSavedYouTubeApiKey()));
+  const [ytKeySavedNotice, setYtKeySavedNotice] = useState<string | null>(null);
   const hasNativeBridge = hasNativeAndroidMediaBridge();
 
   async function runNativeScanner(runner: () => Promise<NativeScanResult>) {
@@ -288,6 +293,79 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
               <span>Install BookTape App</span>
             </button>
           ) : null}
+        </div>
+      </div>
+
+      {/* Optional YouTube Data API v3 Key */}
+      <div className="rounded-2xl border border-line bg-surface p-5">
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint text-accent">
+            <KeyRound className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-text-primary">
+                YouTube Discovery API Key (Optional)
+              </h2>
+              <span className="inline-flex items-center rounded-full bg-tint px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                {hasYtApiKey ? 'API Key Saved' : 'Keyless RSS Mode'}
+              </span>
+            </div>
+            <p className="text-xs text-text-secondary">
+              Optional YouTube Data API v3 key enables global topic search, @handle resolution,
+              and endless &ldquo;More Like This&rdquo; video essay discovery with an 18-hour
+              IndexedDB quota cache. Leave blank to use keyless YouTube Atom RSS feeds.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <input
+                type="password"
+                aria-label="YouTube Data API v3 Key"
+                value={ytApiKeyInput}
+                onChange={(e) => {
+                  setYtApiKeyInput(e.target.value);
+                  setYtKeySavedNotice(null);
+                }}
+                placeholder="Paste YouTube Data API v3 key (optional)"
+                className="min-h-11 min-w-0 flex-1 rounded-full border border-line bg-canvas px-4 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none sm:max-w-sm"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const trimmed = ytApiKeyInput.trim();
+                  saveYouTubeApiKey(trimmed);
+                  setYtApiKeyInput(trimmed);
+                  setHasYtApiKey(Boolean(trimmed));
+                  setYtKeySavedNotice(
+                    trimmed
+                      ? 'YouTube API key saved locally in this browser.'
+                      : 'API key cleared — keyless RSS mode active.',
+                  );
+                }}
+                className="min-h-11 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
+              >
+                Save Key
+              </button>
+              {hasYtApiKey ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveYouTubeApiKey('');
+                    setYtApiKeyInput('');
+                    setHasYtApiKey(false);
+                    setYtKeySavedNotice('API key removed — keyless RSS mode active.');
+                  }}
+                  className="min-h-11 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-text-primary transition hover:bg-tint-strong"
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+            {ytKeySavedNotice ? (
+              <p role="status" className="text-xs font-medium text-accent">
+                {ytKeySavedNotice}
+              </p>
+            ) : null}
+          </div>
         </div>
       </div>
 

@@ -15,10 +15,16 @@ import {
   LibriVoxCatalogProvider,
 } from '../../lib/discover/audiobooks-catalog';
 import {
+  followedPodcastToCatalogItem,
   loadCuratedPodcastShelves,
   PodcastCatalogProvider,
   sortCatalogItems,
+  syncFollowedPodcastsIfStale,
 } from '../../lib/discover/podcasts-catalog';
+import {
+  VIDEO_DISCOVERY_PRESETS,
+  type VideoDiscoveryPresetId,
+} from '../../lib/discover/curated-channels';
 import {
   DISCOVER_SORT_OPTIONS,
   DISCOVER_TOPICS,
@@ -32,11 +38,23 @@ import {
   type VideoEssayItem,
 } from '../../lib/discover/types';
 import {
+  ensureCuratedChannelsSeeded,
+  hasYouTubeApiAccess,
+  resolveAndFollowYouTubeChannel,
+  searchAudioFriendlyVideos,
+  syncAllFollowedChannels,
+  unfollowYouTubeChannel,
+} from '../../lib/discover/youtube-api';
+import {
   loadSavedVideoChannels,
-  loadVideoEssaysFromChannels,
   normalizeChannelFeedInput,
   saveVideoChannels,
 } from '../../lib/discover/video-essays-catalog';
+import {
+  listWatchLater,
+  type FollowedChannelRecord,
+  type FollowedPodcastRecord,
+} from '../../lib/storage/discover-db';
 import { formatDurationHuman, type CategoryFilter } from '../../lib/library/filters';
 import type { LibraryItem } from '../../types/media';
 import { GenreCoverFallback } from '../library/BookCover';
@@ -106,7 +124,7 @@ export function DiscoverSection({
   audiobookProvider = defaultAudiobookProvider,
   podcastProvider = defaultPodcastProvider,
   curatedShelvesLoader = loadCuratedPodcastShelves,
-  videoEssaysLoader = loadVideoEssaysFromChannels,
+  videoEssaysLoader,
   expandAllByDefault = false,
 }: DiscoverSectionProps) {
   const [modeOverride, setModeOverride] = useState<{
@@ -129,24 +147,32 @@ export function DiscoverSection({
   } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
-  // Curated Podcast Shelves state
+  // Curated + Followed Podcast Shelves state
   const [podcastShelvesState, setPodcastShelvesState] = useState<{
     key: string;
     shelves: PodcastShelf[];
     error: string | null;
   } | null>(null);
+  const [followedPodcasts, setFollowedPodcasts] = useState<FollowedPodcastRecord[]>([]);
+  const [podcastFollowNonce, setPodcastFollowNonce] = useState(0);
 
-  // Video Essays (YouTube Channel RSS + Editable Feed list) state
+  // Video Essays (Followed Channels + Audio-Friendly Presets + Global YouTube Search)
+  const [videoPreset, setVideoPreset] = useState<VideoDiscoveryPresetId>('followed');
   const [videoChannels, setVideoChannels] = useState<VideoChannelFeed[]>(() =>
     loadSavedVideoChannels(),
   );
+  const [followedChannels, setFollowedChannels] = useState<FollowedChannelRecord[]>([]);
+  const [channelActionNonce, setChannelActionNonce] = useState(0);
   const [showAddChannel, setShowAddChannel] = useState(false);
   const [channelInput, setChannelInput] = useState('');
   const [channelNameInput, setChannelNameInput] = useState('');
+  const [addingChannel, setAddingChannel] = useState(false);
   const [channelError, setChannelError] = useState<string | null>(null);
+  const [loadingMoreVideos, setLoadingMoreVideos] = useState(false);
   const [videoState, setVideoState] = useState<{
     key: string;
     items: VideoEssayItem[];
+    nextPageToken: string | null;
     usedCuratedFallback: boolean;
     error: string | null;
   } | null>(null);
@@ -160,7 +186,7 @@ export function DiscoverSection({
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedQuery(queryInput);
-    }, 450);
+    }, 500);
     return () => clearTimeout(timer);
   }, [queryInput]);
 
@@ -174,7 +200,9 @@ export function DiscoverSection({
 
   const audiobookRequestKey = `${mode}:${topic}:${sortOrder}:${trimmedQuery}:${retryToken}`;
   const podcastShelvesKey = `shelves:${sortOrder}:${retryToken}`;
-  const videoKey = `videos:${videoChannels.map((c) => c.feedUrl).join('|')}:${retryToken}`;
+  const videoKey = videoEssaysLoader
+    ? `legacy-videos:${videoChannels.map((c) => c.feedUrl).join('|')}:${retryToken}`
+    : `yt:${trimmedQuery ? 'search' : videoPreset}:${trimmedQuery}:${channelActionNonce}:${retryToken}`;
 
   // Fetch Audiobooks (or live Podcast search results) page 1 cleanly
   useEffect(() => {
@@ -230,6 +258,20 @@ export function DiscoverSection({
     trimmedQuery,
   ]);
 
+  // Auto-sync followed Podcast RSS feeds on Podcasts open / refresh
+  useEffect(() => {
+    if (!online || activeCategory === 'music' || mode !== 'podcasts' || trimmedQuery) return;
+    const controller = new AbortController();
+    void syncFollowedPodcastsIfStale({ signal: controller.signal })
+      .then((records) => {
+        if (!controller.signal.aborted) {
+          setFollowedPodcasts(records);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [activeCategory, mode, online, podcastFollowNonce, trimmedQuery]);
+
   // Fetch curated offline-downloadable Podcast shelves when browsing Podcasts without search query
   useEffect(() => {
     if (!online || activeCategory === 'music' || mode !== 'podcasts' || trimmedQuery) return;
@@ -256,17 +298,89 @@ export function DiscoverSection({
     };
   }, [activeCategory, curatedShelvesLoader, mode, online, podcastShelvesKey, sortOrder, trimmedQuery]);
 
-  // Load YouTube Channel RSS Video Essays (Online Only)
+  // Load Video Essays: either injected test loader OR live Followed Channels + Topic Presets + Search
   useEffect(() => {
     if (!online || activeCategory === 'music' || mode !== 'video_essays') return;
 
     const controller = new AbortController();
-    void videoEssaysLoader(videoChannels, { signal: controller.signal })
+    if (videoEssaysLoader) {
+      void videoEssaysLoader(videoChannels, { signal: controller.signal })
+        .then((res) => {
+          if (!controller.signal.aborted) {
+            setVideoState({
+              key: videoKey,
+              items: res.items,
+              nextPageToken: null,
+              usedCuratedFallback: res.usedCuratedFallback,
+              error: null,
+            });
+          }
+        })
+        .catch((err: unknown) => {
+          if (!controller.signal.aborted) {
+            setVideoState({
+              key: videoKey,
+              items: [],
+              nextPageToken: null,
+              usedCuratedFallback: false,
+              error: err instanceof Error ? err.message : 'Unable to load YouTube Channel RSS feeds.',
+            });
+          }
+        });
+      return () => {
+        controller.abort();
+      };
+    }
+
+    const loadModernVideoFeed = async () => {
+      if (!trimmedQuery && videoPreset === 'watch_later') {
+        const savedList = await listWatchLater();
+        return {
+          items: savedList,
+          nextPageToken: null,
+          usedCuratedFallback: false,
+        };
+      }
+
+      const seededChannels = await ensureCuratedChannelsSeeded();
+      if (!controller.signal.aborted) {
+        setFollowedChannels(seededChannels);
+      }
+
+      if (!trimmedQuery && videoPreset === 'followed') {
+        const synced = await syncAllFollowedChannels(seededChannels, {
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setFollowedChannels(synced.channels);
+        }
+        return {
+          items: synced.items,
+          nextPageToken: null,
+          usedCuratedFallback: synced.usedCuratedFallback,
+        };
+      }
+
+      const searched = await searchAudioFriendlyVideos({
+        query: trimmedQuery || undefined,
+        presetId: trimmedQuery ? undefined : videoPreset,
+        duration: 'medium',
+        signal: controller.signal,
+      });
+      return {
+        items: searched.items,
+        nextPageToken: searched.nextPageToken,
+        usedCuratedFallback: searched.usedKeylessFallback,
+      };
+    };
+
+    void loadModernVideoFeed()
       .then((res) => {
         if (!controller.signal.aborted) {
           setVideoState({
             key: videoKey,
             items: res.items,
+            nextPageToken: res.nextPageToken,
             usedCuratedFallback: res.usedCuratedFallback,
             error: null,
           });
@@ -277,8 +391,9 @@ export function DiscoverSection({
           setVideoState({
             key: videoKey,
             items: [],
+            nextPageToken: null,
             usedCuratedFallback: false,
-            error: err instanceof Error ? err.message : 'Unable to load YouTube Channel RSS feeds.',
+            error: err instanceof Error ? err.message : 'Unable to load Video Essays.',
           });
         }
       });
@@ -286,7 +401,7 @@ export function DiscoverSection({
     return () => {
       controller.abort();
     };
-  }, [activeCategory, mode, online, videoChannels, videoEssaysLoader, videoKey]);
+  }, [activeCategory, mode, online, trimmedQuery, videoChannels, videoEssaysLoader, videoKey, videoPreset]);
 
   // Hide all online Discover shelves cleanly when offline
   if (!online || activeCategory === 'music') {
@@ -334,30 +449,82 @@ export function DiscoverSection({
     }
   }
 
-  function handleAddChannelSubmit(e: FormEvent) {
+  async function handleAddChannelSubmit(e: FormEvent) {
     e.preventDefault();
     setChannelError(null);
-    try {
-      const feed = normalizeChannelFeedInput(channelInput, channelNameInput);
-      if (videoChannels.some((c) => c.feedUrl === feed.feedUrl)) {
-        setChannelError('That channel feed is already in your list.');
-        return;
+    if (videoEssaysLoader) {
+      try {
+        const feed = normalizeChannelFeedInput(channelInput, channelNameInput);
+        if (videoChannels.some((c) => c.feedUrl === feed.feedUrl)) {
+          setChannelError('That channel feed is already in your list.');
+          return;
+        }
+        const next = [...videoChannels, feed];
+        setVideoChannels(next);
+        saveVideoChannels(next);
+        setChannelInput('');
+        setChannelNameInput('');
+        setShowAddChannel(false);
+      } catch (err) {
+        setChannelError(err instanceof Error ? err.message : 'Invalid channel or RSS URL.');
       }
-      const next = [...videoChannels, feed];
-      setVideoChannels(next);
-      saveVideoChannels(next);
+      return;
+    }
+
+    setAddingChannel(true);
+    try {
+      await resolveAndFollowYouTubeChannel(channelInput, {
+        customTitle: channelNameInput,
+      });
       setChannelInput('');
       setChannelNameInput('');
       setShowAddChannel(false);
+      setChannelActionNonce((n) => n + 1);
     } catch (err) {
-      setChannelError(err instanceof Error ? err.message : 'Invalid channel or RSS URL.');
+      setChannelError(
+        err instanceof Error ? err.message : 'Enter a valid YouTube @handle, URL, or channel ID.',
+      );
+    } finally {
+      setAddingChannel(false);
     }
   }
 
-  function handleRemoveChannel(channelId: string) {
-    const next = videoChannels.filter((c) => c.id !== channelId);
-    setVideoChannels(next);
-    saveVideoChannels(next);
+  async function handleRemoveChannel(channelId: string) {
+    if (videoEssaysLoader) {
+      const next = videoChannels.filter((c) => c.id !== channelId);
+      setVideoChannels(next);
+      saveVideoChannels(next);
+      return;
+    }
+    const next = await unfollowYouTubeChannel(channelId);
+    setFollowedChannels(next);
+    setChannelActionNonce((n) => n + 1);
+  }
+
+  async function handleLoadMoreVideos() {
+    if (!videoState?.nextPageToken || loadingMoreVideos || videoEssaysLoader) return;
+    setLoadingMoreVideos(true);
+    try {
+      const nextRes = await searchAudioFriendlyVideos({
+        query: trimmedQuery || undefined,
+        presetId: trimmedQuery ? undefined : videoPreset,
+        duration: 'medium',
+        pageToken: videoState.nextPageToken,
+      });
+      setVideoState((prev) => {
+        if (!prev || prev.key !== videoKey) return prev;
+        const merged = Array.from(
+          new Map([...prev.items, ...nextRes.items].map((v) => [v.videoId, v])).values(),
+        );
+        return {
+          ...prev,
+          items: merged,
+          nextPageToken: nextRes.nextPageToken,
+        };
+      });
+    } finally {
+      setLoadingMoreVideos(false);
+    }
   }
 
   const isPagedLoading = pagedState?.key !== audiobookRequestKey;
@@ -373,13 +540,24 @@ export function DiscoverSection({
 
   const isVideoLoading = videoState?.key !== videoKey;
   const rawVideos = videoState?.key === videoKey ? videoState.items : [];
-  const filteredVideos = trimmedQuery
-    ? rawVideos.filter(
-        (v) =>
-          v.title.toLowerCase().includes(trimmedQuery.toLowerCase()) ||
-          v.channelTitle.toLowerCase().includes(trimmedQuery.toLowerCase()),
-      )
-    : rawVideos;
+  const videoNextPageToken = videoState?.key === videoKey ? videoState.nextPageToken : null;
+  const filteredVideos =
+    trimmedQuery && !videoEssaysLoader && !hasYouTubeApiAccess()
+      ? rawVideos.filter(
+          (v) =>
+            v.title.toLowerCase().includes(trimmedQuery.toLowerCase()) ||
+            v.channelTitle.toLowerCase().includes(trimmedQuery.toLowerCase()),
+        )
+      : trimmedQuery && videoEssaysLoader
+        ? rawVideos.filter(
+            (v) =>
+              v.title.toLowerCase().includes(trimmedQuery.toLowerCase()) ||
+              v.channelTitle.toLowerCase().includes(trimmedQuery.toLowerCase()),
+          )
+        : rawVideos;
+  const displayedChannels: ReadonlyArray<{ id: string; title: string }> = videoEssaysLoader
+    ? videoChannels
+    : followedChannels;
 
   const showSpotlight =
     mode === 'audiobooks' &&
@@ -752,6 +930,24 @@ export function DiscoverSection({
           </div>
         ) : (
           <div className="space-y-6">
+            {followedPodcasts.length > 0 ? (
+              <div className="space-y-2.5">
+                <div>
+                  <h3 className="text-base font-bold tracking-tight text-text-primary md:text-lg">
+                    Following Podcasts · Auto-Synced RSS
+                  </h3>
+                  <p className="text-[11px] text-text-secondary">
+                    Latest episodes automatically refreshed when online
+                  </p>
+                </div>
+                <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-6 xl:grid-cols-8 md:overflow-visible">
+                  {followedPodcasts.map((fp) =>
+                    renderCatalogCard(followedPodcastToCatalogItem(fp), true),
+                  )}
+                </div>
+              </div>
+            ) : null}
+
             {podcastShelves.map((shelf) => (
               <div key={shelf.id} className="space-y-2.5">
                 <div>
@@ -769,7 +965,7 @@ export function DiscoverSection({
         )
       ) : null}
 
-      {/* MODE 3: VIDEO ESSAYS (ONLINE ONLY via YouTube Channel RSS + Official IFrame Embed) */}
+      {/* MODE 3: VIDEO ESSAYS (ONLINE ONLY: Followed Channels + Global Audio-Friendly Search + Watch Later) */}
       {mode === 'video_essays' ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5">
@@ -779,7 +975,9 @@ export function DiscoverSection({
                 <span>Online Only</span>
               </span>
               <span className="text-xs text-text-secondary">
-                Video essays via YouTube Channel RSS · plays inside official YouTube player
+                {hasYouTubeApiAccess()
+                  ? 'YouTube Data API v3 (18h Cached) + Followed RSS · plays in official player'
+                  : 'Atom RSS · Keyless Mode (add optional API key in Settings for unlimited search)'}
               </span>
             </div>
 
@@ -792,21 +990,52 @@ export function DiscoverSection({
               className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-canvas px-3.5 text-xs font-semibold text-text-primary hover:bg-tint-strong md:min-h-8"
             >
               <Plus className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-              <span>Add Channel / RSS Feed</span>
+              <span>+ Follow Channel</span>
             </button>
           </div>
 
+          {!videoEssaysLoader ? (
+            <div
+              role="group"
+              aria-label="Video essay discovery presets"
+              className="flex flex-wrap gap-1.5"
+            >
+              {VIDEO_DISCOVERY_PRESETS.map((preset) => {
+                const active = videoPreset === preset.id && !trimmedQuery;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setQueryInput('');
+                      setDebouncedQuery('');
+                      setVideoPreset(preset.id);
+                    }}
+                    className={`min-h-11 rounded-full px-3.5 text-xs font-medium transition-colors md:min-h-8 ${
+                      active
+                        ? 'bg-accent font-semibold text-on-accent'
+                        : 'border border-line bg-surface text-text-secondary hover:bg-tint-strong hover:text-text-primary'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
           {showAddChannel ? (
             <form
-              onSubmit={handleAddChannelSubmit}
+              onSubmit={(e) => void handleAddChannelSubmit(e)}
               className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3.5 sm:flex-row sm:items-center"
             >
               <input
                 type="text"
-                aria-label="YouTube Channel ID or RSS feed URL"
+                aria-label="YouTube handle, channel ID, or URL"
                 value={channelInput}
                 onChange={(e) => setChannelInput(e.target.value)}
-                placeholder="Paste channel_id (UC...) or https://www.youtube.com/feeds/videos.xml?channel_id=..."
+                placeholder="Paste @handle (e.g. @whoisalastair), UC... channel ID, or YouTube URL"
                 className="min-h-11 flex-1 rounded-lg border border-line bg-canvas px-3 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none md:min-h-9"
               />
               <input
@@ -819,9 +1048,10 @@ export function DiscoverSection({
               />
               <button
                 type="submit"
-                className="min-h-11 shrink-0 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent hover:bg-accent-hover md:min-h-9"
+                disabled={addingChannel}
+                className="min-h-11 shrink-0 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50 md:min-h-9"
               >
-                Save Feed
+                {addingChannel ? 'Adding…' : 'Follow Channel'}
               </button>
             </form>
           ) : null}
@@ -832,10 +1062,10 @@ export function DiscoverSection({
             </p>
           ) : null}
 
-          {/* Editable Channel Feed Chips */}
-          {videoChannels.length > 0 ? (
+          {/* Followed Channel Chips */}
+          {displayedChannels.length > 0 && (videoEssaysLoader || videoPreset === 'followed') ? (
             <div className="flex flex-wrap gap-1.5">
-              {videoChannels.map((ch) => (
+              {displayedChannels.map((ch) => (
                 <span
                   key={ch.id}
                   className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-line bg-surface pl-3 pr-1.5 text-[11px] font-medium text-text-secondary"
@@ -843,7 +1073,7 @@ export function DiscoverSection({
                   <span>{ch.title}</span>
                   <button
                     type="button"
-                    onClick={() => handleRemoveChannel(ch.id)}
+                    onClick={() => void handleRemoveChannel(ch.id)}
                     aria-label={`Remove ${ch.title}`}
                     className="flex h-6 w-6 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary"
                   >
@@ -861,40 +1091,57 @@ export function DiscoverSection({
             </div>
           ) : filteredVideos.length === 0 ? (
             <div className="rounded-xl border border-line bg-surface p-4 text-xs text-text-secondary">
-              No video essays matched your filter.
+              {videoPreset === 'watch_later' && !trimmedQuery
+                ? 'Your Watch Later list is empty. Open any Video Essay to bookmark it.'
+                : 'No video essays matched your filter.'}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {filteredVideos.map((vid) => (
-                <button
-                  key={vid.id}
-                  type="button"
-                  onClick={() => setSelectedVideo(vid)}
-                  className="group flex min-h-11 flex-col overflow-hidden rounded-xl border border-line/70 bg-surface text-left transition-colors hover:bg-surface-hover"
-                >
-                  <div className="relative aspect-video w-full overflow-hidden bg-black">
-                    <img
-                      src={vid.thumbnailUrl}
-                      alt={`${vid.title} video thumbnail`}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
-                    />
-                    <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-white">
-                      <Globe className="h-2.5 w-2.5" aria-hidden="true" />
-                      Online Only
-                    </span>
-                  </div>
-                  <div className="space-y-1 p-3">
-                    <p className="line-clamp-2 text-xs font-semibold leading-snug text-text-primary">
-                      {vid.title}
-                    </p>
-                    <p className="truncate text-[11px] text-text-secondary">
-                      {vid.channelTitle}
-                      {vid.publishedAt ? ` · ${vid.publishedAt}` : ''}
-                    </p>
-                  </div>
-                </button>
-              ))}
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {filteredVideos.map((vid) => (
+                  <button
+                    key={vid.id}
+                    type="button"
+                    onClick={() => setSelectedVideo(vid)}
+                    className="group flex min-h-11 flex-col overflow-hidden rounded-xl border border-line/70 bg-surface text-left transition-colors hover:bg-surface-hover"
+                  >
+                    <div className="relative aspect-video w-full overflow-hidden bg-black">
+                      <img
+                        src={vid.thumbnailUrl}
+                        alt={`${vid.title} video thumbnail`}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
+                      />
+                      <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-white">
+                        <Globe className="h-2.5 w-2.5" aria-hidden="true" />
+                        Online Only
+                      </span>
+                    </div>
+                    <div className="space-y-1 p-3">
+                      <p className="line-clamp-2 text-xs font-semibold leading-snug text-text-primary">
+                        {vid.title}
+                      </p>
+                      <p className="truncate text-[11px] text-text-secondary">
+                        {vid.channelTitle}
+                        {vid.publishedAt ? ` · ${vid.publishedAt}` : ''}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {videoNextPageToken && !videoEssaysLoader ? (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    disabled={loadingMoreVideos}
+                    onClick={() => void handleLoadMoreVideos()}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-6 text-xs font-semibold text-text-primary hover:bg-tint-strong disabled:opacity-50 md:min-h-9"
+                  >
+                    {loadingMoreVideos ? 'Loading more…' : 'Load More Videos'}
+                  </button>
+                </div>
+              ) : null}
             </div>
           )}
         </div>
@@ -905,13 +1152,24 @@ export function DiscoverSection({
         item={selectedItem}
         provider={activeCatalogProvider}
         savedItem={selectedItem ? (savedByFingerprint.get(selectedItem.fingerprintHint) ?? null) : null}
-        onClose={() => setSelectedItem(null)}
+        onClose={() => {
+          setSelectedItem(null);
+          if (mode === 'podcasts') {
+            setPodcastFollowNonce((n) => n + 1);
+          }
+        }}
         onOpenSavedBook={onOpenSavedBook}
       />
 
       <YouTubeEmbedModal
         item={selectedVideo}
         onClose={() => setSelectedVideo(null)}
+        onSelectVideo={(next) => setSelectedVideo(next)}
+        onOpenPodcastMatch={(pod) => {
+          setSelectedVideo(null);
+          setModeOverride({ category: activeCategory, mode: 'podcasts' });
+          setSelectedItem(pod);
+        }}
       />
     </section>
   );
