@@ -15,8 +15,9 @@ test.describe('Slice 0 App Shell Smoke', () => {
     await expect(page.getByRole('heading', { name: 'BookTape' })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'All' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Music' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Podcasts' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Podcasts' })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'Audiobooks' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Video Knowledge' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Switch to light mode' })).toHaveCount(0);
 
     const overflow = await page.evaluate(() => {

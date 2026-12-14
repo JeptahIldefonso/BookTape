@@ -16,14 +16,15 @@ describe('BookTape AppShell & PWA Update Toast', () => {
     });
   });
 
-  it('renders global All/Music/Podcasts/Audiobooks bar without top title and switches tabs cleanly', () => {
+  it('renders global All/Music/Audiobooks/Video Knowledge bar without top title and switches tabs cleanly', () => {
     render(<App />);
 
-    // Global top filter bar has All, Music, Podcasts, Audiobooks and NO top "BookTape" heading
+    // Global top filter bar has All, Music, Audiobooks, Video Knowledge and NO Podcasts / NO top "BookTape" heading
     expect(screen.getByRole('tab', { name: 'All' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Music' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Podcasts' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Podcasts' })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Audiobooks' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Video Knowledge' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'BookTape' })).not.toBeInTheDocument();
 
     // Theme toggle is NOT on top bar by default — lives inside Settings
@@ -63,7 +64,7 @@ describe('BookTape AppShell & PWA Update Toast', () => {
     const discoverNav = primarySidebar.querySelector('button[aria-label="Discover"]');
     expect(discoverNav).toBeTruthy();
     if (discoverNav) fireEvent.click(discoverNav);
-    expect(screen.getByRole('heading', { name: 'Discover' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Search Discover catalog')).toBeInTheDocument();
 
     const settingsBtns = screen.getAllByRole('button', { name: /^Settings$/i });
     const firstSettings = settingsBtns[0];

@@ -29,10 +29,7 @@ export function DiscoverPage({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-medium text-text-secondary">
-          Browse free LibriVox public-domain audiobooks &amp; podcasts to stream or save offline
-        </p>
+      <div className="flex justify-end">
         <button
           type="button"
           onClick={onOpenImport}

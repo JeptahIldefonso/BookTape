@@ -28,8 +28,8 @@ export interface LibraryPreset {
 const GLOBAL_CATEGORY_CHIPS: ReadonlyArray<{ id: CategoryFilter; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'music', label: 'Music' },
-  { id: 'podcasts', label: 'Podcasts' },
   { id: 'audiobook', label: 'Audiobooks' },
+  { id: 'video_knowledge', label: 'Video Knowledge' },
 ];
 
 interface AppShellProps {

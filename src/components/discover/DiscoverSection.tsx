@@ -1,12 +1,9 @@
 import {
-  BookOpen,
   CheckCircle2,
   LayoutGrid,
-  Lightbulb,
   List,
   Loader2,
   Plus,
-  Podcast,
   Search,
   Sparkles,
   X,
@@ -174,18 +171,6 @@ export function DiscoverSection({
   videoKnowledgeLoader,
   expandAllByDefault = false,
 }: DiscoverSectionProps) {
-  const [modeOverride, setModeOverride] = useState<{
-    category: CategoryFilter;
-    mode: DiscoverMode;
-  } | null>(() => {
-    if (typeof window !== 'undefined') {
-      const tabParam = new URLSearchParams(window.location.search).get('tab');
-      if (tabParam === 'video-knowledge') {
-        return { category: activeCategory, mode: 'video_knowledge' };
-      }
-    }
-    return null;
-  });
   const [topic, setTopic] = useState<DiscoverTopicId>('trending');
   const [sortOrder, setSortOrder] = useState<DiscoverSortOrder>('popular');
   const [queryInput, setQueryInput] = useState('');
@@ -246,8 +231,12 @@ export function DiscoverSection({
   const [selectedVideo, setSelectedVideo] = useState<VideoKnowledgeItem | null>(null);
   const [lookupTarget, setLookupTarget] = useState<LookupTarget | null>(null);
 
-  const defaultMode: DiscoverMode = activeCategory === 'podcasts' ? 'podcasts' : 'audiobooks';
-  const mode = modeOverride?.category === activeCategory ? modeOverride.mode : defaultMode;
+  const mode: DiscoverMode =
+    activeCategory === 'video_knowledge'
+      ? 'video_knowledge'
+      : activeCategory === 'podcasts'
+        ? 'podcasts'
+        : 'audiobooks';
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -749,107 +738,53 @@ export function DiscoverSection({
   }
 
   return (
-    <section aria-label="Discover Online" className="space-y-5">
-      {/* Compact Formal Header, Mode Pills & Search + Sort */}
-      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-1 text-base font-bold tracking-tight text-text-primary md:text-lg">
-            Discover
-          </h2>
+    <section aria-label="Discover Online" className="space-y-4">
+      {/* Search + Sort Controls */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {mode !== 'video_knowledge' ? (
+          <select
+            aria-label="Sort Discover catalog"
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value as DiscoverSortOrder)}
+            className="min-h-11 rounded-full border border-line bg-surface px-3 text-xs font-medium text-text-primary focus:border-accent focus:outline-none md:min-h-8"
+          >
+            {DISCOVER_SORT_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        ) : null}
 
-          {/* Mode Pills: Audiobooks | Podcasts | Video Knowledge */}
-          <div role="group" aria-label="Discover catalog mode" className="flex flex-wrap items-center gap-1.5">
+        <div className="relative flex min-w-0 flex-1 items-center sm:w-64 sm:flex-none">
+          <Search
+            className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-text-secondary"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            aria-label="Search Discover catalog"
+            value={queryInput}
+            onChange={(e) => setQueryInput(e.target.value)}
+            placeholder={
+              mode === 'audiobooks'
+                ? 'Search LibriVox audiobooks…'
+                : mode === 'podcasts'
+                  ? 'Search podcasts…'
+                  : 'Filter video knowledge...'
+            }
+            className="min-h-11 w-full rounded-full border border-line bg-surface pl-9 pr-10 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none md:min-h-8"
+          />
+          {queryInput ? (
             <button
               type="button"
-              aria-pressed={mode === 'audiobooks'}
-              onClick={() => setModeOverride({ category: activeCategory, mode: 'audiobooks' })}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors md:min-h-8 ${
-                mode === 'audiobooks'
-                  ? 'bg-accent text-on-accent'
-                  : 'border border-line bg-surface text-text-secondary hover:bg-tint-strong hover:text-text-primary'
-              }`}
+              onClick={() => setQueryInput('')}
+              aria-label="Clear Discover search"
+              className="absolute right-0.5 flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:text-text-primary md:min-h-7 md:min-w-7"
             >
-              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Audiobooks</span>
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-
-            <button
-              type="button"
-              aria-pressed={mode === 'podcasts'}
-              onClick={() => setModeOverride({ category: activeCategory, mode: 'podcasts' })}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors md:min-h-8 ${
-                mode === 'podcasts'
-                  ? 'bg-accent text-on-accent'
-                  : 'border border-line bg-surface text-text-secondary hover:bg-tint-strong hover:text-text-primary'
-              }`}
-            >
-              <Podcast className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Podcasts</span>
-            </button>
-
-            <button
-              type="button"
-              aria-pressed={mode === 'video_knowledge'}
-              onClick={() => setModeOverride({ category: activeCategory, mode: 'video_knowledge' })}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors md:min-h-8 ${
-                mode === 'video_knowledge'
-                  ? 'bg-accent text-on-accent'
-                  : 'border border-line bg-surface text-text-secondary hover:bg-tint-strong hover:text-text-primary'
-              }`}
-            >
-              <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Video Knowledge</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Search + Sort Controls */}
-        <div className="flex flex-wrap items-center gap-2">
-          {mode !== 'video_knowledge' ? (
-            <select
-              aria-label="Sort Discover catalog"
-              value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value as DiscoverSortOrder)}
-              className="min-h-11 rounded-full border border-line bg-surface px-3 text-xs font-medium text-text-primary focus:border-accent focus:outline-none md:min-h-8"
-            >
-              {DISCOVER_SORT_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
           ) : null}
-
-          <div className="relative flex min-w-0 flex-1 items-center sm:w-64 sm:flex-none">
-            <Search
-              className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-text-secondary"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              aria-label="Search Discover catalog"
-              value={queryInput}
-              onChange={(e) => setQueryInput(e.target.value)}
-              placeholder={
-                mode === 'audiobooks'
-                  ? 'Search LibriVox audiobooks…'
-                  : mode === 'podcasts'
-                    ? 'Search podcasts…'
-                    : 'Filter video knowledge...'
-              }
-              className="min-h-11 w-full rounded-full border border-line bg-surface pl-9 pr-10 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none md:min-h-8"
-            />
-            {queryInput ? (
-              <button
-                type="button"
-                onClick={() => setQueryInput('')}
-                aria-label="Clear Discover search"
-                className="absolute right-0.5 flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:text-text-primary md:min-h-7 md:min-w-7"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
         </div>
       </div>
 
@@ -1358,7 +1293,7 @@ export function DiscoverSection({
       <DiscoverDetailModal
         key={selectedItem?.id ?? 'none'}
         item={selectedItem}
-        provider={activeCatalogProvider}
+        provider={selectedItem?.provider === 'podcast' ? podcastProvider : activeCatalogProvider}
         savedItem={selectedItem ? (savedByFingerprint.get(selectedItem.fingerprintHint) ?? null) : null}
         onClose={() => {
           setSelectedItem(null);
@@ -1375,7 +1310,6 @@ export function DiscoverSection({
         onSelectVideo={(next) => setSelectedVideo(next)}
         onOpenPodcastMatch={(pod) => {
           setSelectedVideo(null);
-          setModeOverride({ category: activeCategory, mode: 'podcasts' });
           setSelectedItem(pod);
         }}
       />

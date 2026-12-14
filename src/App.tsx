@@ -39,7 +39,15 @@ export function App() {
     }
     return 'home';
   });
-  const [globalCategory, setGlobalCategory] = useState<CategoryFilter>('all');
+  const [globalCategory, setGlobalCategory] = useState<CategoryFilter>(() => {
+    if (typeof window !== 'undefined') {
+      const tabParam = new URLSearchParams(window.location.search).get('tab');
+      if (tabParam === 'video-knowledge') {
+        return 'video_knowledge';
+      }
+    }
+    return 'all';
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [libraryPreset, setLibraryPreset] = useState<LibraryPreset>({

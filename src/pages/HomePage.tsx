@@ -113,12 +113,7 @@ export function HomePage({
       ) : null}
 
       {/* Compact Top Local Import Action (always 1 tap away, min 44px touch target) */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-medium text-text-secondary">
-          {items.length === 0
-            ? 'Offline Library ready for your own .zip, MP3, or podcast files'
-            : `${items.length} ${items.length === 1 ? 'item' : 'items'} saved in Offline Library`}
-        </p>
+      <div className="flex justify-end">
         <button
           type="button"
           onClick={onOpenImport}

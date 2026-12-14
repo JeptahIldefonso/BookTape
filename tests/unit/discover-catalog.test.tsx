@@ -497,9 +497,6 @@ describe('Online Discover & Download', () => {
     );
 
     expect(screen.getByRole('button', { name: /Import Local ZIP \/ Audio/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Audiobooks' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Podcasts' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Video Knowledge' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Trending' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Philosophy' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sci-Fi' })).toBeInTheDocument();
@@ -595,9 +592,9 @@ describe('Online Discover & Download', () => {
     );
 
     const continueHeading = screen.getByRole('heading', { name: 'Continue Listening' });
-    const discoverHeading = screen.getByRole('heading', { name: 'Discover' });
+    const discoverSection = screen.getByLabelText('Discover Online');
     expect(
-      continueHeading.compareDocumentPosition(discoverHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      continueHeading.compareDocumentPosition(discoverSection) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
     // Switching offline hides Discover shelves and shows offline banner
@@ -610,7 +607,7 @@ describe('Online Discover & Download', () => {
       />,
     );
 
-    expect(screen.queryByRole('heading', { name: 'Discover' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Discover Online')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/Offline mode/i);
     expect(screen.getAllByText('Local Treasure').length).toBeGreaterThan(0);
   });
@@ -765,7 +762,7 @@ describe('Online Discover & Download', () => {
       loadChapters: vi.fn((it) => Promise.resolve(it)),
     };
 
-    render(
+    const { rerender } = render(
       <DiscoverSection
         activeCategory="all"
         online
@@ -784,7 +781,19 @@ describe('Online Discover & Download', () => {
     await waitFor(() => expect(screen.getByText('Page 2 Book')).toBeInTheDocument());
 
     // Switch to Podcasts mode -> renders curated shelves
-    fireEvent.click(screen.getByRole('button', { name: 'Podcasts' }));
+    rerender(
+      <DiscoverSection
+        activeCategory="podcasts"
+        online
+        items={[]}
+        onOpenSavedBook={vi.fn()}
+        audiobookProvider={mockPagedProvider}
+        curatedShelvesLoader={() => Promise.resolve(shelves)}
+        videoKnowledgeLoader={() =>
+          Promise.resolve({ items: parsedYt, usedCuratedFallback: false })
+        }
+      />,
+    );
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Book Summaries' })).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'Essays & Philosophy' })).toBeInTheDocument();
@@ -792,7 +801,19 @@ describe('Online Discover & Download', () => {
     });
 
     // Switch to Video Knowledge mode -> Online Only YouTube embed modal (zero Download Offline button)
-    fireEvent.click(screen.getByRole('button', { name: 'Video Knowledge' }));
+    rerender(
+      <DiscoverSection
+        activeCategory="video_knowledge"
+        online
+        items={[]}
+        onOpenSavedBook={vi.fn()}
+        audiobookProvider={mockPagedProvider}
+        curatedShelvesLoader={() => Promise.resolve(shelves)}
+        videoKnowledgeLoader={() =>
+          Promise.resolve({ items: parsedYt, usedCuratedFallback: false })
+        }
+      />,
+    );
     await waitFor(() => expect(screen.getByText('Frankenstein Part 1')).toBeInTheDocument());
 
     fireEvent.click(screen.getByText('Frankenstein Part 1'));
@@ -1179,14 +1200,13 @@ describe('Online Discover & Download', () => {
 
     render(
       <DiscoverSection
-        activeCategory="all"
+        activeCategory="video_knowledge"
         online
         items={[]}
         onOpenSavedBook={vi.fn()}
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Video Knowledge' }));
     await waitFor(() =>
       expect(screen.getByText(/Knowledge Feed · .* · \d+ videos/)).toBeInTheDocument(),
     );

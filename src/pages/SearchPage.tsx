@@ -23,6 +23,7 @@ const CATEGORY_LABELS: Record<CategoryFilter, string> = {
   music: 'Music',
   podcasts: 'Podcasts',
   audiobook: 'Audiobooks',
+  video_knowledge: 'Video Knowledge',
 };
 
 export function SearchPage({
