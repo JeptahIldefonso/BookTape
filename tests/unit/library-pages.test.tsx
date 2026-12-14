@@ -565,10 +565,30 @@ describe('LibraryPage and PlaylistsPage', () => {
 
     const showAllMusicBtn = screen.getByRole('button', { name: /Show All Music \(6\)/i });
     fireEvent.click(showAllMusicBtn);
-    expect(onShowAllLibrary).toHaveBeenCalledWith('all');
+    expect(onShowAllLibrary).toHaveBeenCalledWith('all', 'music');
 
     fireEvent.click(shuffleButton);
     expect(onShuffleMusic).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    // Verify All tab also renders Shuffle + Imported Music row and excludes music from Continue/Recents/Unfinished/Completed
+    render(
+      <HomePage
+        category="all"
+        onOpenBook={() => {}}
+        onOpenImport={() => {}}
+        onOpenPlaylists={() => {}}
+        onShowAllLibrary={onShowAllLibrary}
+        onShuffleMusic={onShuffleMusic}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Shuffle' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Imported Music' })).toBeInTheDocument();
+    const recentsSection = screen.getByRole('heading', { name: 'Recents' }).closest('section')!;
+    expect(recentsSection).not.toHaveTextContent('Midnight Song 1');
+    const completedSection = screen.getByRole('heading', { name: 'Completed' }).closest('section')!;
+    expect(completedSection).toHaveTextContent('Dracula');
+    expect(completedSection).not.toHaveTextContent('Midnight Song 1');
 
     cleanup();
     // Verify Music BookDetailPage omits Mark Complete, Export .zip, overall progressbar, and chapter done toggles

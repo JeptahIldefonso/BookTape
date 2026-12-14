@@ -331,8 +331,11 @@ export function App() {
               setActiveTab('playlists');
             }}
             onPlayPlaylist={handlePlayPlaylistChapter}
-            onShowAllLibrary={(progress) =>
-              handleSelectLibraryPreset({ category: globalCategory, progress })
+            onShowAllLibrary={(progress, categoryOverride) =>
+              handleSelectLibraryPreset({
+                category: categoryOverride ?? globalCategory,
+                progress,
+              })
             }
             onShuffleMusic={handleShuffleMusic}
           />

@@ -24,7 +24,7 @@ interface HomePageProps {
   onOpenPlaylists?: () => void;
   onOpenPlaylistDetail?: (playlistId: string) => void;
   onPlayPlaylist?: (item: LibraryItem, chapter: TrackChapter, queueChapters: TrackChapter[]) => void;
-  onShowAllLibrary?: (progress: ProgressFilter) => void;
+  onShowAllLibrary?: (progress: ProgressFilter, categoryOverride?: CategoryFilter) => void;
   onShuffleMusic?: () => void;
   discoverProviders?: {
     audiobooks?: CatalogProvider;
@@ -100,7 +100,13 @@ export function HomePage({
     }
   }
 
-  const quickGridItems = visibleItems.slice(0, 8);
+  const musicItems = visibleItems.filter((i) => i.mediaCategory === 'music');
+  const nonMusicVisibleItems = visibleItems.filter((i) => i.mediaCategory !== 'music');
+  const nonMusicContinueItems = continueItems.filter((i) => i.mediaCategory !== 'music');
+  const nonMusicUnfinishedItems = unfinishedItems.filter((i) => i.mediaCategory !== 'music');
+  const nonMusicCompletedItems = completedItems.filter((i) => i.mediaCategory !== 'music');
+
+  const quickGridItems = (category === 'all' ? nonMusicVisibleItems : visibleItems).slice(0, 8);
   const showSpotlight =
     (category === 'audiobook' || category === 'podcasts') && visibleItems.length > 0;
 
@@ -154,8 +160,8 @@ export function HomePage({
         </section>
       ) : visibleItems.length > 0 ? (
         <>
-          {/* Quick Picks Grid: 2x4 Mobile, 4x2 Desktop (hidden in Music tab where Shuffle + Imported Music row live) */}
-          {category !== 'music' ? (
+          {/* Quick Picks Grid: 2x4 Mobile, 4x2 Desktop (non-music only) */}
+          {category !== 'music' && quickGridItems.length > 0 ? (
             <section aria-label="Quick picks" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
               {quickGridItems.map((item) => (
                 <div
@@ -193,7 +199,7 @@ export function HomePage({
             </section>
           ) : null}
 
-          {category === 'music' && musicTrackCount >= 1 && onShuffleMusic ? (
+          {(category === 'music' || category === 'all') && musicTrackCount >= 1 && onShuffleMusic ? (
             <div className="flex items-center">
               <button
                 type="button"
@@ -207,13 +213,13 @@ export function HomePage({
             </div>
           ) : null}
 
-          {category === 'music' ? (
+          {(category === 'music' || category === 'all') && musicItems.length > 0 ? (
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xl font-bold tracking-tight">Imported Music</h2>
               </div>
               <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-5 md:overflow-visible">
-                {visibleItems.slice(0, 4).map((item) => (
+                {musicItems.slice(0, 4).map((item) => (
                   <div key={item.id} className="w-34 shrink-0 md:w-auto">
                     <BookCard
                       item={item}
@@ -227,7 +233,7 @@ export function HomePage({
                 {onShowAllLibrary ? (
                   <button
                     type="button"
-                    onClick={() => onShowAllLibrary('all')}
+                    onClick={() => onShowAllLibrary('all', 'music')}
                     className="flex w-34 shrink-0 flex-col justify-between rounded-lg border border-line/70 bg-surface p-2 text-left transition-colors hover:bg-surface-hover md:w-auto"
                   >
                     <div className="flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-md bg-gradient-to-br from-accent/20 via-tint-strong to-tint p-3 text-center">
@@ -235,7 +241,7 @@ export function HomePage({
                         <ArrowRight className="h-5 w-5" aria-hidden="true" />
                       </span>
                       <span className="text-xs font-semibold leading-tight text-text-primary">
-                        Show All Music ({visibleItems.length})
+                        Show All Music ({musicItems.length})
                       </span>
                     </div>
                     <div className="mt-2">
@@ -250,11 +256,11 @@ export function HomePage({
             </section>
           ) : null}
 
-          {category !== 'music' && continueItems.length > 0 ? (
+          {category !== 'music' && nonMusicContinueItems.length > 0 ? (
             <section className="space-y-2">
               <h2 className="text-lg font-bold">Continue Listening</h2>
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {continueItems.slice(0, 6).map((item) => {
+                {nonMusicContinueItems.slice(0, 6).map((item) => {
                   const prog = progressByItem.get(item.id);
                   const chapters = chaptersByItem.get(item.id) ?? [];
                   const activeChapter = chapters.find((c) => c.id === prog?.chapterId);
@@ -558,7 +564,7 @@ export function HomePage({
             </section>
           ) : null}
 
-          {category !== 'music' ? (
+          {category !== 'music' && nonMusicVisibleItems.length > 0 ? (
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xl font-bold tracking-tight">Recents</h2>
@@ -573,7 +579,7 @@ export function HomePage({
                 ) : null}
               </div>
               <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
-                {visibleItems.slice(0, 10).map((item) => (
+                {nonMusicVisibleItems.slice(0, 10).map((item) => (
                   <div key={item.id} className="w-34 shrink-0 md:w-auto">
                     <BookCard
                       item={item}
@@ -588,7 +594,7 @@ export function HomePage({
             </section>
           ) : null}
 
-          {category !== 'music' && unfinishedItems.length > 0 ? (
+          {category !== 'music' && nonMusicUnfinishedItems.length > 0 ? (
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xl font-bold tracking-tight">Unfinished</h2>
@@ -603,7 +609,7 @@ export function HomePage({
                 ) : null}
               </div>
               <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
-                {unfinishedItems.map((item) => (
+                {nonMusicUnfinishedItems.map((item) => (
                   <div key={item.id} className="w-34 shrink-0 md:w-auto">
                     <BookCard
                       item={item}
@@ -618,7 +624,7 @@ export function HomePage({
             </section>
           ) : null}
 
-          {category !== 'music' && completedItems.length > 0 ? (
+          {category !== 'music' && nonMusicCompletedItems.length > 0 ? (
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xl font-bold tracking-tight">Completed</h2>
@@ -633,7 +639,7 @@ export function HomePage({
                 ) : null}
               </div>
               <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
-                {completedItems.map((item) => (
+                {nonMusicCompletedItems.map((item) => (
                   <div key={item.id} className="w-34 shrink-0 md:w-auto">
                     <BookCard
                       item={item}
