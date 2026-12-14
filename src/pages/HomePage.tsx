@@ -1,4 +1,4 @@
-import { ListMusic, Play, Plus, Shuffle, Upload, WifiOff } from 'lucide-react';
+import { ArrowRight, ListMusic, Play, Plus, Shuffle, Upload, WifiOff } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { DiscoverSection } from '../components/discover/DiscoverSection';
 import { BookCard } from '../components/library/BookCard';
@@ -154,42 +154,44 @@ export function HomePage({
         </section>
       ) : visibleItems.length > 0 ? (
         <>
-          {/* Quick Picks Grid: 2x4 Mobile, 4x2 Desktop */}
-          <section aria-label="Quick picks" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            {quickGridItems.map((item) => (
-              <div
-                key={item.id}
-                className="group flex h-14 items-center overflow-hidden rounded-md bg-tint transition-colors hover:bg-tint-strong"
-              >
-                <button
-                  type="button"
-                  onClick={() => onOpenBook(item.id)}
-                  className="flex min-w-0 flex-1 items-center gap-3 pr-2 text-left"
+          {/* Quick Picks Grid: 2x4 Mobile, 4x2 Desktop (hidden in Music tab where Shuffle + Imported Music row live) */}
+          {category !== 'music' ? (
+            <section aria-label="Quick picks" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              {quickGridItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="group flex h-14 items-center overflow-hidden rounded-md bg-tint transition-colors hover:bg-tint-strong"
                 >
-                  <BookCover
-                    coverSource={item.coverSource}
-                    coverMimeType={item.coverMimeType}
-                    mediaCategory={item.mediaCategory}
-                    title={item.title}
-                    className="h-14 w-14 shrink-0 rounded-none"
-                  />
-                  <span className="line-clamp-2 min-w-0 text-xs font-semibold leading-tight text-text-primary">
-                    {item.title}
-                  </span>
-                </button>
-                {onPlayBook ? (
                   <button
                     type="button"
-                    onClick={() => onPlayBook(item.id)}
-                    aria-label={`Play ${item.title}`}
-                    className="mr-2 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-md transition hover:scale-105 group-hover:flex"
+                    onClick={() => onOpenBook(item.id)}
+                    className="flex min-w-0 flex-1 items-center gap-3 pr-2 text-left"
                   >
-                    <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                    <BookCover
+                      coverSource={item.coverSource}
+                      coverMimeType={item.coverMimeType}
+                      mediaCategory={item.mediaCategory}
+                      title={item.title}
+                      className="h-14 w-14 shrink-0 rounded-none"
+                    />
+                    <span className="line-clamp-2 min-w-0 text-xs font-semibold leading-tight text-text-primary">
+                      {item.title}
+                    </span>
                   </button>
-                ) : null}
-              </div>
-            ))}
-          </section>
+                  {onPlayBook ? (
+                    <button
+                      type="button"
+                      onClick={() => onPlayBook(item.id)}
+                      aria-label={`Play ${item.title}`}
+                      className="mr-2 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-md transition hover:scale-105 group-hover:flex"
+                    >
+                      <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+            </section>
+          ) : null}
 
           {category === 'music' && musicTrackCount >= 1 && onShuffleMusic ? (
             <div className="flex items-center">
@@ -205,7 +207,50 @@ export function HomePage({
             </div>
           ) : null}
 
-          {continueItems.length > 0 ? (
+          {category === 'music' ? (
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xl font-bold tracking-tight">Imported Music</h2>
+              </div>
+              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-5 md:overflow-visible">
+                {visibleItems.slice(0, 4).map((item) => (
+                  <div key={item.id} className="w-34 shrink-0 md:w-auto">
+                    <BookCard
+                      item={item}
+                      chapters={chaptersByItem.get(item.id) ?? []}
+                      progress={progressByItem.get(item.id)}
+                      onOpen={onOpenBook}
+                      onPlay={onPlayBook}
+                    />
+                  </div>
+                ))}
+                {onShowAllLibrary ? (
+                  <button
+                    type="button"
+                    onClick={() => onShowAllLibrary('all')}
+                    className="flex w-34 shrink-0 flex-col justify-between rounded-lg border border-line/70 bg-surface p-2 text-left transition-colors hover:bg-surface-hover md:w-auto"
+                  >
+                    <div className="flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-md bg-gradient-to-br from-accent/20 via-tint-strong to-tint p-3 text-center">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-on-accent shadow-sm">
+                        <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      <span className="text-xs font-semibold leading-tight text-text-primary">
+                        Show All Music ({visibleItems.length})
+                      </span>
+                    </div>
+                    <div className="mt-2">
+                      <p className="truncate text-xs font-semibold text-text-primary">All tracks</p>
+                      <p className="truncate text-[11px] text-text-secondary">
+                        Open full library
+                      </p>
+                    </div>
+                  </button>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
+
+          {category !== 'music' && continueItems.length > 0 ? (
             <section className="space-y-2">
               <h2 className="text-lg font-bold">Continue Listening</h2>
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

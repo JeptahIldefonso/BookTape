@@ -92,7 +92,10 @@ public class MainActivity extends BridgeActivity {
     }
     private ActivityResultLauncher<Intent> folderPickerLauncher;
     private ActivityResultLauncher<String> audioPermissionLauncher;
+    private ActivityResultLauncher<String> notificationPermissionLauncher;
     private String pendingAudioScope = "all";
+    private boolean askedNotificationPermission = false;
+    private String pendingNotificationPayloadJson = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -161,13 +164,44 @@ public class MainActivity extends BridgeActivity {
             }
         );
 
+        notificationPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(),
+            granted -> {
+                String queued = pendingNotificationPayloadJson;
+                pendingNotificationPayloadJson = null;
+                if (Boolean.TRUE.equals(granted) && queued != null) {
+                    startOrUpdateMediaService(queued);
+                }
+            }
+        );
+
+        BookTapeMediaService.setActionListener((action, seekPositionMs) -> {
+            try {
+                JSONObject payload = new JSONObject();
+                payload.put("action", action);
+                payload.put("seekPositionMs", seekPositionMs);
+                emitWindowJsonCallback("__onBookTapeNativeMediaAction", payload);
+            } catch (Exception ignored) {
+                // Ignore JSON error
+            }
+        });
+
         if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
             getBridge().getWebView().addJavascriptInterface(new NativeBridge(), "BookTapeNative");
         }
     }
 
     @Override
     public void onDestroy() {
+        BookTapeMediaService.setActionListener(null);
+        if (isFinishing()) {
+            try {
+                stopService(new Intent(this, BookTapeMediaService.class));
+            } catch (Exception ignored) {
+                // Ignore stop failure
+            }
+        }
         for (AtomicBoolean flag : activeDownloads.values()) {
             flag.set(true);
         }
@@ -175,6 +209,38 @@ public class MainActivity extends BridgeActivity {
         scanExecutor.shutdownNow();
         httpExecutor.shutdownNow();
         super.onDestroy();
+    }
+
+    private void startOrUpdateMediaService(String payloadJson) {
+        try {
+            JSONObject obj = new JSONObject(payloadJson);
+            boolean isPlaying = obj.optBoolean("isPlaying", false);
+            if (isPlaying && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    if (!askedNotificationPermission && notificationPermissionLauncher != null) {
+                        askedNotificationPermission = true;
+                        pendingNotificationPayloadJson = payloadJson;
+                        runOnUiThread(() ->
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        );
+                    }
+                }
+            }
+
+            Intent intent = new Intent(this, BookTapeMediaService.class);
+            intent.setAction(BookTapeMediaService.ACTION_UPDATE);
+            intent.putExtra(BookTapeMediaService.EXTRA_PAYLOAD_JSON, payloadJson);
+            if (isPlaying) {
+                ContextCompat.startForegroundService(this, intent);
+            } else {
+                startService(intent);
+            }
+        } catch (Exception ignored) {
+            // Do not crash playback if OS blocks background notification start
+        }
     }
 
     private void applySystemBarAppearance(boolean isLight) {
@@ -960,6 +1026,23 @@ public class MainActivity extends BridgeActivity {
             } else {
                 runOnUiThread(() -> audioPermissionLauncher.launch(perm));
             }
+        }
+
+        @JavascriptInterface
+        public void updateMediaPlaybackState(final String payloadJson) {
+            if (payloadJson == null || payloadJson.trim().isEmpty()) return;
+            runOnUiThread(() -> startOrUpdateMediaService(payloadJson));
+        }
+
+        @JavascriptInterface
+        public void clearMediaNotification() {
+            runOnUiThread(() -> {
+                try {
+                    stopService(new Intent(MainActivity.this, BookTapeMediaService.class));
+                } catch (Exception ignored) {
+                    // Ignore stop failure
+                }
+            });
         }
     }
 }

@@ -12,7 +12,8 @@ interface BookCardProps {
 }
 
 export function BookCard({ item, chapters, progress, onOpen, onPlay }: BookCardProps) {
-  const fraction = computeItemFraction(item, chapters, progress);
+  const isMusic = item.mediaCategory === 'music';
+  const fraction = isMusic ? 0 : computeItemFraction(item, chapters, progress);
 
   return (
     <article className="group relative flex flex-col rounded-lg bg-transparent p-2 transition-colors hover:bg-tint">
@@ -71,7 +72,7 @@ export function BookCard({ item, chapters, progress, onOpen, onPlay }: BookCardP
             {item.chapterCount} {item.mediaCategory === 'music' ? 'tr' : 'ch'} ·{' '}
             {formatDurationHuman(item.totalDurationSec)}
           </span>
-          {item.completionState === 'completed' ? (
+          {!isMusic && item.completionState === 'completed' ? (
             <span className="inline-flex items-center gap-0.5 font-medium text-accent">
               <Check className="h-3 w-3" aria-hidden="true" />
               Done
@@ -80,7 +81,7 @@ export function BookCard({ item, chapters, progress, onOpen, onPlay }: BookCardP
         </div>
       </button>
 
-      {fraction > 0 && item.completionState !== 'completed' ? (
+      {!isMusic && fraction > 0 && item.completionState !== 'completed' ? (
         <div className="mt-2 h-0.5 w-full overflow-hidden rounded-full bg-tint-strong">
           <div className="h-full bg-accent" style={{ width: `${Math.round(fraction * 100)}%` }} />
         </div>

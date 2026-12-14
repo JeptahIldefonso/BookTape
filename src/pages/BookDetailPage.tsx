@@ -76,13 +76,14 @@ export function BookDetailPage({
     );
   }
 
-  const isCompleted = item.completionState === 'completed';
+  const isMusic = item.mediaCategory === 'music';
+  const isCompleted = !isMusic && item.completionState === 'completed';
   const liveState =
     activeChapterId && liveElapsedSec >= 0
       ? { chapterId: activeChapterId, elapsedSec: liveElapsedSec }
       : null;
   const summary = computeBookProgressSummary(item, chapters, progress, liveState);
-  const unitPlural = item.mediaCategory === 'music' ? 'tracks' : 'chapters';
+  const unitPlural = isMusic ? 'tracks' : 'chapters';
 
   async function handleDelete() {
     if (!item) return;
@@ -148,31 +149,33 @@ export function BookDetailPage({
             <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
           </button>
 
-          <button
-            type="button"
-            onClick={() =>
-              void setCompletionState(item.id, isCompleted ? 'not_started' : 'completed')
-            }
-            aria-label={isCompleted ? 'Reset Progress' : 'Mark Complete'}
-            title={isCompleted ? 'Reset Progress' : 'Mark Complete'}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors hover:bg-tint ${
-              isCompleted ? 'text-accent' : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            {isCompleted ? (
-              <>
-                <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                <span>Completed</span>
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                <span>Mark Complete</span>
-              </>
-            )}
-          </button>
+          {!isMusic ? (
+            <button
+              type="button"
+              onClick={() =>
+                void setCompletionState(item.id, isCompleted ? 'not_started' : 'completed')
+              }
+              aria-label={isCompleted ? 'Reset Progress' : 'Mark Complete'}
+              title={isCompleted ? 'Reset Progress' : 'Mark Complete'}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors hover:bg-tint ${
+                isCompleted ? 'text-accent' : 'text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              {isCompleted ? (
+                <>
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  <span>Completed</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Mark Complete</span>
+                </>
+              )}
+            </button>
+          ) : null}
 
-          {onExportBookZip ? (
+          {!isMusic && onExportBookZip ? (
             <button
               type="button"
               onClick={() => onExportBookZip(item)}
@@ -206,7 +209,7 @@ export function BookDetailPage({
           )}
         </div>
 
-        {chapters.length > 0 ? (
+        {!isMusic && chapters.length > 0 ? (
           <div
             data-testid="book-progress-panel"
             className="mt-5 space-y-3 rounded-xl border border-line bg-surface/80 p-3.5 sm:p-4"
@@ -336,11 +339,11 @@ export function BookDetailPage({
         <div className="mt-1 space-y-0.5">
           {chapters.map((chapter) => {
             const detail = summary.byChapterId.get(chapter.id);
-            const isChDone = detail?.isDone ?? false;
+            const isChDone = !isMusic && (detail?.isDone ?? false);
             const isPlayingThis = activeChapterId === chapter.id;
             const isContinueTarget =
-              !summary.isCompleted && summary.continueChapter?.id === chapter.id;
-            const chPct = Math.round((detail?.fraction ?? 0) * 100);
+              !isMusic && !summary.isCompleted && summary.continueChapter?.id === chapter.id;
+            const chPct = isMusic ? 0 : Math.round((detail?.fraction ?? 0) * 100);
             const chElapsedSec = detail?.elapsedSec ?? 0;
             const chRemainingSec = detail?.remainingSec ?? chapter.durationSec;
 
@@ -434,23 +437,25 @@ export function BookDetailPage({
                   </button>
 
                   <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => void toggleChapterCompleted(item.id, chapter.id)}
-                      aria-label={
-                        isChDone
-                          ? `Mark ${chapter.title} not done`
-                          : `Mark ${chapter.title} done`
-                      }
-                      title={isChDone ? 'Mark chapter incomplete' : 'Mark chapter done'}
-                      className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-                        isChDone
-                          ? 'text-accent hover:bg-tint-strong'
-                          : 'text-text-secondary opacity-70 hover:bg-tint-strong hover:text-text-primary hover:opacity-100'
-                      }`}
-                    >
-                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                    {!isMusic ? (
+                      <button
+                        type="button"
+                        onClick={() => void toggleChapterCompleted(item.id, chapter.id)}
+                        aria-label={
+                          isChDone
+                            ? `Mark ${chapter.title} not done`
+                            : `Mark ${chapter.title} done`
+                        }
+                        title={isChDone ? 'Mark chapter incomplete' : 'Mark chapter done'}
+                        className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+                          isChDone
+                            ? 'text-accent hover:bg-tint-strong'
+                            : 'text-text-secondary opacity-70 hover:bg-tint-strong hover:text-text-primary hover:opacity-100'
+                        }`}
+                      >
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    ) : null}
 
                     {playlists.length > 0 ? (
                       <button

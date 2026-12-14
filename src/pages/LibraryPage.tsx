@@ -210,7 +210,7 @@ export function LibraryPage({
                 </div>
               </button>
 
-              {item.completionState === 'completed' ? (
+              {item.mediaCategory !== 'music' && item.completionState === 'completed' ? (
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent">
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   <span className="hidden sm:inline">Done</span>

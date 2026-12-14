@@ -2,11 +2,13 @@ import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VideoKnowledgeCard } from '../../src/components/discover/VideoKnowledgeCard';
+import { BookCard } from '../../src/components/library/BookCard';
 import { PlayerProvider } from '../../src/components/player/PlayerProvider';
 import {
   getProgress,
   resetDatabaseForTests,
   saveItemWithChapters,
+  saveProgress,
 } from '../../src/lib/storage/db';
 import { BookDetailPage } from '../../src/pages/BookDetailPage';
 import { HomePage } from '../../src/pages/HomePage';
@@ -471,72 +473,129 @@ describe('LibraryPage and PlaylistsPage', () => {
     expect(onOpenImport).toHaveBeenCalledTimes(1);
   });
 
-  it('shows Playlists with Create Playlist in Music view and hides Unfinished/Completed shelves', async () => {
-    await saveItemWithChapters(
-      {
-        id: 'music-1',
-        sourceType: 'local_import',
-        mediaCategory: 'music',
-        title: 'Midnight Song',
-        author: 'Indie Artist',
-        narrator: null,
-        year: 2024,
-        description: '',
-        coverSource: null,
-        coverMimeType: null,
-        totalDurationSec: 210,
-        chapterCount: 1,
-        fingerprint: 'fp-music-1',
-        completionState: 'in_progress',
-        createdAt: 100,
-        updatedAt: 100,
-      },
-      [
+  it('shows Shuffle, Imported Music (max 4 + Show All Music), and Playlists while removing Done badges, progress bars, Export ZIP, and audiobook shelves', async () => {
+    for (let idx = 1; idx <= 6; idx++) {
+      await saveItemWithChapters(
         {
-          id: 'music-ch-1',
-          itemId: 'music-1',
-          chapterNumber: 1,
-          title: 'Midnight Song',
-          durationSec: 210,
-          fileSizeBytes: 512,
-          mimeType: 'audio/mpeg',
-          source: { kind: 'opfs', path: 'books/music-1/ch1.mp3' },
-          hasVideo: false,
-          startTimeSec: null,
-          endTimeSec: null,
-          transferState: 'verified',
-          updatedAt: 100,
+          id: `music-${idx}`,
+          sourceType: 'local_import',
+          mediaCategory: 'music',
+          title: `Midnight Song ${idx}`,
+          author: 'Indie Artist',
+          narrator: null,
+          year: 2024,
+          description: '',
+          coverSource: null,
+          coverMimeType: null,
+          totalDurationSec: 210,
+          chapterCount: 1,
+          fingerprint: `fp-music-${idx}`,
+          completionState: idx === 1 ? 'completed' : 'in_progress',
+          createdAt: 100 + idx,
+          updatedAt: 100 + idx,
         },
-      ],
-    );
+        [
+          {
+            id: `music-ch-${idx}`,
+            itemId: `music-${idx}`,
+            chapterNumber: 1,
+            title: `Midnight Song ${idx}`,
+            durationSec: 210,
+            fileSizeBytes: 512,
+            mimeType: 'audio/mpeg',
+            source: { kind: 'opfs', path: `books/music-${idx}/ch1.mp3` },
+            hasVideo: false,
+            startTimeSec: null,
+            endTimeSec: null,
+            transferState: 'verified',
+            updatedAt: 100 + idx,
+          },
+        ],
+      );
+      await saveProgress({
+        itemId: `music-${idx}`,
+        chapterId: `music-ch-${idx}`,
+        chapterNumber: 1,
+        positionSec: 100,
+        playbackRate: 1,
+        completedChapterIds: [],
+        updatedAt: 200 + idx,
+      });
+    }
     await useLibraryStore.getState().loadLibrary();
 
     const onShuffleMusic = vi.fn();
-    render(
+    const onShowAllLibrary = vi.fn();
+    const { container } = render(
       <HomePage
         category="music"
         onOpenBook={() => {}}
         onOpenImport={() => {}}
         onOpenPlaylists={() => {}}
+        onShowAllLibrary={onShowAllLibrary}
         onShuffleMusic={onShuffleMusic}
       />,
     );
 
     const shuffleButton = screen.getByRole('button', { name: 'Shuffle' });
+    const importedHeading = screen.getByRole('heading', { name: 'Imported Music' });
     const playlistsHeading = screen.getByRole('heading', { name: 'Playlists' });
     expect(shuffleButton).toBeInTheDocument();
+    expect(importedHeading).toBeInTheDocument();
     expect(playlistsHeading).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create Playlist' })).toBeInTheDocument();
     expect(
-      shuffleButton.compareDocumentPosition(playlistsHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      shuffleButton.compareDocumentPosition(importedHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(
+      importedHeading.compareDocumentPosition(playlistsHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
     expect(screen.queryByText('Shuffle Randomizer')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Continue Listening' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Recents' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Unfinished' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Completed' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Done')).not.toBeInTheDocument();
+
+    // Verify max 4 music cards + 1 Show All Music (6) slot inside Imported Music row, with zero progress bars
+    const importedSection = importedHeading.closest('section')!;
+    expect(importedSection.querySelectorAll('article')).toHaveLength(4);
+    expect(importedSection.querySelectorAll('.bg-tint-strong .bg-accent')).toHaveLength(0);
+
+    const showAllMusicBtn = screen.getByRole('button', { name: /Show All Music \(6\)/i });
+    fireEvent.click(showAllMusicBtn);
+    expect(onShowAllLibrary).toHaveBeenCalledWith('all');
 
     fireEvent.click(shuffleButton);
     expect(onShuffleMusic).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    // Verify Music BookDetailPage omits Mark Complete, Export .zip, overall progressbar, and chapter done toggles
+    render(
+      <BookDetailPage
+        itemId="music-1"
+        onBack={() => {}}
+        onExportBookZip={() => {}}
+        onExportChapter={() => {}}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Export .zip' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Mark Complete|Reset Progress/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('book-progress-panel')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Mark Midnight Song 1/i })).not.toBeInTheDocument();
+    expect(container.querySelectorAll('.bg-tint-strong .bg-accent')).toHaveLength(0);
+
+    cleanup();
+    // Direct BookCard contrast check: Music hides Done + bar, Audiobook shows Done
+    const musicItem = useLibraryStore.getState().items.find((i) => i.id === 'music-1')!;
+    const audiobookItem = useLibraryStore.getState().items.find((i) => i.id === 'book-a')!;
+    const { rerender } = render(
+      <BookCard item={musicItem} chapters={[]} onOpen={() => {}} />,
+    );
+    expect(screen.queryByText('Done')).not.toBeInTheDocument();
+    rerender(<BookCard item={audiobookItem} chapters={[]} onOpen={() => {}} />);
+    expect(screen.getByText('Done')).toBeInTheDocument();
   });
 
   it('renders compact action buttons inside VideoKnowledgeCard without overflow', () => {

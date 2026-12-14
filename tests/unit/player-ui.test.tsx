@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerChrome } from '../../src/components/player/PlayerChrome';
 import { PlayerProvider } from '../../src/components/player/PlayerProvider';
 import { usePlayerStore } from '../../src/stores/player-store';
@@ -118,5 +118,120 @@ describe('PlayerProvider & PlayerChrome', () => {
 
     usePlayerStore.getState().setTimeFromElement(125, 300);
     expect(screen.getAllByTestId('player-elapsed-time')[0]).toHaveTextContent('02:05');
+  });
+
+  it('syncs Web MediaSession handlers/position/playbackState and Native Android lock-screen bridge', () => {
+    const handlers = new Map<string, (...args: unknown[]) => void>();
+    const setPositionState = vi.fn();
+    const originalMediaSession = Object.getOwnPropertyDescriptor(navigator, 'mediaSession');
+    const originalMediaMetadata = globalThis.MediaMetadata;
+
+    class MockMediaMetadata {
+      title: string;
+      artist: string;
+      album: string;
+      artwork: MediaImage[];
+      constructor(init: MediaMetadataInit = {}) {
+        this.title = init.title ?? '';
+        this.artist = init.artist ?? '';
+        this.album = init.album ?? '';
+        this.artwork = init.artwork ? [...init.artwork] : [];
+      }
+    }
+    vi.stubGlobal('MediaMetadata', MockMediaMetadata);
+
+    const mockSession = {
+      metadata: null as MediaMetadata | null,
+      playbackState: 'none' as MediaSessionPlaybackState,
+      setActionHandler: vi.fn((action: string, cb: ((...args: unknown[]) => void) | null) => {
+        if (cb) handlers.set(action, cb);
+      }),
+      setPositionState,
+    };
+    Object.defineProperty(navigator, 'mediaSession', {
+      configurable: true,
+      value: mockSession,
+    });
+
+    const updateMediaPlaybackState = vi.fn();
+    const clearMediaNotification = vi.fn();
+    const win = window as Window & {
+      BookTapeNative?: {
+        updateMediaPlaybackState?: (payloadJson: string) => void;
+        clearMediaNotification?: () => void;
+      };
+      __onBookTapeNativeMediaAction?: (payloadJson: string) => void;
+    };
+    win.BookTapeNative = {
+      updateMediaPlaybackState,
+      clearMediaNotification,
+    };
+
+    try {
+      const { container } = render(
+        <PlayerProvider>
+          <PlayerChrome />
+        </PlayerProvider>,
+      );
+
+      const mediaEl = container.querySelector('video')!;
+      Object.defineProperty(mediaEl, 'duration', { configurable: true, value: 300 });
+      Object.defineProperty(mediaEl, 'paused', { configurable: true, value: false });
+      mediaEl.currentTime = 45;
+
+      fireEvent.playing(mediaEl);
+
+      expect(mockSession.metadata?.title).toBe('A Scandal in Bohemia');
+      expect(mockSession.metadata?.artist).toBe('Arthur Conan Doyle');
+      expect(mockSession.metadata?.album).toBe('Sherlock Holmes');
+      expect(mockSession.playbackState).toBe('playing');
+      expect(setPositionState).toHaveBeenCalledWith(
+        expect.objectContaining({ duration: 300, position: 45 }),
+      );
+      for (const requiredAction of [
+        'play',
+        'pause',
+        'stop',
+        'previoustrack',
+        'nexttrack',
+        'seekbackward',
+        'seekforward',
+        'seekto',
+      ]) {
+        expect(handlers.has(requiredAction)).toBe(true);
+      }
+
+      expect(updateMediaPlaybackState).toHaveBeenCalled();
+      const lastPayload = JSON.parse(
+        String(updateMediaPlaybackState.mock.calls.at(-1)?.[0] ?? '{}'),
+      ) as Record<string, unknown>;
+      expect(lastPayload).toMatchObject({
+        isPlaying: true,
+        title: 'A Scandal in Bohemia',
+        artist: 'Arthur Conan Doyle',
+        album: 'Sherlock Holmes',
+        durationMs: 300000,
+      });
+
+      // OS Lock-screen seek command updates player position seamlessly
+      win.__onBookTapeNativeMediaAction?.(
+        JSON.stringify({ action: 'seekto', seekPositionMs: 90000 }),
+      );
+      expect(usePlayerStore.getState().currentTimeSec).toBe(90);
+
+      usePlayerStore.getState().actions?.stopAndClear();
+      expect(mockSession.playbackState).toBe('none');
+      expect(mockSession.metadata).toBeNull();
+      expect(clearMediaNotification).toHaveBeenCalledTimes(1);
+    } finally {
+      delete win.BookTapeNative;
+      delete win.__onBookTapeNativeMediaAction;
+      vi.stubGlobal('MediaMetadata', originalMediaMetadata);
+      if (originalMediaSession) {
+        Object.defineProperty(navigator, 'mediaSession', originalMediaSession);
+      } else {
+        delete (navigator as unknown as Record<string, unknown>).mediaSession;
+      }
+    }
   });
 });

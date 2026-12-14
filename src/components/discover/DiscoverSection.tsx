@@ -1046,9 +1046,9 @@ export function DiscoverSection({
               <button
                 type="button"
                 onClick={() => setAddModalState({ open: true, tab: 'paste_url' })}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-text-primary transition hover:bg-tint-strong md:min-h-9"
+                className="inline-flex h-8 items-center gap-1 rounded-full border border-line bg-surface px-2.5 text-[11px] font-semibold text-text-primary transition hover:bg-tint-strong"
               >
-                <Plus className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                <Plus className="h-3 w-3 text-accent" aria-hidden="true" />
                 <span>Add URL</span>
               </button>
 
@@ -1056,9 +1056,9 @@ export function DiscoverSection({
                 <button
                   type="button"
                   onClick={onOpenImport}
-                  className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-text-primary transition-colors hover:bg-tint-strong md:min-h-9"
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-line bg-surface px-2.5 text-[11px] font-semibold text-text-primary transition-colors hover:bg-tint-strong"
                 >
-                  <Upload className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  <Upload className="h-3 w-3 text-accent" aria-hidden="true" />
                   <span>Import Local ZIP / Audio</span>
                 </button>
               ) : null}
@@ -1215,7 +1215,10 @@ export function DiscoverSection({
                       </h3>
                       <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
                         {continueWatchingItems.slice(0, 10).map((vid) => (
-                          <div key={`cw-${vid.videoId}`} className="w-64 shrink-0 sm:w-72">
+                          <div
+                            key={`cw-${vid.videoId}`}
+                            className="w-[calc(50%-0.375rem)] shrink-0 md:w-[calc(33.333%-0.5rem)] xl:w-[calc(25%-0.5625rem)]"
+                          >
                             <VideoKnowledgeCard
                               item={vid}
                               viewLayout="grid"
@@ -1238,7 +1241,10 @@ export function DiscoverSection({
                       </h3>
                       <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
                         {watchLaterRowItems.slice(0, 10).map((vid) => (
-                          <div key={`wl-${vid.videoId}`} className="w-64 shrink-0 sm:w-72">
+                          <div
+                            key={`wl-${vid.videoId}`}
+                            className="w-[calc(50%-0.375rem)] shrink-0 md:w-[calc(33.333%-0.5rem)] xl:w-[calc(25%-0.5625rem)]"
+                          >
                             <VideoKnowledgeCard
                               item={vid}
                               viewLayout="grid"
