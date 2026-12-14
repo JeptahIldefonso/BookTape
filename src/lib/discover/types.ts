@@ -2,49 +2,18 @@ import type { CatalogProviderId } from '../../types/media';
 
 export type DiscoverMode = 'audiobooks' | 'podcasts';
 
-export type DiscoverGenreId =
-  | 'popular_classics'
-  | 'sci_fi_fantasy'
-  | 'mystery'
-  | 'philosophy_history';
+export type DiscoverSortOrder = 'popular' | 'title_asc' | 'year_asc' | 'year_desc';
 
-export interface DiscoverGenreOption {
-  id: DiscoverGenreId;
+export interface DiscoverSortOption {
+  id: DiscoverSortOrder;
   label: string;
-  librivoxGenre: string;
-  archiveQuery: string;
-  podcastQuery: string;
 }
 
-export const DISCOVER_GENRES: ReadonlyArray<DiscoverGenreOption> = [
-  {
-    id: 'popular_classics',
-    label: 'Popular Classics',
-    librivoxGenre: 'Literature',
-    archiveQuery: 'collection:librivoxaudio AND subject:(fiction OR classics OR literature)',
-    podcastQuery: 'classic literature audiobook stories',
-  },
-  {
-    id: 'sci_fi_fantasy',
-    label: 'Sci-Fi & Fantasy',
-    librivoxGenre: 'Science Fiction',
-    archiveQuery: 'collection:librivoxaudio AND subject:("science fiction" OR fantasy)',
-    podcastQuery: 'science fiction fantasy audio drama',
-  },
-  {
-    id: 'mystery',
-    label: 'Mystery',
-    librivoxGenre: 'Mystery',
-    archiveQuery: 'collection:librivoxaudio AND subject:(mystery OR detective)',
-    podcastQuery: 'mystery crime detective storytelling',
-  },
-  {
-    id: 'philosophy_history',
-    label: 'Philosophy & History',
-    librivoxGenre: 'Philosophy',
-    archiveQuery: 'collection:librivoxaudio AND subject:(philosophy OR history)',
-    podcastQuery: 'philosophy history podcast',
-  },
+export const DISCOVER_SORT_OPTIONS: ReadonlyArray<DiscoverSortOption> = [
+  { id: 'popular', label: 'All Available' },
+  { id: 'title_asc', label: 'A–Z' },
+  { id: 'year_asc', label: 'Chronological (Oldest)' },
+  { id: 'year_desc', label: 'Chronological (Newest)' },
 ];
 
 export interface DiscoverChapter {
@@ -80,7 +49,8 @@ export interface CatalogProvider {
   readonly id: Extract<CatalogProviderId, 'librivox' | 'podcast'>;
   search(params: {
     query: string;
-    genre: DiscoverGenreId;
+    sort: DiscoverSortOrder;
+    page?: number;
     signal?: AbortSignal;
   }): Promise<DiscoverCatalogItem[]>;
   loadChapters(item: DiscoverCatalogItem, signal?: AbortSignal): Promise<DiscoverCatalogItem>;

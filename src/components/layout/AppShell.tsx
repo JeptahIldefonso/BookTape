@@ -1,4 +1,5 @@
 import {
+  Globe,
   LayoutGrid,
   LibraryBig,
   ListMusic,
@@ -16,7 +17,7 @@ import { usePlayerStore } from '../../stores/player-store';
 import type { LibraryItem, Playlist } from '../../types/media';
 import { BookCover } from '../library/BookCover';
 
-export type NavTab = 'home' | 'search' | 'library' | 'playlists' | 'settings';
+export type NavTab = 'home' | 'discover' | 'search' | 'library' | 'playlists' | 'settings';
 
 export interface LibraryPreset {
   category?: CategoryFilter;
@@ -49,6 +50,7 @@ interface AppShellProps {
 
 const DESKTOP_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string; icon: typeof LayoutGrid }> = [
   { id: 'home', label: 'Home', icon: LayoutGrid },
+  { id: 'discover', label: 'Discover', icon: Globe },
   { id: 'library', label: 'Library', icon: LibraryBig },
   { id: 'playlists', label: 'Playlists', icon: ListMusic },
   { id: 'settings', label: 'Settings', icon: SlidersHorizontal },

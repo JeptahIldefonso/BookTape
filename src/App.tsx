@@ -13,6 +13,7 @@ import {
 } from './lib/storage/capabilities';
 import { exportBookZipInWorker } from './lib/storage/opfs-client';
 import { BookDetailPage } from './pages/BookDetailPage';
+import { DiscoverPage } from './pages/DiscoverPage';
 import { HomePage } from './pages/HomePage';
 import { LibraryPage } from './pages/LibraryPage';
 import { PlaylistsPage } from './pages/PlaylistsPage';
@@ -230,6 +231,12 @@ export function App() {
             onPlayBook={handlePlayBook}
             onExportBookZip={(item) => void handleExportBookZip(item)}
             onExportChapter={(_item, ch) => void handleExportChapter(ch)}
+          />
+        ) : activeTab === 'discover' ? (
+          <DiscoverPage
+            category={globalCategory}
+            onOpenBook={setSelectedBookId}
+            onOpenImport={() => setImportOpen(true)}
           />
         ) : activeTab === 'search' ? (
           <SearchPage

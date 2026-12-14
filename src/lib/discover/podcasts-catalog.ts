@@ -5,12 +5,11 @@ import {
   remoteFetchText,
   sanitizePlainText,
 } from './remote-fetch';
-import {
-  DISCOVER_GENRES,
-  type CatalogProvider,
-  type DiscoverCatalogItem,
-  type DiscoverChapter,
-  type DiscoverGenreId,
+import type {
+  CatalogProvider,
+  DiscoverCatalogItem,
+  DiscoverChapter,
+  DiscoverSortOrder,
 } from './types';
 
 interface ItunesPodcastResult {
@@ -31,6 +30,7 @@ interface ItunesSearchResponse {
 
 const PODCAST_SEARCH_CACHE_TTL_MS = 15 * 60 * 1000;
 const MAX_EPISODES_PER_FEED = 50;
+const titleCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 function safeHttps(raw: string | undefined | null): string | null {
   if (!raw) return null;
@@ -81,6 +81,23 @@ function getTagText(parent: Element, localNames: string[]): string {
     }
   }
   return '';
+}
+
+export function sortCatalogItems(
+  items: DiscoverCatalogItem[],
+  sort: DiscoverSortOrder,
+): DiscoverCatalogItem[] {
+  if (sort === 'title_asc') {
+    const cleanKey = (t: string) => t.replace(/^["'“‘([]+/, '').trim();
+    return [...items].sort((a, b) => titleCollator.compare(cleanKey(a.title), cleanKey(b.title)));
+  }
+  if (sort === 'year_asc') {
+    return [...items].sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999));
+  }
+  if (sort === 'year_desc') {
+    return [...items].sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+  }
+  return items;
 }
 
 export function parsePodcastRssFeed(
@@ -187,16 +204,16 @@ export class PodcastCatalogProvider implements CatalogProvider {
 
   async search(params: {
     query: string;
-    genre: DiscoverGenreId;
+    sort: DiscoverSortOrder;
+    page?: number;
     signal?: AbortSignal;
   }): Promise<DiscoverCatalogItem[]> {
-    const genreCfg =
-      DISCOVER_GENRES.find((g) => g.id === params.genre) ?? DISCOVER_GENRES[0];
-    const term = params.query.trim() || genreCfg?.podcastQuery || 'audiobook stories podcast';
+    const term = params.query.trim() || 'podcast stories books';
+    const limit = Math.min(80, Math.max(25, (params.page ?? 1) * 25));
 
     const url = new URL('https://itunes.apple.com/search');
     url.searchParams.set('media', 'podcast');
-    url.searchParams.set('limit', '20');
+    url.searchParams.set('limit', String(limit));
     url.searchParams.set('term', term.toLowerCase());
 
     const data = await this.fetchJsonFn<ItunesSearchResponse>(url.toString(), {
@@ -204,9 +221,11 @@ export class PodcastCatalogProvider implements CatalogProvider {
       signal: params.signal,
     });
 
-    return (data.results ?? [])
+    const mapped = (data.results ?? [])
       .map(mapItunesPodcastResult)
       .filter((item): item is DiscoverCatalogItem => Boolean(item));
+
+    return sortCatalogItems(mapped, params.sort);
   }
 
   async loadChapters(item: DiscoverCatalogItem, signal?: AbortSignal): Promise<DiscoverCatalogItem> {

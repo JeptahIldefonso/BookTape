@@ -3,11 +3,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { LibriVoxCatalogProvider } from '../../lib/discover/audiobooks-catalog';
 import { PodcastCatalogProvider } from '../../lib/discover/podcasts-catalog';
 import {
-  DISCOVER_GENRES,
+  DISCOVER_SORT_OPTIONS,
   type CatalogProvider,
   type DiscoverCatalogItem,
-  type DiscoverGenreId,
   type DiscoverMode,
+  type DiscoverSortOrder,
 } from '../../lib/discover/types';
 import { formatDurationHuman, type CategoryFilter } from '../../lib/library/filters';
 import type { LibraryItem } from '../../types/media';
@@ -21,6 +21,7 @@ interface DiscoverSectionProps {
   onOpenSavedBook: (itemId: string) => void;
   audiobookProvider?: CatalogProvider;
   podcastProvider?: CatalogProvider;
+  expandAllByDefault?: boolean;
 }
 
 const defaultAudiobookProvider = new LibriVoxCatalogProvider();
@@ -67,15 +68,17 @@ export function DiscoverSection({
   onOpenSavedBook,
   audiobookProvider = defaultAudiobookProvider,
   podcastProvider = defaultPodcastProvider,
+  expandAllByDefault = false,
 }: DiscoverSectionProps) {
   const [modeOverride, setModeOverride] = useState<{
     category: CategoryFilter;
     mode: DiscoverMode;
   } | null>(null);
-  const [genre, setGenre] = useState<DiscoverGenreId>('popular_classics');
+  const [sortOrder, setSortOrder] = useState<DiscoverSortOrder>('popular');
   const [queryInput, setQueryInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [showAllShelf, setShowAllShelf] = useState(false);
+  const [page, setPage] = useState(1);
+  const [showAllShelf, setShowAllShelf] = useState(expandAllByDefault);
   const [fetchState, setFetchState] = useState<{
     key: string;
     items: DiscoverCatalogItem[];
@@ -90,6 +93,7 @@ export function DiscoverSection({
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedQuery(queryInput);
+      setPage(1);
     }, 450);
     return () => clearTimeout(timer);
   }, [queryInput]);
@@ -101,7 +105,7 @@ export function DiscoverSection({
 
   const activeProvider = mode === 'audiobooks' ? audiobookProvider : podcastProvider;
   const trimmedQuery = debouncedQuery.trim();
-  const requestKey = `${mode}:${genre}:${trimmedQuery}:${retryToken}`;
+  const requestKey = `${mode}:${sortOrder}:${trimmedQuery}:${page}:${retryToken}`;
 
   useEffect(() => {
     if (!online || activeCategory === 'music') {
@@ -113,7 +117,8 @@ export function DiscoverSection({
     void activeProvider
       .search({
         query: debouncedQuery,
-        genre,
+        sort: sortOrder,
+        page,
         signal: controller.signal,
       })
       .then((fetched) => {
@@ -134,7 +139,7 @@ export function DiscoverSection({
     return () => {
       controller.abort();
     };
-  }, [activeCategory, activeProvider, debouncedQuery, genre, online, requestKey]);
+  }, [activeCategory, activeProvider, debouncedQuery, online, page, requestKey, sortOrder]);
 
   // Keep offline experience distraction-free and skip Music since CC Music is deferred
   if (!online || activeCategory === 'music') {
@@ -145,9 +150,9 @@ export function DiscoverSection({
   const results = fetchState?.key === requestKey ? fetchState.items : [];
   const errorMsg = fetchState?.key === requestKey ? fetchState.error : null;
 
-  const isBrowseMode = !trimmedQuery;
-  const featuredItems = isBrowseMode && results.length >= 2 ? results.slice(0, 2) : [];
-  const shelfSource = isBrowseMode && results.length >= 2 ? results.slice(2) : results;
+  const isBrowsePopular = !trimmedQuery && sortOrder === 'popular';
+  const featuredItems = isBrowsePopular && results.length >= 2 ? results.slice(0, 2) : [];
+  const shelfSource = isBrowsePopular && results.length >= 2 ? results.slice(2) : results;
   const visibleShelfItems = showAllShelf ? shelfSource : shelfSource.slice(0, 8);
 
   return (
@@ -165,7 +170,8 @@ export function DiscoverSection({
               type="button"
               aria-pressed={mode === 'audiobooks'}
               onClick={() => {
-                setShowAllShelf(false);
+                setPage(1);
+                setShowAllShelf(expandAllByDefault);
                 setModeOverride({ category: activeCategory, mode: 'audiobooks' });
               }}
               className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors md:min-h-8 ${
@@ -182,7 +188,8 @@ export function DiscoverSection({
               type="button"
               aria-pressed={mode === 'podcasts'}
               onClick={() => {
-                setShowAllShelf(false);
+                setPage(1);
+                setShowAllShelf(expandAllByDefault);
                 setModeOverride({ category: activeCategory, mode: 'podcasts' });
               }}
               className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors md:min-h-8 ${
@@ -197,7 +204,7 @@ export function DiscoverSection({
           </div>
         </div>
 
-        {/* Constrained Search Input (clean formal width on desktop, full width on mobile) */}
+        {/* Constrained Search Input */}
         <div className="relative flex w-full items-center lg:w-72">
           <Search
             className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-text-secondary"
@@ -226,20 +233,18 @@ export function DiscoverSection({
         </div>
       </div>
 
-      {/* Quick Browse Genre Chips */}
-      <div role="group" aria-label="Discover genre filters" className="flex flex-wrap gap-1.5">
-        {DISCOVER_GENRES.map((g) => {
-          const active = genre === g.id && !trimmedQuery;
+      {/* Unfiltered All-Books Ordering Pills (Alphabetical & Chronological) */}
+      <div role="group" aria-label="Discover catalog sorting" className="flex flex-wrap gap-1.5">
+        {DISCOVER_SORT_OPTIONS.map((opt) => {
+          const active = sortOrder === opt.id;
           return (
             <button
-              key={g.id}
+              key={opt.id}
               type="button"
               aria-pressed={active}
               onClick={() => {
-                setQueryInput('');
-                setDebouncedQuery('');
-                setShowAllShelf(false);
-                setGenre(g.id);
+                setPage(1);
+                setSortOrder(opt.id);
               }}
               className={`min-h-11 shrink-0 rounded-full px-3.5 text-xs font-medium transition-colors md:min-h-8 ${
                 active
@@ -247,7 +252,7 @@ export function DiscoverSection({
                   : 'bg-tint text-text-secondary hover:bg-tint-strong hover:text-text-primary'
               }`}
             >
-              {g.label}
+              {opt.label}
             </button>
           );
         })}
@@ -257,7 +262,7 @@ export function DiscoverSection({
         <div className="flex items-center gap-2.5 rounded-xl border border-line bg-surface p-4 text-xs text-text-secondary">
           <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
           <span>
-            Loading {mode === 'audiobooks' ? 'LibriVox audiobooks' : 'podcasts'}…
+            Loading {mode === 'audiobooks' ? 'all available LibriVox audiobooks' : 'podcasts'}…
           </span>
         </div>
       ) : errorMsg ? (
@@ -277,7 +282,7 @@ export function DiscoverSection({
         </div>
       ) : (
         <div className="space-y-6">
-          {/* 2-Up Editorial Featured Cards (Spotify Audiobooks Proportion) */}
+          {/* 2-Up Editorial Featured Cards */}
           {featuredItems.length > 0 ? (
             <div className="space-y-2.5">
               <p className="text-xs font-semibold text-text-secondary">
@@ -329,6 +334,7 @@ export function DiscoverSection({
                         </p>
                         <p className="line-clamp-2 text-[11px] leading-relaxed text-white/85">
                           {item.narrator ? `Read by ${item.narrator}` : item.author}
+                          {item.year ? ` (${item.year})` : ''}
                           {item.description ? ` · ${item.description}` : ''}
                         </p>
                       </div>
@@ -339,16 +345,22 @@ export function DiscoverSection({
             </div>
           ) : null}
 
-          {/* Compact Shelf ("Quick listens" 8-across desktop proportions / horizontal scroll mobile) */}
+          {/* Compact Ordered Books Shelf */}
           {visibleShelfItems.length > 0 ? (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-base font-bold tracking-tight text-text-primary md:text-lg">
                   {trimmedQuery
                     ? `Search results (${shelfSource.length})`
-                    : mode === 'audiobooks'
-                      ? 'Quick listens: Audiobooks'
-                      : 'Quick listens: Podcasts'}
+                    : sortOrder === 'title_asc'
+                      ? `${mode === 'audiobooks' ? 'Audiobooks' : 'Podcasts'} (A–Z)`
+                      : sortOrder === 'year_asc'
+                        ? `${mode === 'audiobooks' ? 'Audiobooks' : 'Podcasts'} (Chronological Oldest)`
+                        : sortOrder === 'year_desc'
+                          ? `${mode === 'audiobooks' ? 'Audiobooks' : 'Podcasts'} (Latest Releases)`
+                          : mode === 'audiobooks'
+                            ? 'Quick listens: Audiobooks'
+                            : 'Quick listens: Podcasts'}
                 </h3>
                 {shelfSource.length > 8 ? (
                   <button
@@ -356,7 +368,7 @@ export function DiscoverSection({
                     onClick={() => setShowAllShelf((prev) => !prev)}
                     className="min-h-11 px-2 text-xs font-semibold text-text-secondary hover:text-text-primary hover:underline md:min-h-8"
                   >
-                    {showAllShelf ? 'Show less' : 'Show all'}
+                    {showAllShelf ? 'Show less' : `Show all (${shelfSource.length})`}
                   </button>
                 ) : null}
               </div>
@@ -381,7 +393,10 @@ export function DiscoverSection({
                       }`}
                     >
                       <div className="relative w-full">
-                        <DiscoverCardCover item={item} className="aspect-square w-full rounded-md shadow" />
+                        <DiscoverCardCover
+                          item={item}
+                          className="aspect-square w-full rounded-md shadow"
+                        />
                         {offlineMatch ? (
                           <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-0.5 rounded-full bg-contrast/90 px-1.5 py-0.5 text-[9px] font-semibold text-on-contrast shadow">
                             <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
@@ -394,7 +409,10 @@ export function DiscoverSection({
                         <p className="line-clamp-2 text-xs font-semibold leading-snug text-text-primary">
                           {item.title}
                         </p>
-                        <p className="truncate text-[11px] text-text-secondary">{item.author}</p>
+                        <p className="truncate text-[11px] text-text-secondary">
+                          {item.author}
+                          {item.year ? ` · ${item.year}` : ''}
+                        </p>
                         {item.narrator ? (
                           <p className="truncate text-[10px] text-accent">
                             Read by {item.narrator}
@@ -409,6 +427,30 @@ export function DiscoverSection({
                   );
                 })}
               </div>
+
+              {/* Pagination controls for browsing deeper across all available books */}
+              {(results.length >= 25 || page > 1) && showAllShelf ? (
+                <div className="flex items-center justify-center gap-2 pt-2">
+                  {page > 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="min-h-11 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-text-primary hover:bg-tint-strong md:min-h-8"
+                    >
+                      Previous Page
+                    </button>
+                  ) : null}
+                  {results.length >= 25 ? (
+                    <button
+                      type="button"
+                      onClick={() => setPage((p) => p + 1)}
+                      className="min-h-11 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-text-primary hover:bg-tint-strong md:min-h-8"
+                    >
+                      Next Page (Page {page + 1})
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>

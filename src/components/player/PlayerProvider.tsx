@@ -446,13 +446,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     let active = true;
     const prevCover = coverUrlRef.current;
     coverUrlRef.current = null;
-    if (prevCover) URL.revokeObjectURL(prevCover);
+    if (prevCover?.startsWith('blob:')) URL.revokeObjectURL(prevCover);
 
-    if (
-      !activeItem?.coverSource ||
-      !isLocalMediaSource(activeItem.coverSource) ||
-      typeof Worker === 'undefined'
-    ) {
+    if (!activeItem?.coverSource) {
+      return;
+    }
+
+    if (activeItem.coverSource.kind === 'remote') {
+      coverUrlRef.current = activeItem.coverSource.url;
+      registerMediaSessionHandlers();
+      return;
+    }
+
+    if (!isLocalMediaSource(activeItem.coverSource) || typeof Worker === 'undefined') {
       return;
     }
 

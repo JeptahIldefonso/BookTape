@@ -59,6 +59,12 @@ describe('BookTape AppShell & PWA Update Toast', () => {
     // Desktop global top header search exists outside sidebar
     expect(screen.getByLabelText('Global desktop search')).toBeInTheDocument();
 
+    // Desktop sidebar includes Discover tab and switches to Discover view cleanly
+    const discoverNav = primarySidebar.querySelector('button[aria-label="Discover"]');
+    expect(discoverNav).toBeTruthy();
+    if (discoverNav) fireEvent.click(discoverNav);
+    expect(screen.getByRole('heading', { name: 'Discover' })).toBeInTheDocument();
+
     const settingsBtns = screen.getAllByRole('button', { name: /^Settings$/i });
     const firstSettings = settingsBtns[0];
     expect(firstSettings).toBeDefined();

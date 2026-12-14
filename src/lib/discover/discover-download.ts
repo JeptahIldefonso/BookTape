@@ -159,23 +159,33 @@ export async function downloadDiscoverItemOffline(
     if (item.coverUrl) {
       try {
         const safeCoverUrl = assertHttpsUrl(item.coverUrl);
-        const { blob, mimeType } = await fetchBlob(safeCoverUrl, 'cover.jpg', {
-          signal: options.signal,
-        });
-        if (blob.size > 0) {
-          const ext = mimeType.includes('png')
-            ? '.png'
-            : mimeType.includes('webp')
-              ? '.webp'
-              : '.jpg';
-          const coverPath = `books/${itemId}/cover${ext}`;
-          await writeBlob(coverPath, blob);
-          coverMimeType = mimeType.startsWith('image/') ? mimeType : 'image/jpeg';
-          coverSource = { kind: 'local', path: coverPath, mimeType: coverMimeType };
+        let coverSavedLocally = false;
+        try {
+          const { blob, mimeType } = await fetchBlob(safeCoverUrl, 'cover.jpg', {
+            signal: options.signal,
+          });
+          if (blob.size > 0) {
+            const ext = mimeType.includes('png')
+              ? '.png'
+              : mimeType.includes('webp')
+                ? '.webp'
+                : '.jpg';
+            const coverPath = `books/${itemId}/cover${ext}`;
+            await writeBlob(coverPath, blob);
+            coverMimeType = mimeType.startsWith('image/') ? mimeType : 'image/jpeg';
+            coverSource = { kind: 'local', path: coverPath, mimeType: coverMimeType };
+            coverSavedLocally = true;
+          }
+        } catch (err) {
+          if (options.signal?.aborted) throw err;
+        }
+        // Keep the native remote artwork URL when CORS blocks raw browser bytes so the thumbnail stays visible
+        if (!coverSavedLocally) {
+          coverMimeType = 'image/jpeg';
+          coverSource = { kind: 'remote', url: safeCoverUrl, mimeType: 'image/jpeg' };
         }
       } catch (err) {
         if (options.signal?.aborted) throw err;
-        // Non-fatal: item saves cleanly with pastel fallback cover
       }
     }
 

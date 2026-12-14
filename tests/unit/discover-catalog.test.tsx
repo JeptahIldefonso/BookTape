@@ -202,11 +202,16 @@ describe('Online Discover & Download', () => {
         files: [
           { name: 'ch_01_64kb.mp3', format: '64Kbps MP3', length: '05:00', size: '1000' },
           { name: 'ch_01.mp3', format: 'VBR MP3', title: 'Chapter 1', length: '05:00', size: '2500' },
+          { name: '__ia_thumb.jpg', format: 'Item Tile', size: '14000' },
+          { name: 'frankenstein_cover.jpg', format: 'JPEG', size: '72000' },
         ],
       },
       null,
     );
     expect(extracted.narrator).toBe('Ruth Golding');
+    expect(extracted.coverUrl).toBe(
+      'https://archive.org/download/frankenstein_shelley_0809_librivox/frankenstein_cover.jpg',
+    );
     expect(extracted.chapters).toHaveLength(1);
 
     const multilineNarrator = extractArchiveChaptersFromMetadata(
@@ -277,7 +282,7 @@ describe('Online Discover & Download', () => {
         Promise.resolve({ response: { docs: [] } }),
       ) as unknown as typeof remoteFetchJson,
     });
-    expect(await provider.search({ query: 'nobody', genre: 'mystery' })).toEqual([]);
+    expect(await provider.search({ query: 'nobody', sort: 'title_asc' })).toEqual([]);
   });
 
   it('downloads chapters into offline local storage with extensions/mimeType and cleans partial files on abort', async () => {
@@ -290,7 +295,7 @@ describe('Online Discover & Download', () => {
       narrator: 'Alan Davis-Drake',
       year: 1895,
       description: 'Classic sci-fi novella',
-      coverUrl: null,
+      coverUrl: 'https://archive.org/services/img/time_machine_librivox',
       totalDurationSec: 600,
       chapterCount: 2,
       feedUrl: null,
@@ -350,12 +355,16 @@ describe('Online Discover & Download', () => {
     expect(deletedDirs).toHaveLength(1);
     expect(await listItems()).toHaveLength(0);
 
-    // Full clean download succeeds and preserves provider, narrator, extension & mimeType
+    // Full clean download succeeds and preserves provider, narrator, extension & mimeType + fallback remote cover on CORS block
     writtenPaths.length = 0;
+    const downloadBlobMock = vi.fn((url: string) => {
+      if (url.includes('/services/img/')) {
+        return Promise.reject(new Error('CORS blocked image fetch'));
+      }
+      return Promise.resolve({ blob: new Blob([new Uint8Array([9, 8, 7])]), mimeType: 'audio/mpeg' });
+    });
     const saved = await downloadDiscoverItemOffline(sampleBook, {
-      downloadBlobFn: vi.fn(() =>
-        Promise.resolve({ blob: new Blob([new Uint8Array([9, 8, 7])]), mimeType: 'audio/mpeg' }),
-      ),
+      downloadBlobFn: downloadBlobMock,
       writeBlobFn: (path) => {
         writtenPaths.push(path);
         return Promise.resolve(3);
@@ -367,6 +376,11 @@ describe('Online Discover & Download', () => {
     expect(writtenPaths.every((p) => p.endsWith('.mp3'))).toBe(true);
     expect(saved.item.provider).toBe('librivox');
     expect(saved.item.narrator).toBe('Alan Davis-Drake');
+    expect(saved.item.coverSource).toEqual({
+      kind: 'remote',
+      url: 'https://archive.org/services/img/time_machine_librivox',
+      mimeType: 'image/jpeg',
+    });
     expect(saved.chapters[0]?.source).toMatchObject({
       kind: 'local',
       mimeType: 'audio/mpeg',
@@ -384,7 +398,7 @@ describe('Online Discover & Download', () => {
       narrator: 'Phil Chenevert',
       year: -800,
       description: 'Ancient Greek epic poem.',
-      coverUrl: null,
+      coverUrl: 'https://archive.org/services/img/time_machine_librivox',
       totalDurationSec: 4200,
       chapterCount: 1,
       feedUrl: null,
@@ -404,9 +418,10 @@ describe('Online Discover & Download', () => {
       ],
     };
 
+    const audioSearchSpy = vi.fn(() => Promise.resolve([sampleBook]));
     const mockAudiobooksProvider: CatalogProvider = {
       id: 'librivox',
-      search: vi.fn(() => Promise.resolve([sampleBook])),
+      search: audioSearchSpy,
       loadChapters: vi.fn((it) => Promise.resolve(it)),
     };
     const mockPodcastProvider: CatalogProvider = {
@@ -427,10 +442,17 @@ describe('Online Discover & Download', () => {
     expect(screen.getByRole('button', { name: /Import Local ZIP \/ Audio/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Audiobooks' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Podcasts' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Popular Classics' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sci-Fi & Fantasy' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Mystery' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Philosophy & History' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All Available' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'A–Z' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chronological (Oldest)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chronological (Newest)' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'A–Z' }));
+    await waitFor(() => {
+      expect(audioSearchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: 'title_asc' }),
+      );
+    });
 
     await waitFor(() => {
       expect(screen.getByText('The Odyssey')).toBeInTheDocument();

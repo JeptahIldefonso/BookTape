@@ -1,10 +1,16 @@
-import { assertHttpsUrl, getDiscoverProxyBaseUrl, hasNativeHttpBridge, remoteFetchJson, sanitizePlainText } from './remote-fetch';
+import { sortCatalogItems } from './podcasts-catalog';
 import {
-  DISCOVER_GENRES,
-  type CatalogProvider,
-  type DiscoverCatalogItem,
-  type DiscoverChapter,
-  type DiscoverGenreId,
+  assertHttpsUrl,
+  getDiscoverProxyBaseUrl,
+  hasNativeHttpBridge,
+  remoteFetchJson,
+  sanitizePlainText,
+} from './remote-fetch';
+import type {
+  CatalogProvider,
+  DiscoverCatalogItem,
+  DiscoverChapter,
+  DiscoverSortOrder,
 } from './types';
 
 interface LibriVoxAuthor {
@@ -278,6 +284,42 @@ function normalizeChapterKey(name: string): string {
     .toLowerCase();
 }
 
+function coverPriority(file: ArchiveMetadataFile): number {
+  const name = (file.name ?? '').toLowerCase();
+  const fmt = (file.format ?? '').toLowerCase();
+  if (!name || name.includes('spectrogram') || name.endsWith('__ia_thumb.jpg')) {
+    return 0;
+  }
+  if (fmt === 'jpeg' || fmt === 'png') return 4;
+  if (fmt === 'jpeg thumb') return 3;
+  if (name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.png')) return 2;
+  return 0;
+}
+
+function extractArchiveCoverUrl(
+  identifier: string,
+  files: ArchiveMetadataFile[] | undefined,
+): string | null {
+  let bestFile: ArchiveMetadataFile | null = null;
+  let bestScore = 0;
+
+  for (const file of files ?? []) {
+    const score = coverPriority(file);
+    if (score > bestScore) {
+      bestScore = score;
+      bestFile = file;
+    }
+  }
+
+  if (!bestFile?.name) return null;
+  const encodedId = encodeURIComponent(identifier);
+  const encodedFile = bestFile.name
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+  return `https://archive.org/download/${encodedId}/${encodedFile}`;
+}
+
 export function extractArchiveChaptersFromMetadata(
   identifier: string,
   meta: ArchiveMetadataResponse,
@@ -285,6 +327,7 @@ export function extractArchiveChaptersFromMetadata(
 ): {
   chapters: DiscoverChapter[];
   narrator: string | null;
+  coverUrl: string | null;
   totalDurationSec: number;
   description: string;
 } {
@@ -293,6 +336,7 @@ export function extractArchiveChaptersFromMetadata(
     : (meta.metadata?.description ?? '');
   const cleanDesc = sanitizePlainText(rawDesc);
   const narrator = extractNarratorFromText(rawDesc) ?? fallbackNarrator ?? 'LibriVox Volunteer';
+  const coverUrl = extractArchiveCoverUrl(identifier, meta.files);
 
   // Pick one best MP3 quality per chapter stem so 64kb & 128kb variants don't duplicate
   const bestByStem = new Map<string, ArchiveMetadataFile>();
@@ -343,7 +387,7 @@ export function extractArchiveChaptersFromMetadata(
   });
 
   const totalDurationSec = chapters.reduce((sum, ch) => sum + ch.durationSec, 0);
-  return { chapters, narrator, totalDurationSec, description: cleanDesc };
+  return { chapters, narrator, coverUrl, totalDurationSec, description: cleanDesc };
 }
 
 export class LibriVoxCatalogProvider implements CatalogProvider {
@@ -356,23 +400,21 @@ export class LibriVoxCatalogProvider implements CatalogProvider {
 
   async search(params: {
     query: string;
-    genre: DiscoverGenreId;
+    sort: DiscoverSortOrder;
+    page?: number;
     signal?: AbortSignal;
   }): Promise<DiscoverCatalogItem[]> {
     const trimmed = params.query.trim();
-    const genreCfg =
-      DISCOVER_GENRES.find((g) => g.id === params.genre) ?? DISCOVER_GENRES[0];
-
+    const page = Math.max(1, params.page ?? 1);
     const canCallLibriVoxDirect = hasNativeHttpBridge() || Boolean(getDiscoverProxyBaseUrl());
 
-    if (canCallLibriVoxDirect && !trimmed && genreCfg) {
+    // Fetch unfiltered catalog across all LibriVox genres natively on Android / Proxy for default browse
+    if (canCallLibriVoxDirect && !trimmed && params.sort === 'popular') {
       const url = new URL('https://librivox.org/api/feed/audiobooks/');
       url.searchParams.set('format', 'json');
       url.searchParams.set('extended', '1');
-      url.searchParams.set('limit', '20');
-      if (genreCfg.librivoxGenre) {
-        url.searchParams.set('genre', genreCfg.librivoxGenre);
-      }
+      url.searchParams.set('limit', '40');
+      url.searchParams.set('offset', String((page - 1) * 40));
 
       try {
         const res = await this.fetchJsonFn<LibriVoxFeedResponse>(url.toString(), {
@@ -383,48 +425,52 @@ export class LibriVoxCatalogProvider implements CatalogProvider {
           .filter((b): b is DiscoverCatalogItem => Boolean(b));
         if (mapped.length > 0) return mapped;
       } catch (err) {
-        // Fallback smoothly to Internet Archive LibriVox collection below unless aborted/offline
         if (params.signal?.aborted) throw err;
       }
     }
 
-    const qParts: string[] = [];
-    if (trimmed) {
-      const sanitizedTerm = trimmed.replace(/["()]/g, ' ').trim();
-      qParts.push(`collection:librivoxaudio AND (${sanitizedTerm})`);
-    } else if (genreCfg) {
-      qParts.push(genreCfg.archiveQuery);
-    } else {
-      qParts.push('collection:librivoxaudio');
-    }
+    const baseQuery = trimmed
+      ? `collection:librivoxaudio AND (${trimmed.replace(/["()]/g, ' ').trim()})`
+      : 'collection:librivoxaudio';
+
+    const sortExpr =
+      params.sort === 'title_asc'
+        ? 'titleSorter asc'
+        : params.sort === 'year_asc'
+          ? 'publicdate asc'
+          : params.sort === 'year_desc'
+            ? 'publicdate desc'
+            : 'downloads desc';
 
     const archiveUrl = new URL('https://archive.org/advancedsearch.php');
-    archiveUrl.searchParams.set('q', `${qParts[0]} AND mediatype:audio`);
+    archiveUrl.searchParams.set('q', `${baseQuery} AND mediatype:audio`);
     archiveUrl.searchParams.append('fl[]', 'identifier');
     archiveUrl.searchParams.append('fl[]', 'title');
     archiveUrl.searchParams.append('fl[]', 'creator');
     archiveUrl.searchParams.append('fl[]', 'description');
     archiveUrl.searchParams.append('fl[]', 'date');
     archiveUrl.searchParams.append('fl[]', 'publicdate');
-    archiveUrl.searchParams.append('sort[]', 'downloads desc');
-    archiveUrl.searchParams.set('rows', '20');
-    archiveUrl.searchParams.set('page', '1');
+    archiveUrl.searchParams.append('sort[]', sortExpr);
+    archiveUrl.searchParams.set('rows', '40');
+    archiveUrl.searchParams.set('page', String(page));
     archiveUrl.searchParams.set('output', 'json');
 
     const res = await this.fetchJsonFn<ArchiveSearchResponse>(archiveUrl.toString(), {
       signal: params.signal,
     });
-    return (res.response?.docs ?? [])
+    const mapped = (res.response?.docs ?? [])
       .map(mapArchiveSearchDoc)
       .filter((b): b is DiscoverCatalogItem => Boolean(b));
+
+    return sortCatalogItems(mapped, params.sort);
   }
 
   async loadChapters(item: DiscoverCatalogItem, signal?: AbortSignal): Promise<DiscoverCatalogItem> {
-    if (item.chapters.length > 0) {
+    if (!item.archiveIdentifier) {
       return item;
     }
 
-    if (!item.archiveIdentifier) {
+    if (item.chapters.length > 0 && !item.coverUrl?.includes('/services/img/')) {
       return item;
     }
 
@@ -438,11 +484,18 @@ export class LibriVoxCatalogProvider implements CatalogProvider {
 
     return {
       ...item,
+      coverUrl: extracted.coverUrl ?? item.coverUrl,
       narrator: extracted.narrator ?? item.narrator,
       description: extracted.description || item.description,
-      totalDurationSec: extracted.totalDurationSec || item.totalDurationSec,
-      chapterCount: extracted.chapters.length || item.chapterCount,
-      chapters: extracted.chapters,
+      totalDurationSec:
+        item.chapters.length > 0
+          ? item.totalDurationSec
+          : extracted.totalDurationSec || item.totalDurationSec,
+      chapterCount:
+        item.chapters.length > 0
+          ? item.chapterCount
+          : extracted.chapters.length || item.chapterCount,
+      chapters: item.chapters.length > 0 ? item.chapters : extracted.chapters,
     };
   }
 }
