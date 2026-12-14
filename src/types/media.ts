@@ -1,4 +1,6 @@
-export type BookSourceType = 'local_import' | 'remote_catalog'; // 'remote_catalog' reserved for v2
+export type BookSourceType = 'local_import' | 'remote_catalog';
+
+export type CatalogProviderId = 'local' | 'librivox' | 'podcast';
 
 export type MediaCategory = 'audiobook' | 'music' | 'podcast_audio' | 'podcast_video';
 
@@ -6,13 +8,18 @@ export type CompletionState = 'not_started' | 'in_progress' | 'completed';
 
 export type TransferState = 'pending' | 'writing' | 'verified' | 'failed';
 
+export type LocalMediaSourceRef =
+  | { kind: 'opfs'; path: string; mimeType?: string }
+  | { kind: 'local'; path: string; mimeType: string };
+
 export type MediaSourceRef =
-  | { kind: 'opfs'; path: string }
-  | { kind: 'remote'; url: string };
+  | LocalMediaSourceRef
+  | { kind: 'remote'; url: string; mimeType?: string };
 
 export interface LibraryItem {
   id: string;
   sourceType: BookSourceType;
+  provider?: CatalogProviderId;
   mediaCategory: MediaCategory;
   title: string;
   author: string;
@@ -118,8 +125,14 @@ export interface ImportScanReport {
   recommendedMode: 'single' | 'split';
 }
 
-export function isOpfsMediaSource(
-  source: MediaSourceRef,
-): source is { kind: 'opfs'; path: string } {
-  return source.kind === 'opfs';
+export function isLocalMediaSource(source: MediaSourceRef): source is LocalMediaSourceRef {
+  return source.kind === 'opfs' || source.kind === 'local';
+}
+
+export function isOpfsMediaSource(source: MediaSourceRef): source is LocalMediaSourceRef {
+  return isLocalMediaSource(source);
+}
+
+export function getItemProvider(item: Pick<LibraryItem, 'provider'>): CatalogProviderId {
+  return item.provider ?? 'local';
 }

@@ -1,4 +1,4 @@
-import type { TrackChapter } from '../../types/media';
+import { isLocalMediaSource, type TrackChapter } from '../../types/media';
 import { readOpfsFile } from '../storage/opfs-client';
 
 export interface ResolvedMediaSource {
@@ -24,7 +24,7 @@ export async function resolveChapterMediaSource(
         throw new Error(`Unable to read device file (${response.status}).`);
       }
       const rawBlob = await response.blob();
-      const mimeType = chapter.mimeType || rawBlob.type || 'audio/mpeg';
+      const mimeType = chapter.source.mimeType || chapter.mimeType || rawBlob.type || 'audio/mpeg';
       const typedBlob = new Blob([rawBlob], { type: mimeType });
       const createUrl = deps.createObjectUrl ?? ((blob: Blob) => URL.createObjectURL(blob));
       const revokeUrl = deps.revokeObjectUrl ?? ((url: string) => URL.revokeObjectURL(url));
@@ -35,18 +35,28 @@ export async function resolveChapterMediaSource(
       };
     }
 
-    // Reserved v2 path for hosted R2/CDN streaming
+    if (!remoteUrl.startsWith('https://')) {
+      throw new Error('Only HTTPS remote media streams are allowed.');
+    }
+
     return {
       url: remoteUrl,
       revoke: () => {},
     };
   }
 
+  if (!isLocalMediaSource(chapter.source)) {
+    throw new Error('Unsupported chapter media source.');
+  }
+
   const readOpfs = deps.readOpfs ?? readOpfsFile;
   const createUrl = deps.createObjectUrl ?? ((blob: Blob) => URL.createObjectURL(blob));
   const revokeUrl = deps.revokeObjectUrl ?? ((url: string) => URL.revokeObjectURL(url));
 
-  const typedFile = await readOpfs(chapter.source.path, chapter.mimeType);
+  const typedFile = await readOpfs(
+    chapter.source.path,
+    chapter.source.mimeType || chapter.mimeType,
+  );
   // Never append #t= media fragments to Blob URLs (breaks Safari audio playback)
   const url = createUrl(typedFile);
 

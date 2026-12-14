@@ -1,6 +1,6 @@
 import { getExtension } from '../import/classifier';
 import { readOpfsFile } from '../storage/opfs-client';
-import type { TrackChapter } from '../../types/media';
+import { isLocalMediaSource, type TrackChapter } from '../../types/media';
 
 export interface ExportDeliveryDeps {
   isIosDevice?: boolean;
@@ -83,8 +83,8 @@ export async function exportChapterToDevice(
   let blob: Blob;
   let extSourcePath: string;
 
-  if (chapter.source.kind === 'opfs') {
-    blob = await readOpfsFile(chapter.source.path, chapter.mimeType);
+  if (isLocalMediaSource(chapter.source)) {
+    blob = await readOpfsFile(chapter.source.path, chapter.source.mimeType ?? chapter.mimeType);
     extSourcePath = chapter.source.path;
   } else if (chapter.source.kind === 'remote' && chapter.source.url.includes('/_capacitor_')) {
     const response = await fetch(chapter.source.url);

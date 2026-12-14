@@ -1,6 +1,8 @@
-import { ListMusic, Play, Shuffle, Upload } from 'lucide-react';
+import { ListMusic, Play, Shuffle, Upload, WifiOff } from 'lucide-react';
+import { DiscoverSection } from '../components/discover/DiscoverSection';
 import { BookCard } from '../components/library/BookCard';
 import { BookCover } from '../components/library/BookCover';
+import type { CatalogProvider } from '../lib/discover/types';
 import {
   computeItemFraction,
   filterLibraryItems,
@@ -9,6 +11,7 @@ import {
   type CategoryFilter,
   type ProgressFilter,
 } from '../lib/library/filters';
+import { useOnlineStatus } from '../lib/network/use-online-status';
 import { useLibraryStore } from '../stores/library-store';
 import type { LibraryItem, TrackChapter } from '../types/media';
 
@@ -21,6 +24,11 @@ interface HomePageProps {
   onPlayPlaylist?: (item: LibraryItem, chapter: TrackChapter, queueChapters: TrackChapter[]) => void;
   onShowAllLibrary?: (progress: ProgressFilter) => void;
   onShuffleMusic?: () => void;
+  discoverProviders?: {
+    audiobooks?: CatalogProvider;
+    podcasts?: CatalogProvider;
+  };
+  onlineOverride?: boolean;
 }
 
 export function HomePage({
@@ -32,7 +40,11 @@ export function HomePage({
   onPlayPlaylist,
   onShowAllLibrary,
   onShuffleMusic,
+  discoverProviders,
+  onlineOverride,
 }: HomePageProps) {
+  const detectedOnline = useOnlineStatus();
+  const isOnline = onlineOverride ?? detectedOnline;
   const items = useLibraryStore((s) => s.items);
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
   const progressByItem = useLibraryStore((s) => s.progressByItem);
@@ -88,23 +100,47 @@ export function HomePage({
 
   return (
     <div className="space-y-6">
-      {items.length === 0 ? (
-        <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
-          <h2 className="text-lg font-semibold">No media imported yet</h2>
-          <p className="mt-1 max-w-xl text-sm text-text-secondary">
-            Import .zip audiobooks, .mp3/.m4a/.m4b albums, or .mp4 podcasts directly from your
-            device for offline playback.
+      {!isOnline ? (
+        <div
+          role="status"
+          className="flex items-center gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs text-text-secondary"
+        >
+          <WifiOff className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+          <span>
+            Offline mode — Discover hidden. Showing your offline-ready library.
+          </span>
+        </div>
+      ) : null}
+
+      {/* Compact Top Local Import Action (always 1 tap away, min 44x44px) */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line bg-surface px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-text-primary">
+            {items.length === 0 ? 'Local Storage Library' : `${items.length} Saved in Your Library`}
           </p>
-          <button
-            type="button"
-            onClick={onOpenImport}
-            className="mt-4 inline-flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover"
-          >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Import Files</span>
-          </button>
+          <p className="truncate text-[11px] text-text-secondary">
+            Import .zip audiobooks, MP3 albums, or video podcasts from your device
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenImport}
+          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover"
+        >
+          <Upload className="h-4 w-4" aria-hidden="true" />
+          <span>Import Local ZIP / Audio</span>
+        </button>
+      </div>
+
+      {items.length === 0 && !isOnline ? (
+        <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
+          <h2 className="text-lg font-semibold">No offline media saved yet</h2>
+          <p className="mt-1 max-w-xl text-sm text-text-secondary">
+            Connect to the internet to browse LibriVox audiobooks &amp; podcasts, or import files
+            already on your phone.
+          </p>
         </section>
-      ) : visibleItems.length === 0 ? (
+      ) : visibleItems.length === 0 && (!isOnline || category === 'music') ? (
         <section className="rounded-2xl border border-line bg-surface p-5 text-sm text-text-secondary">
           <p>
             No{' '}
@@ -115,16 +151,8 @@ export function HomePage({
                 : category}{' '}
             imported yet.
           </p>
-          <button
-            type="button"
-            onClick={onOpenImport}
-            className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-semibold text-on-accent hover:bg-accent-hover"
-          >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Import Now</span>
-          </button>
         </section>
-      ) : (
+      ) : visibleItems.length > 0 ? (
         <>
           {/* Quick Picks Grid: 2x4 Mobile, 4x2 Desktop */}
           <section aria-label="Quick picks" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -162,6 +190,68 @@ export function HomePage({
               </div>
             ))}
           </section>
+
+          {continueItems.length > 0 ? (
+            <section className="space-y-2">
+              <h2 className="text-lg font-bold">Continue Listening</h2>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {continueItems.slice(0, 6).map((item) => {
+                  const prog = progressByItem.get(item.id);
+                  const chapters = chaptersByItem.get(item.id) ?? [];
+                  const activeChapter = chapters.find((c) => c.id === prog?.chapterId);
+                  const pct = Math.round(computeItemFraction(item, chapters, prog) * 100);
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="relative flex items-center gap-2.5 overflow-hidden rounded-lg border border-line/60 bg-surface px-2.5 py-1.5 transition-colors hover:bg-surface-hover"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onOpenBook(item.id)}
+                        className="h-10 w-10 shrink-0"
+                      >
+                        <BookCover
+                          coverSource={item.coverSource}
+                          coverMimeType={item.coverMimeType}
+                          mediaCategory={item.mediaCategory}
+                          title={item.title}
+                          className="h-10 w-10 rounded-md"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenBook(item.id)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <p className="truncate text-xs font-semibold text-text-primary">
+                          {item.title}
+                        </p>
+                        <p className="truncate text-[11px] tabular-nums text-text-secondary">
+                          {activeChapter
+                            ? `Ch. ${activeChapter.chapterNumber} · ${prog ? formatTimestamp(prog.positionSec) : '00:00'} (${pct}%)`
+                            : `${item.author} · ${pct}%`}
+                        </p>
+                      </button>
+                      {onPlayBook ? (
+                        <button
+                          type="button"
+                          onClick={() => onPlayBook(item.id)}
+                          aria-label={`Resume ${item.title}`}
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-hover"
+                        >
+                          <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                      <div className="absolute inset-x-0 bottom-0 h-0.5 bg-tint">
+                        <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
 
           {/* Filtered Editorial Spotlight for Audiobooks & Podcasts */}
           {showSpotlight ? (
@@ -403,68 +493,6 @@ export function HomePage({
             </div>
           </section>
 
-          {continueItems.length > 0 ? (
-            <section className="space-y-2">
-              <h2 className="text-lg font-bold">Continue Listening</h2>
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {continueItems.slice(0, 6).map((item) => {
-                  const prog = progressByItem.get(item.id);
-                  const chapters = chaptersByItem.get(item.id) ?? [];
-                  const activeChapter = chapters.find((c) => c.id === prog?.chapterId);
-                  const pct = Math.round(computeItemFraction(item, chapters, prog) * 100);
-
-                  return (
-                    <div
-                      key={item.id}
-                      className="relative flex items-center gap-2.5 overflow-hidden rounded-lg border border-line/60 bg-surface px-2.5 py-1.5 transition-colors hover:bg-surface-hover"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onOpenBook(item.id)}
-                        className="h-10 w-10 shrink-0"
-                      >
-                        <BookCover
-                          coverSource={item.coverSource}
-                          coverMimeType={item.coverMimeType}
-                          mediaCategory={item.mediaCategory}
-                          title={item.title}
-                          className="h-10 w-10 rounded-md"
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenBook(item.id)}
-                        className="min-w-0 flex-1 text-left"
-                      >
-                        <p className="truncate text-xs font-semibold text-text-primary">
-                          {item.title}
-                        </p>
-                        <p className="truncate text-[11px] tabular-nums text-text-secondary">
-                          {activeChapter
-                            ? `Ch. ${activeChapter.chapterNumber} · ${prog ? formatTimestamp(prog.positionSec) : '00:00'} (${pct}%)`
-                            : `${item.author} · ${pct}%`}
-                        </p>
-                      </button>
-                      {onPlayBook ? (
-                        <button
-                          type="button"
-                          onClick={() => onPlayBook(item.id)}
-                          aria-label={`Resume ${item.title}`}
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-hover"
-                        >
-                          <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                        </button>
-                      ) : null}
-                      <div className="absolute inset-x-0 bottom-0 h-0.5 bg-tint">
-                        <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          ) : null}
-
           {unfinishedItems.length > 0 ? (
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -525,7 +553,16 @@ export function HomePage({
             </section>
           ) : null}
         </>
-      )}
+      ) : null}
+
+      <DiscoverSection
+        activeCategory={category}
+        online={isOnline}
+        items={items}
+        onOpenSavedBook={onOpenBook}
+        audiobookProvider={discoverProviders?.audiobooks}
+        podcastProvider={discoverProviders?.podcasts}
+      />
     </div>
   );
 }

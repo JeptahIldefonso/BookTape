@@ -63,6 +63,9 @@ export function BookCard({ item, chapters, progress, onOpen, onPlay }: BookCardP
           <span className="truncate">{item.author}</span>
           {item.year ? <span className="shrink-0">· {item.year}</span> : null}
         </p>
+        {item.narrator ? (
+          <p className="truncate text-[11px] text-text-secondary">Read by {item.narrator}</p>
+        ) : null}
         <div className="mt-0.5 flex items-center justify-between text-[11px] tabular-nums text-text-secondary">
           <span>
             {item.chapterCount} {item.mediaCategory === 'music' ? 'tr' : 'ch'} ·{' '}

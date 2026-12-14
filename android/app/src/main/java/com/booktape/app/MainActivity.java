@@ -28,15 +28,23 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -44,6 +52,9 @@ public class MainActivity extends BridgeActivity {
     private static final int DARK_BG = Color.parseColor("#121212");
     private static final int LIGHT_BG = Color.parseColor("#F4F3EF");
     private static final int MAX_TREE_DEPTH = 10;
+    private static final int MAX_HTTP_TEXT_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_HTTP_REDIRECTS = 6;
+    private static final String USER_AGENT = "BookTape/1.4 (Android; Offline Reader)";
 
     private static final Map<String, String> MEDIA_EXTENSIONS = new HashMap<>();
     static {
@@ -63,6 +74,8 @@ public class MainActivity extends BridgeActivity {
     }
 
     private final ExecutorService scanExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService httpExecutor = Executors.newFixedThreadPool(3);
+    private final Map<String, AtomicBoolean> activeDownloads = new ConcurrentHashMap<>();
     private ActivityResultLauncher<Intent> folderPickerLauncher;
     private ActivityResultLauncher<String> audioPermissionLauncher;
     private String pendingAudioScope = "all";
@@ -141,7 +154,12 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        for (AtomicBoolean flag : activeDownloads.values()) {
+            flag.set(true);
+        }
+        activeDownloads.clear();
         scanExecutor.shutdownNow();
+        httpExecutor.shutdownNow();
         super.onDestroy();
     }
 
@@ -187,6 +205,218 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {
             // Ignore serialization failure during teardown
         }
+    }
+
+    private void emitWindowJsonCallback(String globalFnName, JSONObject payload) {
+        String js =
+            "window." + globalFnName + " && window." + globalFnName + "(" +
+            JSONObject.quote(payload.toString()) + ");";
+        runOnUiThread(() -> {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private File ensureDownloadsCacheDir() {
+        File dir = new File(getFilesDir(), "booktape_downloads");
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    private static String sanitizeDownloadName(String name) {
+        String cleaned = (name == null ? "media.mp3" : name).replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (cleaned.isEmpty() || cleaned.startsWith(".")) {
+            return "media_" + cleaned;
+        }
+        return cleaned;
+    }
+
+    private HttpURLConnection openHttpsConnection(
+        String rawUrl,
+        int connectTimeoutMs,
+        int readTimeoutMs,
+        boolean disableCompression
+    ) throws Exception {
+        if (rawUrl == null || !rawUrl.trim().toLowerCase(Locale.ROOT).startsWith("https://")) {
+            throw new IllegalArgumentException("Only HTTPS URLs are permitted.");
+        }
+        String currentUrl = rawUrl.trim();
+        for (int hop = 0; hop <= MAX_HTTP_REDIRECTS; hop++) {
+            if (!currentUrl.toLowerCase(Locale.ROOT).startsWith("https://")) {
+                throw new IllegalArgumentException("Redirect blocked: non-HTTPS target.");
+            }
+            HttpURLConnection conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
+            conn.setRequestProperty("User-Agent", USER_AGENT);
+            if (disableCompression) {
+                conn.setRequestProperty("Accept-Encoding", "identity");
+            }
+            int code = conn.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null || loc.trim().isEmpty()) {
+                    throw new IllegalStateException("Redirect without Location header.");
+                }
+                URL next = new URL(new URL(currentUrl), loc.trim());
+                currentUrl = next.toString();
+                continue;
+            }
+            return conn;
+        }
+        throw new IllegalStateException("Too many HTTP redirects.");
+    }
+
+    private void executeNativeHttpGet(String requestId, String rawUrl) {
+        httpExecutor.execute(() -> {
+            HttpURLConnection conn = null;
+            JSONObject payload = new JSONObject();
+            try {
+                payload.put("requestId", requestId);
+                conn = openHttpsConnection(rawUrl, 15000, 30000, false);
+                int status = conn.getResponseCode();
+                payload.put("status", status);
+                payload.put("finalUrl", conn.getURL().toString());
+                payload.put("contentType", conn.getContentType() != null ? conn.getContentType() : "");
+
+                InputStream stream = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                if (stream != null) {
+                    byte[] chunk = new byte[8192];
+                    int read;
+                    int total = 0;
+                    while ((read = stream.read(chunk)) != -1) {
+                        total += read;
+                        if (total > MAX_HTTP_TEXT_BYTES) {
+                            throw new IllegalStateException("Catalog response exceeded 4 MB limit.");
+                        }
+                        buffer.write(chunk, 0, read);
+                    }
+                    stream.close();
+                }
+
+                String text = new String(buffer.toByteArray(), StandardCharsets.UTF_8);
+                boolean ok = status >= 200 && status < 300;
+                payload.put("ok", ok);
+                payload.put("text", text);
+                if (!ok) {
+                    payload.put("error", "HTTP " + status);
+                }
+            } catch (Exception err) {
+                try {
+                    payload.put("requestId", requestId);
+                    payload.put("ok", false);
+                    payload.put("status", 0);
+                    payload.put("text", "");
+                    payload.put("error", err.getMessage() != null ? err.getMessage() : "Network error");
+                } catch (Exception ignored) {
+                    // Ignore JSON error
+                }
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+            emitWindowJsonCallback("__onBookTapeHttpResult", payload);
+        });
+    }
+
+    private void executeNativeDownloadToCache(String downloadId, String rawUrl, String fileName) {
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+        activeDownloads.put(downloadId, cancelled);
+
+        httpExecutor.execute(() -> {
+            HttpURLConnection conn = null;
+            File cacheDir = ensureDownloadsCacheDir();
+            String safeName = sanitizeDownloadName(fileName);
+            String prefix = sanitizeDownloadName(downloadId);
+            File finalFile = new File(cacheDir, prefix + "_" + safeName);
+            File partFile = new File(cacheDir, prefix + "_" + safeName + ".part");
+            JSONObject donePayload = new JSONObject();
+
+            try {
+                donePayload.put("downloadId", downloadId);
+                conn = openHttpsConnection(rawUrl, 20000, 60000, true);
+                int status = conn.getResponseCode();
+                if (status < 200 || status >= 300) {
+                    throw new IllegalStateException("HTTP " + status + " downloading media file.");
+                }
+
+                long contentLength = conn.getContentLengthLong();
+                String mimeType = conn.getContentType() != null ? conn.getContentType() : "audio/mpeg";
+                int semi = mimeType.indexOf(';');
+                if (semi > 0) mimeType = mimeType.substring(0, semi).trim();
+
+                long totalWritten = 0;
+                long lastProgressEmitMs = 0;
+
+                try (
+                    BufferedInputStream in = new BufferedInputStream(conn.getInputStream(), 16384);
+                    FileOutputStream out = new FileOutputStream(partFile)
+                ) {
+                    byte[] buf = new byte[16384];
+                    int read;
+                    while ((read = in.read(buf)) != -1) {
+                        if (cancelled.get() || Thread.currentThread().isInterrupted()) {
+                            throw new IllegalStateException("Download cancelled");
+                        }
+                        out.write(buf, 0, read);
+                        totalWritten += read;
+                        long nowMs = System.currentTimeMillis();
+                        if (nowMs - lastProgressEmitMs >= 180) {
+                            lastProgressEmitMs = nowMs;
+                            JSONObject prog = new JSONObject();
+                            prog.put("downloadId", downloadId);
+                            prog.put("bytesLoaded", totalWritten);
+                            prog.put("totalBytes", contentLength);
+                            emitWindowJsonCallback("__onBookTapeDownloadProgress", prog);
+                        }
+                    }
+                    out.flush();
+                }
+
+                if (cancelled.get()) {
+                    throw new IllegalStateException("Download cancelled");
+                }
+                if (finalFile.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    finalFile.delete();
+                }
+                if (!partFile.renameTo(finalFile)) {
+                    throw new IllegalStateException("Failed to finalize cached download.");
+                }
+
+                donePayload.put("ok", true);
+                donePayload.put("filePath", finalFile.getAbsolutePath());
+                donePayload.put("sizeBytes", totalWritten);
+                donePayload.put("mimeType", mimeType);
+            } catch (Exception err) {
+                if (partFile.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    partFile.delete();
+                }
+                if (finalFile.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    finalFile.delete();
+                }
+                try {
+                    donePayload.put("downloadId", downloadId);
+                    donePayload.put("ok", false);
+                    donePayload.put("error", err.getMessage() != null ? err.getMessage() : "Download failed");
+                } catch (Exception ignored) {
+                    // Ignore JSON error
+                }
+            } finally {
+                activeDownloads.remove(downloadId);
+                if (conn != null) conn.disconnect();
+            }
+
+            emitWindowJsonCallback("__onBookTapeDownloadDone", donePayload);
+        });
     }
 
     private File ensureCoversDir() {
@@ -559,6 +789,48 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean hasNativeMediaBridge() {
             return true;
+        }
+
+        @JavascriptInterface
+        public boolean hasNativeHttpBridge() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void nativeHttpGet(final String requestId, final String url) {
+            executeNativeHttpGet(requestId, url);
+        }
+
+        @JavascriptInterface
+        public void nativeDownloadToCache(
+            final String downloadId,
+            final String url,
+            final String fileName
+        ) {
+            executeNativeDownloadToCache(downloadId, url, fileName);
+        }
+
+        @JavascriptInterface
+        public void cancelNativeDownload(final String downloadId) {
+            AtomicBoolean flag = activeDownloads.get(downloadId);
+            if (flag != null) {
+                flag.set(true);
+            }
+        }
+
+        @JavascriptInterface
+        public void deleteNativeCacheFile(final String filePath) {
+            if (filePath == null || filePath.trim().isEmpty()) return;
+            try {
+                File dir = ensureDownloadsCacheDir().getCanonicalFile();
+                File target = new File(filePath).getCanonicalFile();
+                if (target.getPath().startsWith(dir.getPath() + File.separator) && target.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    target.delete();
+                }
+            } catch (Exception ignored) {
+                // Ignore cleanup failure
+            }
         }
 
         @JavascriptInterface

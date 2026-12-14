@@ -16,14 +16,16 @@ import {
 import { readOpfsFile } from '../../lib/storage/opfs-client';
 import { useLibraryStore } from '../../stores/library-store';
 import { usePlayerStore } from '../../stores/player-store';
-import type { LibraryItem, TrackChapter } from '../../types/media';
+import { isLocalMediaSource, type LibraryItem, type TrackChapter } from '../../types/media';
 
 interface NavigatorWithAudioSession extends Navigator {
   audioSession?: { type: string };
 }
 
 function getSourceKey(chapter: TrackChapter): string {
-  return chapter.source.kind === 'opfs' ? `opfs:${chapter.source.path}` : `remote:${chapter.source.url}`;
+  return isLocalMediaSource(chapter.source)
+    ? `local:${chapter.source.path}`
+    : `remote:${chapter.source.url}`;
 }
 
 function getChapterBounds(chapter: TrackChapter | undefined, mediaDuration: number): {
@@ -448,13 +450,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
     if (
       !activeItem?.coverSource ||
-      activeItem.coverSource.kind !== 'opfs' ||
+      !isLocalMediaSource(activeItem.coverSource) ||
       typeof Worker === 'undefined'
     ) {
       return;
     }
 
-    void readOpfsFile(activeItem.coverSource.path, activeItem.coverMimeType ?? 'image/jpeg')
+    void readOpfsFile(
+      activeItem.coverSource.path,
+      activeItem.coverSource.mimeType ?? activeItem.coverMimeType ?? 'image/jpeg',
+    )
       .then((file) => {
         if (!active) return;
         coverUrlRef.current = URL.createObjectURL(file);

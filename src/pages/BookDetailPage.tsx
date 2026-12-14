@@ -129,6 +129,7 @@ export function BookDetailPage({
             </h1>
             <p className="text-xs text-text-secondary sm:text-sm">
               <span className="font-medium text-text-primary">{item.author}</span>
+              {item.narrator ? ` · Read by ${item.narrator}` : ''}
               {item.year ? ` · ${item.year}` : ''} · {item.chapterCount}{' '}
               {item.mediaCategory === 'music' ? 'tracks' : 'chapters'} ·{' '}
               {formatDurationHuman(item.totalDurationSec)}

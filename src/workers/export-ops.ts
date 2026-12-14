@@ -1,7 +1,7 @@
 import { BlobReader, TextReader, Writer, ZipWriter } from '@zip.js/zip.js';
 import { sanitizeExportFilename } from '../lib/export/device-export';
 import { getExtension } from '../lib/import/classifier';
-import type { LibraryItem, PlaybackProgress, TrackChapter } from '../types/media';
+import { isLocalMediaSource, type LibraryItem, type PlaybackProgress, type TrackChapter } from '../types/media';
 import { readTypedOpfsFile, type OpfsDirHandleLike } from './opfs-ops';
 
 const BLOB_FLUSH_THRESHOLD_BYTES = 16 * 1024 * 1024;
@@ -81,10 +81,10 @@ export async function buildPortableBookZip(
     };
     await writer.add('book.json', new TextReader(JSON.stringify(manifest, null, 2)), { level: 0 });
 
-    if (item.coverSource?.kind === 'opfs') {
+    if (item.coverSource && isLocalMediaSource(item.coverSource)) {
       step = 'cover';
       try {
-        const mime = item.coverMimeType ?? 'image/jpeg';
+        const mime = item.coverSource.mimeType ?? item.coverMimeType ?? 'image/jpeg';
         const coverFile = await readTypedOpfsFile(root, item.coverSource.path, mime);
         const coverExt = getExtension(item.coverSource.path) || '.jpg';
         await writer.add(`cover${coverExt}`, new BlobReader(coverFile), { level: 0 });
@@ -98,12 +98,12 @@ export async function buildPortableBookZip(
     const ordered = [...chapters].sort((a, b) => a.chapterNumber - b.chapterNumber);
 
     for (const ch of ordered) {
-      if (ch.source.kind !== 'opfs') continue;
+      if (!isLocalMediaSource(ch.source)) continue;
       if (packedPaths.has(ch.source.path)) continue;
       packedPaths.add(ch.source.path);
 
       step = `read:${ch.source.path}`;
-      const file = await readTypedOpfsFile(root, ch.source.path, ch.mimeType);
+      const file = await readTypedOpfsFile(root, ch.source.path, ch.source.mimeType ?? ch.mimeType);
       const ext = getExtension(ch.source.path) || '.mp3';
       const baseEntry = `${String(ch.chapterNumber).padStart(2, '0')}_${sanitizeExportFilename(ch.title)}`;
       let entryName = `${baseEntry}${ext}`;

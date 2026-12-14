@@ -1,7 +1,7 @@
 import { BookOpen, Film, Mic, Music } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { readOpfsFile } from '../../lib/storage/opfs-client';
-import type { MediaCategory, MediaSourceRef } from '../../types/media';
+import { isLocalMediaSource, type MediaCategory, type MediaSourceRef } from '../../types/media';
 
 interface PastelPalette {
   surfaceClass: string;
@@ -117,8 +117,13 @@ export function BookCover({
   title,
   className = 'aspect-square w-full',
 }: BookCoverProps) {
+  const isLocalCover = Boolean(coverSource && isLocalMediaSource(coverSource));
+  const localMime =
+    (coverSource && isLocalMediaSource(coverSource) ? coverSource.mimeType : undefined) ??
+    coverMimeType ??
+    'image/jpeg';
   const sourceKey =
-    coverSource?.kind === 'opfs' ? `${coverSource.path}:${coverMimeType ?? 'image/jpeg'}` : null;
+    coverSource && isLocalMediaSource(coverSource) ? `${coverSource.path}:${localMime}` : null;
   const [resolved, setResolved] = useState<{ key: string; url: string } | null>(null);
   const [failedRemoteUrl, setFailedRemoteUrl] = useState<string | null>(null);
 
@@ -126,11 +131,11 @@ export function BookCover({
     let active = true;
     let createdUrl: string | null = null;
 
-    if (!coverSource || coverSource.kind !== 'opfs' || typeof Worker === 'undefined' || !sourceKey) {
+    if (!coverSource || !isLocalMediaSource(coverSource) || typeof Worker === 'undefined' || !sourceKey) {
       return;
     }
 
-    void readOpfsFile(coverSource.path, coverMimeType ?? 'image/jpeg')
+    void readOpfsFile(coverSource.path, localMime)
       .then((file) => {
         if (!active) return;
         createdUrl = URL.createObjectURL(file);
@@ -142,7 +147,7 @@ export function BookCover({
       active = false;
       if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
-  }, [coverSource, coverMimeType, sourceKey]);
+  }, [coverSource, isLocalCover, localMime, sourceKey]);
 
   const remoteUrl =
     coverSource?.kind === 'remote' && coverSource.url !== failedRemoteUrl
