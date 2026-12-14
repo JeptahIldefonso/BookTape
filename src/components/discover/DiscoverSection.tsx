@@ -1,4 +1,4 @@
-import { BookOpen, CheckCircle2, Globe, Loader2, Mic, Podcast, Search, X } from 'lucide-react';
+import { BookOpen, CheckCircle2, Loader2, Podcast, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { LibriVoxCatalogProvider } from '../../lib/discover/audiobooks-catalog';
 import { PodcastCatalogProvider } from '../../lib/discover/podcasts-catalog';
@@ -26,11 +26,22 @@ interface DiscoverSectionProps {
 const defaultAudiobookProvider = new LibriVoxCatalogProvider();
 const defaultPodcastProvider = new PodcastCatalogProvider();
 
-function DiscoverCardCover({ item }: { item: DiscoverCatalogItem }) {
+const SPOTLIGHT_CARD_THEMES = [
+  'bg-gradient-to-b from-[#134E5E] to-[#0B2E38] text-white',
+  'bg-gradient-to-b from-[#991B1B] to-[#5B1010] text-white',
+] as const;
+
+function DiscoverCardCover({
+  item,
+  className = 'aspect-square w-full rounded-md',
+}: {
+  item: DiscoverCatalogItem;
+  className?: string;
+}) {
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
-    <div className="relative aspect-square w-full overflow-hidden rounded-lg border border-line/60 bg-canvas">
+    <div className={`relative overflow-hidden bg-surface ${className}`}>
       {item.coverUrl && !imgFailed ? (
         <img
           src={item.coverUrl}
@@ -64,6 +75,7 @@ export function DiscoverSection({
   const [genre, setGenre] = useState<DiscoverGenreId>('popular_classics');
   const [queryInput, setQueryInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [showAllShelf, setShowAllShelf] = useState(false);
   const [fetchState, setFetchState] = useState<{
     key: string;
     items: DiscoverCatalogItem[];
@@ -73,8 +85,7 @@ export function DiscoverSection({
   const [retryToken, setRetryToken] = useState(0);
 
   const defaultMode: DiscoverMode = activeCategory === 'podcasts' ? 'podcasts' : 'audiobooks';
-  const mode =
-    modeOverride?.category === activeCategory ? modeOverride.mode : defaultMode;
+  const mode = modeOverride?.category === activeCategory ? modeOverride.mode : defaultMode;
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -89,7 +100,8 @@ export function DiscoverSection({
   );
 
   const activeProvider = mode === 'audiobooks' ? audiobookProvider : podcastProvider;
-  const requestKey = `${mode}:${genre}:${debouncedQuery.trim()}:${retryToken}`;
+  const trimmedQuery = debouncedQuery.trim();
+  const requestKey = `${mode}:${genre}:${trimmedQuery}:${retryToken}`;
 
   useEffect(() => {
     if (!online || activeCategory === 'music') {
@@ -124,98 +136,100 @@ export function DiscoverSection({
     };
   }, [activeCategory, activeProvider, debouncedQuery, genre, online, requestKey]);
 
-  const loading = fetchState?.key !== requestKey;
-  const results = fetchState?.key === requestKey ? fetchState.items : [];
-  const errorMsg = fetchState?.key === requestKey ? fetchState.error : null;
-
   // Keep offline experience distraction-free and skip Music since CC Music is deferred
   if (!online || activeCategory === 'music') {
     return null;
   }
 
+  const loading = fetchState?.key !== requestKey;
+  const results = fetchState?.key === requestKey ? fetchState.items : [];
+  const errorMsg = fetchState?.key === requestKey ? fetchState.error : null;
+
+  const isBrowseMode = !trimmedQuery;
+  const featuredItems = isBrowseMode && results.length >= 2 ? results.slice(0, 2) : [];
+  const shelfSource = isBrowseMode && results.length >= 2 ? results.slice(2) : results;
+  const visibleShelfItems = showAllShelf ? shelfSource : shelfSource.slice(0, 8);
+
   return (
-    <section aria-label="Discover Online" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Globe className="h-5 w-5 text-accent" aria-hidden="true" />
-          <div>
-            <h2 className="text-xl font-bold tracking-tight">Discover</h2>
-            <p className="text-xs text-text-secondary">
-              Free LibriVox audiobooks &amp; podcasts · stream or save offline
-            </p>
+    <section aria-label="Discover Online" className="space-y-5">
+      {/* Compact Formal Header & Controls */}
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="mr-1 text-base font-bold tracking-tight text-text-primary md:text-lg">
+            Discover
+          </h2>
+
+          {/* Mode Pills: Audiobooks | Podcasts */}
+          <div role="group" aria-label="Discover catalog mode" className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-pressed={mode === 'audiobooks'}
+              onClick={() => {
+                setShowAllShelf(false);
+                setModeOverride({ category: activeCategory, mode: 'audiobooks' });
+              }}
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors md:min-h-8 ${
+                mode === 'audiobooks'
+                  ? 'bg-accent text-on-accent'
+                  : 'border border-line bg-surface text-text-secondary hover:bg-tint-strong hover:text-text-primary'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Audiobooks</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={mode === 'podcasts'}
+              onClick={() => {
+                setShowAllShelf(false);
+                setModeOverride({ category: activeCategory, mode: 'podcasts' });
+              }}
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors md:min-h-8 ${
+                mode === 'podcasts'
+                  ? 'bg-accent text-on-accent'
+                  : 'border border-line bg-surface text-text-secondary hover:bg-tint-strong hover:text-text-primary'
+              }`}
+            >
+              <Podcast className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Podcasts</span>
+            </button>
           </div>
         </div>
 
-        {/* Two Mode Pills: Audiobooks | Podcasts */}
-        <div role="group" aria-label="Discover catalog mode" className="flex items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={mode === 'audiobooks'}
-            onClick={() => setModeOverride({ category: activeCategory, mode: 'audiobooks' })}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors ${
-              mode === 'audiobooks'
-                ? 'bg-accent text-on-accent'
-                : 'border border-line bg-surface text-text-primary hover:bg-tint-strong'
-            }`}
-          >
-            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Audiobooks</span>
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={mode === 'podcasts'}
-            onClick={() => setModeOverride({ category: activeCategory, mode: 'podcasts' })}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors ${
-              mode === 'podcasts'
-                ? 'bg-accent text-on-accent'
-                : 'border border-line bg-surface text-text-primary hover:bg-tint-strong'
-            }`}
-          >
-            <Podcast className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Podcasts</span>
-          </button>
+        {/* Constrained Search Input (clean formal width on desktop, full width on mobile) */}
+        <div className="relative flex w-full items-center lg:w-72">
+          <Search
+            className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-text-secondary"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            aria-label="Search Discover catalog"
+            value={queryInput}
+            onChange={(e) => setQueryInput(e.target.value)}
+            placeholder={
+              mode === 'audiobooks' ? 'Search LibriVox audiobooks…' : 'Search podcasts…'
+            }
+            className="min-h-11 w-full rounded-full border border-line bg-surface pl-9 pr-10 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none md:min-h-8"
+          />
+          {queryInput ? (
+            <button
+              type="button"
+              onClick={() => setQueryInput('')}
+              aria-label="Clear Discover search"
+              className="absolute right-0.5 flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:text-text-primary md:min-h-7 md:min-w-7"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
       </div>
 
-      {/* Instant Debounced Search Bar */}
-      <div className="relative flex items-center">
-        <Search
-          className="pointer-events-none absolute left-3.5 h-4 w-4 text-text-secondary"
-          aria-hidden="true"
-        />
-        <input
-          type="search"
-          aria-label="Search Discover catalog"
-          value={queryInput}
-          onChange={(e) => setQueryInput(e.target.value)}
-          placeholder={
-            mode === 'audiobooks'
-              ? 'Search free LibriVox audiobooks or authors…'
-              : 'Search podcasts to stream or download…'
-          }
-          className="min-h-11 w-full rounded-xl border border-line bg-surface pl-10 pr-11 text-sm text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
-        />
-        {queryInput ? (
-          <button
-            type="button"
-            onClick={() => setQueryInput('')}
-            aria-label="Clear Discover search"
-            className="absolute right-1 flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:text-text-primary"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        ) : null}
-      </div>
-
       {/* Quick Browse Genre Chips */}
-      <div
-        role="group"
-        aria-label="Discover genre filters"
-        className="no-scrollbar flex flex-wrap gap-2"
-      >
+      <div role="group" aria-label="Discover genre filters" className="flex flex-wrap gap-1.5">
         {DISCOVER_GENRES.map((g) => {
-          const active = genre === g.id && !debouncedQuery.trim();
+          const active = genre === g.id && !trimmedQuery;
           return (
             <button
               key={g.id}
@@ -224,12 +238,13 @@ export function DiscoverSection({
               onClick={() => {
                 setQueryInput('');
                 setDebouncedQuery('');
+                setShowAllShelf(false);
                 setGenre(g.id);
               }}
-              className={`min-h-11 shrink-0 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+              className={`min-h-11 shrink-0 rounded-full px-3.5 text-xs font-medium transition-colors md:min-h-8 ${
                 active
                   ? 'bg-contrast text-on-contrast'
-                  : 'border border-line bg-surface text-text-secondary hover:bg-tint-strong hover:text-text-primary'
+                  : 'bg-tint text-text-secondary hover:bg-tint-strong hover:text-text-primary'
               }`}
             >
               {g.label}
@@ -238,71 +253,164 @@ export function DiscoverSection({
         })}
       </div>
 
-      {/* Results Grid / States */}
       {loading ? (
-        <div className="flex items-center gap-2.5 rounded-2xl border border-line bg-surface p-5 text-xs text-text-secondary">
+        <div className="flex items-center gap-2.5 rounded-xl border border-line bg-surface p-4 text-xs text-text-secondary">
           <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
           <span>
-            Searching {mode === 'audiobooks' ? 'LibriVox & Internet Archive' : 'Podcasts'}…
+            Loading {mode === 'audiobooks' ? 'LibriVox audiobooks' : 'podcasts'}…
           </span>
         </div>
       ) : errorMsg ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warn-border bg-warn-bg p-4 text-xs text-warn-text">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warn-border bg-warn-bg p-4 text-xs text-warn-text">
           <span>{errorMsg}</span>
           <button
             type="button"
             onClick={() => setRetryToken((t) => t + 1)}
-            className="min-h-11 rounded-full border border-warn-border px-4 font-semibold text-warn-text"
+            className="min-h-11 rounded-full border border-warn-border px-4 font-semibold text-warn-text md:min-h-8"
           >
             Retry
           </button>
         </div>
       ) : results.length === 0 ? (
-        <div className="rounded-2xl border border-line bg-surface p-5 text-xs text-text-secondary">
+        <div className="rounded-xl border border-line bg-surface p-4 text-xs text-text-secondary">
           No {mode === 'audiobooks' ? 'audiobooks' : 'podcasts'} matched your search.
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {results.map((item) => {
-            const offlineMatch = savedByFingerprint.get(item.fingerprintHint) ?? null;
+        <div className="space-y-6">
+          {/* 2-Up Editorial Featured Cards (Spotify Audiobooks Proportion) */}
+          {featuredItems.length > 0 ? (
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold text-text-secondary">
+                {mode === 'audiobooks' ? 'Audiobooks for you' : 'Podcasts for you'}
+              </p>
+              <div className="grid max-w-3xl gap-3 sm:grid-cols-2">
+                {featuredItems.map((item, idx) => {
+                  const offlineMatch = savedByFingerprint.get(item.fingerprintHint) ?? null;
+                  const cardTheme =
+                    SPOTLIGHT_CARD_THEMES[idx % SPOTLIGHT_CARD_THEMES.length] ??
+                    SPOTLIGHT_CARD_THEMES[0];
 
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setSelectedItem(item)}
-                className="group flex min-h-11 flex-col rounded-xl border border-line/70 bg-surface p-2.5 text-left transition-colors hover:bg-surface-hover"
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelectedItem(item)}
+                      className={`flex min-h-11 flex-col justify-between rounded-xl p-4 text-left shadow-md transition-transform hover:scale-[1.01] ${cardTheme}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="line-clamp-2 text-base font-bold leading-snug">
+                            {item.title}
+                          </h3>
+                          <p className="mt-0.5 truncate text-[11px] text-white/80">
+                            {mode === 'audiobooks' ? 'Audiobook' : 'Podcast'} · {item.author}
+                          </p>
+                        </div>
+                        {offlineMatch ? (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-semibold text-white">
+                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                            Offline
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="mx-auto my-3.5 h-32 w-32 shrink-0 sm:h-36 sm:w-36">
+                        <DiscoverCardCover
+                          item={item}
+                          className="h-full w-full rounded-lg shadow-xl"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="text-[11px] font-semibold text-[#6EE7B7]">
+                          {item.provider === 'librivox'
+                            ? 'Free LibriVox Public Domain'
+                            : 'Free Podcast RSS'}
+                        </p>
+                        <p className="line-clamp-2 text-[11px] leading-relaxed text-white/85">
+                          {item.narrator ? `Read by ${item.narrator}` : item.author}
+                          {item.description ? ` · ${item.description}` : ''}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {/* Compact Shelf ("Quick listens" 8-across desktop proportions / horizontal scroll mobile) */}
+          {visibleShelfItems.length > 0 ? (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-bold tracking-tight text-text-primary md:text-lg">
+                  {trimmedQuery
+                    ? `Search results (${shelfSource.length})`
+                    : mode === 'audiobooks'
+                      ? 'Quick listens: Audiobooks'
+                      : 'Quick listens: Podcasts'}
+                </h3>
+                {shelfSource.length > 8 ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllShelf((prev) => !prev)}
+                    className="min-h-11 px-2 text-xs font-semibold text-text-secondary hover:text-text-primary hover:underline md:min-h-8"
+                  >
+                    {showAllShelf ? 'Show less' : 'Show all'}
+                  </button>
+                ) : null}
+              </div>
+
+              <div
+                className={
+                  showAllShelf
+                    ? 'grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8'
+                    : 'no-scrollbar flex gap-2.5 overflow-x-auto pb-1 md:grid md:grid-cols-6 xl:grid-cols-8 md:overflow-visible'
+                }
               >
-                <div className="relative w-full">
-                  <DiscoverCardCover item={item} />
-                  {offlineMatch ? (
-                    <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-contrast/90 px-2 py-0.5 text-[10px] font-semibold text-on-contrast shadow">
-                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                      Offline
-                    </span>
-                  ) : null}
-                </div>
+                {visibleShelfItems.map((item) => {
+                  const offlineMatch = savedByFingerprint.get(item.fingerprintHint) ?? null;
 
-                <div className="mt-2.5 min-w-0 flex-1 space-y-0.5">
-                  <p className="line-clamp-2 text-xs font-semibold leading-snug text-text-primary">
-                    {item.title}
-                  </p>
-                  <p className="truncate text-[11px] text-text-secondary">{item.author}</p>
-                  {item.narrator ? (
-                    <p className="flex items-center gap-1 truncate text-[10px] text-text-secondary">
-                      <Mic className="h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
-                      <span className="truncate">Read by {item.narrator}</span>
-                    </p>
-                  ) : null}
-                  {item.totalDurationSec > 0 ? (
-                    <p className="text-[10px] text-text-secondary">
-                      {formatDurationHuman(item.totalDurationSec)}
-                    </p>
-                  ) : null}
-                </div>
-              </button>
-            );
-          })}
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelectedItem(item)}
+                      className={`group flex min-h-11 flex-col rounded-lg p-1.5 text-left transition-colors hover:bg-tint ${
+                        showAllShelf ? 'w-full' : 'w-32 shrink-0 md:w-full'
+                      }`}
+                    >
+                      <div className="relative w-full">
+                        <DiscoverCardCover item={item} className="aspect-square w-full rounded-md shadow" />
+                        {offlineMatch ? (
+                          <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-0.5 rounded-full bg-contrast/90 px-1.5 py-0.5 text-[9px] font-semibold text-on-contrast shadow">
+                            <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
+                            Offline
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="mt-2 min-w-0 space-y-0.5">
+                        <p className="line-clamp-2 text-xs font-semibold leading-snug text-text-primary">
+                          {item.title}
+                        </p>
+                        <p className="truncate text-[11px] text-text-secondary">{item.author}</p>
+                        {item.narrator ? (
+                          <p className="truncate text-[10px] text-accent">
+                            Read by {item.narrator}
+                          </p>
+                        ) : item.totalDurationSec > 0 ? (
+                          <p className="text-[10px] text-text-secondary">
+                            {formatDurationHuman(item.totalDurationSec)}
+                          </p>
+                        ) : null}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
         </div>
       )}
 

@@ -122,10 +122,25 @@ function safeHttpsOrNull(raw: string | undefined): string | null {
   }
 }
 
+function stripHtmlPreservingBreaks(raw: string): string {
+  return raw
+    .replace(/<(?:br\s*\/?|\/p|\/div|\/li|\/h\d)>/gi, '\n')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+}
+
 export function extractNarratorFromText(description: string): string | null {
   if (!description) return null;
-  const match = description.match(
-    /(?:read(?:\s+in\s+[a-z]+)?\s+by|narrated\s+by|volunteer\s+readers?\s*:\s*)\s*([^.;\n]{2,80})/i,
+  const withBreaks = stripHtmlPreservingBreaks(description);
+  const match = withBreaks.match(
+    /(?:read(?:\s+in\s+[a-z]+)?\s+by|narrated\s+by|volunteer\s+readers?\s*:\s*)[ \t]*([^\r\n.<;|]{2,70})/i,
   );
   const candidate = match?.[1]?.trim();
   if (!candidate) return null;
@@ -164,7 +179,7 @@ export function mapLibriVoxBook(raw: LibriVoxBookRaw): DiscoverCatalogItem | nul
 
   const cleanDesc = sanitizePlainText(raw.description);
   const archiveId = extractArchiveIdentifier(raw.url_iarchive);
-  const narrator = summarizeReaders(raw.sections, cleanDesc);
+  const narrator = summarizeReaders(raw.sections, raw.description ?? cleanDesc);
   const coverUrl = archiveId ? `https://archive.org/services/img/${encodeURIComponent(archiveId)}` : null;
 
   const chapters: DiscoverChapter[] = [];
@@ -222,11 +237,11 @@ export function mapArchiveSearchDoc(doc: ArchiveSearchDoc): DiscoverCatalogItem 
 
   const rawCreator = Array.isArray(doc.creator) ? doc.creator.join(', ') : (doc.creator ?? '');
   const rawDesc = Array.isArray(doc.description)
-    ? doc.description.join(' ')
+    ? doc.description.join('\n')
     : (doc.description ?? '');
   const cleanDesc = sanitizePlainText(rawDesc);
   const author = sanitizePlainText(rawCreator) || 'LibriVox Contributor';
-  const narrator = extractNarratorFromText(cleanDesc) ?? 'LibriVox Volunteer';
+  const narrator = extractNarratorFromText(rawDesc) ?? 'LibriVox Volunteer';
 
   return {
     id: `archive-${identifier}`,
@@ -274,10 +289,10 @@ export function extractArchiveChaptersFromMetadata(
   description: string;
 } {
   const rawDesc = Array.isArray(meta.metadata?.description)
-    ? meta.metadata.description.join(' ')
+    ? meta.metadata.description.join('\n')
     : (meta.metadata?.description ?? '');
   const cleanDesc = sanitizePlainText(rawDesc);
-  const narrator = extractNarratorFromText(cleanDesc) ?? fallbackNarrator ?? 'LibriVox Volunteer';
+  const narrator = extractNarratorFromText(rawDesc) ?? fallbackNarrator ?? 'LibriVox Volunteer';
 
   // Pick one best MP3 quality per chapter stem so 64kb & 128kb variants don't duplicate
   const bestByStem = new Map<string, ArchiveMetadataFile>();

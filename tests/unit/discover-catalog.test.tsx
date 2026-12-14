@@ -208,6 +208,18 @@ describe('Online Discover & Download', () => {
     );
     expect(extracted.narrator).toBe('Ruth Golding');
     expect(extracted.chapters).toHaveLength(1);
+
+    const multilineNarrator = extractArchiveChaptersFromMetadata(
+      'moby_dick_librivox',
+      {
+        metadata: {
+          description: 'Read by Stewart Wills\n\nFew things, even in literature, can really be said to be unique.',
+        },
+        files: [],
+      },
+      null,
+    );
+    expect(multilineNarrator.narrator).toBe('Stewart Wills');
     expect(extracted.chapters[0]?.fileSizeBytes).toBe(2500);
 
     // Podcast XML parser rejects insecure HTTP enclosures and strips HTML tags

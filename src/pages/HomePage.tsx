@@ -112,22 +112,19 @@ export function HomePage({
         </div>
       ) : null}
 
-      {/* Compact Top Local Import Action (always 1 tap away, min 44x44px) */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line bg-surface px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold text-text-primary">
-            {items.length === 0 ? 'Local Storage Library' : `${items.length} Saved in Your Library`}
-          </p>
-          <p className="truncate text-[11px] text-text-secondary">
-            Import .zip audiobooks, MP3 albums, or video podcasts from your device
-          </p>
-        </div>
+      {/* Compact Top Local Import Action (always 1 tap away, min 44px touch target) */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-medium text-text-secondary">
+          {items.length === 0
+            ? 'Offline Library ready for your own .zip, MP3, or podcast files'
+            : `${items.length} ${items.length === 1 ? 'item' : 'items'} saved in Offline Library`}
+        </p>
         <button
           type="button"
           onClick={onOpenImport}
-          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-text-primary transition-colors hover:bg-tint-strong md:min-h-9"
         >
-          <Upload className="h-4 w-4" aria-hidden="true" />
+          <Upload className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
           <span>Import Local ZIP / Audio</span>
         </button>
       </div>
