@@ -511,19 +511,32 @@ describe('LibraryPage and PlaylistsPage', () => {
     );
     await useLibraryStore.getState().loadLibrary();
 
+    const onShuffleMusic = vi.fn();
     render(
       <HomePage
         category="music"
         onOpenBook={() => {}}
         onOpenImport={() => {}}
         onOpenPlaylists={() => {}}
+        onShuffleMusic={onShuffleMusic}
       />,
     );
 
-    expect(screen.getByRole('heading', { name: 'Playlists' })).toBeInTheDocument();
+    const shuffleButton = screen.getByRole('button', { name: 'Shuffle' });
+    const playlistsHeading = screen.getByRole('heading', { name: 'Playlists' });
+    expect(shuffleButton).toBeInTheDocument();
+    expect(playlistsHeading).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create Playlist' })).toBeInTheDocument();
+    expect(
+      shuffleButton.compareDocumentPosition(playlistsHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByText('Shuffle Randomizer')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Recents' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Unfinished' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Completed' })).not.toBeInTheDocument();
+
+    fireEvent.click(shuffleButton);
+    expect(onShuffleMusic).toHaveBeenCalledTimes(1);
   });
 
   it('renders compact action buttons inside VideoKnowledgeCard without overflow', () => {

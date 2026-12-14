@@ -191,6 +191,20 @@ export function HomePage({
             ))}
           </section>
 
+          {category === 'music' && musicTrackCount >= 1 && onShuffleMusic ? (
+            <div className="flex items-center">
+              <button
+                type="button"
+                onClick={onShuffleMusic}
+                aria-label="Shuffle"
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-on-accent shadow-sm transition hover:scale-[1.02] hover:bg-accent-hover"
+              >
+                <Shuffle className="h-4 w-4" aria-hidden="true" />
+                <span>Shuffle</span>
+              </button>
+            </div>
+          ) : null}
+
           {continueItems.length > 0 ? (
             <section className="space-y-2">
               <h2 className="text-lg font-bold">Continue Listening</h2>
@@ -499,58 +513,35 @@ export function HomePage({
             </section>
           ) : null}
 
-          {category === 'music' && musicTrackCount >= 1 && onShuffleMusic ? (
-            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/60 bg-tint px-4 py-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
-                  <Shuffle className="h-4 w-4" aria-hidden="true" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-text-primary">Shuffle Randomizer</p>
-                  <p className="text-xs text-text-secondary">
-                    {musicTrackCount} {musicTrackCount === 1 ? 'song' : 'songs'} in rotation · plays
-                    randomly across your music library
-                  </p>
-                </div>
+          {category !== 'music' ? (
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xl font-bold tracking-tight">Recents</h2>
+                {onShowAllLibrary ? (
+                  <button
+                    type="button"
+                    onClick={() => onShowAllLibrary('all')}
+                    className="text-xs font-semibold text-text-secondary hover:text-text-primary hover:underline"
+                  >
+                    Show all
+                  </button>
+                ) : null}
               </div>
-              <button
-                type="button"
-                onClick={onShuffleMusic}
-                className="inline-flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent shadow-sm transition hover:scale-[1.02] hover:bg-accent-hover"
-              >
-                <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Shuffle Songs</span>
-              </button>
+              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
+                {visibleItems.slice(0, 10).map((item) => (
+                  <div key={item.id} className="w-34 shrink-0 md:w-auto">
+                    <BookCard
+                      item={item}
+                      chapters={chaptersByItem.get(item.id) ?? []}
+                      progress={progressByItem.get(item.id)}
+                      onOpen={onOpenBook}
+                      onPlay={onPlayBook}
+                    />
+                  </div>
+                ))}
+              </div>
             </section>
           ) : null}
-
-          <section className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xl font-bold tracking-tight">Recents</h2>
-              {onShowAllLibrary ? (
-                <button
-                  type="button"
-                  onClick={() => onShowAllLibrary('all')}
-                  className="text-xs font-semibold text-text-secondary hover:text-text-primary hover:underline"
-                >
-                  Show all
-                </button>
-              ) : null}
-            </div>
-            <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
-              {visibleItems.slice(0, 10).map((item) => (
-                <div key={item.id} className="w-34 shrink-0 md:w-auto">
-                  <BookCard
-                    item={item}
-                    chapters={chaptersByItem.get(item.id) ?? []}
-                    progress={progressByItem.get(item.id)}
-                    onOpen={onOpenBook}
-                    onPlay={onPlayBook}
-                  />
-                </div>
-              ))}
-            </div>
-          </section>
 
           {category !== 'music' && unfinishedItems.length > 0 ? (
             <section className="space-y-2">
