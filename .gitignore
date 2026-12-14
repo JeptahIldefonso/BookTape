@@ -32,6 +32,7 @@ coverage/
 playwright-report/
 test-results/
 blob-report/
+.vitest/
 
 # Editors, IDEs & OS files
 .cursor/
@@ -52,13 +53,18 @@ docs/.obsidian/
 *.log
 npm-debug.log*
 imports/
+release/
+tmp/
 *.apk
 *.aab
-release/
+*.jks
+*.keystore
+google-services.json
 
 # Native Android Gradle & synced web artifacts
 android/.gradle/
 android/build/
 android/app/build/
+android/capacitor-cordova-android-plugins/build/
 android/local.properties
 android/app/src/main/assets/public/
