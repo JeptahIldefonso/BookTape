@@ -91,7 +91,7 @@ test.describe('Slice 0 App Shell Smoke', () => {
     expect(smallPhoneOverflow).toBe(false);
 
     // Ensure Import modal opens cleanly without clipping on compact phones
-    await page.locator('button:visible', { hasText: /^Import$/i }).first().click();
+    await page.getByRole('button', { name: /Import Local ZIP|Import Files/i }).first().click();
     await expect(page.getByRole('dialog', { name: /Import Media/i })).toBeVisible();
     await page.getByRole('button', { name: 'Close import modal' }).click();
 

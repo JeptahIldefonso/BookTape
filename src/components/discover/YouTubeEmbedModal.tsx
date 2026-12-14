@@ -2,7 +2,6 @@ import {
   BookmarkCheck,
   BookmarkPlus,
   Clock,
-  Gauge,
   Globe,
   Loader2,
   MonitorPlay,
@@ -263,15 +262,16 @@ function YouTubeModalBody({
             ) : null}
           </div>
 
-          {/* Player Controls: Watch Later, Speed (1x-2x), Sleep Timer, Official Podcast Lookup */}
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-canvas p-3">
+          {/* Compact YouTube-Style Inline Control Bar (>= 40px touch targets) */}
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => void handleToggleWatchLater()}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition md:min-h-8 ${
+              aria-pressed={watchLaterSaved}
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition ${
                 watchLaterSaved
                   ? 'border-accent/50 bg-tint text-accent'
-                  : 'border-line bg-surface text-text-primary hover:bg-tint-strong'
+                  : 'border-line bg-canvas text-text-primary hover:bg-tint-strong'
               }`}
             >
               {watchLaterSaved ? (
@@ -279,69 +279,52 @@ function YouTubeModalBody({
               ) : (
                 <BookmarkPlus className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
               )}
-              <span>{watchLaterSaved ? 'In Watch Later' : 'Watch Later'}</span>
+              <span>{watchLaterSaved ? 'Saved' : 'Watch Later'}</span>
             </button>
 
             <button
               type="button"
               disabled={findingPodcast}
               onClick={() => void handleFindOfficialPodcast()}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-text-primary transition hover:bg-tint-strong disabled:opacity-50 md:min-h-8"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line bg-canvas px-3 text-xs font-semibold text-text-primary transition hover:bg-tint-strong disabled:opacity-50"
             >
               {findingPodcast ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" aria-hidden="true" />
               ) : (
                 <Podcast className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
               )}
-              <span>Find Official Podcast MP3</span>
+              <span>Find Official MP3</span>
             </button>
 
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="inline-flex items-center gap-1 px-1.5 text-[11px] font-medium text-text-secondary">
-                <Gauge className="h-3 w-3" aria-hidden="true" />
-                Speed
-              </span>
+            <select
+              aria-label="Playback speed"
+              value={String(playbackRate)}
+              onChange={(e) => handleSelectSpeed(Number.parseFloat(e.target.value))}
+              className="min-h-10 rounded-full border border-line bg-canvas px-3 text-xs font-semibold text-text-primary focus:border-accent focus:outline-none"
+            >
               {SPEED_OPTIONS.map((rate) => (
-                <button
-                  key={rate}
-                  type="button"
-                  aria-pressed={playbackRate === rate}
-                  onClick={() => handleSelectSpeed(rate)}
-                  className={`min-h-11 rounded-full px-2.5 text-[11px] font-semibold transition md:min-h-7 ${
-                    playbackRate === rate
-                      ? 'bg-accent text-on-accent'
-                      : 'border border-line bg-surface text-text-secondary hover:bg-tint-strong hover:text-text-primary'
-                  }`}
-                >
+                <option key={rate} value={String(rate)}>
                   {rate}x
-                </button>
+                </option>
               ))}
-            </div>
+            </select>
 
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="inline-flex items-center gap-1 px-1.5 text-[11px] font-medium text-text-secondary">
-                <Clock className="h-3 w-3" aria-hidden="true" />
-                Sleep
-              </span>
-              {SLEEP_OPTIONS.map((mins) => {
-                const isActive =
-                  mins === 0 ? sleepRemainingSec === 0 : sleepRemainingSec > 0 && Math.ceil(sleepRemainingSec / 60) <= mins && Math.ceil(sleepRemainingSec / 60) > (mins === 15 ? 0 : mins === 30 ? 15 : 30);
-                return (
-                  <button
-                    key={mins}
-                    type="button"
-                    onClick={() => handleSelectSleep(mins)}
-                    className={`min-h-11 rounded-full px-2.5 text-[11px] font-semibold transition md:min-h-7 ${
-                      isActive
-                        ? 'bg-accent text-on-accent'
-                        : 'border border-line bg-surface text-text-secondary hover:bg-tint-strong hover:text-text-primary'
-                    }`}
-                  >
-                    {mins === 0 ? 'Off' : `${mins}m`}
-                  </button>
-                );
-              })}
-            </div>
+            <select
+              aria-label="Sleep timer"
+              value={
+                sleepRemainingSec === 0
+                  ? '0'
+                  : String(SLEEP_OPTIONS.find((m) => m > 0 && Math.ceil(sleepRemainingSec / 60) <= m) ?? 60)
+              }
+              onChange={(e) => handleSelectSleep(Number.parseInt(e.target.value, 10) || 0)}
+              className="min-h-10 rounded-full border border-line bg-canvas px-3 text-xs font-semibold text-text-primary focus:border-accent focus:outline-none"
+            >
+              {SLEEP_OPTIONS.map((mins) => (
+                <option key={mins} value={String(mins)}>
+                  {mins === 0 ? 'Sleep: Off' : `Sleep: ${mins}m`}
+                </option>
+              ))}
+            </select>
           </div>
 
           {podcastError ? (

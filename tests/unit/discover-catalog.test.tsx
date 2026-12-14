@@ -1127,13 +1127,14 @@ describe('Online Discover & Download', () => {
     );
 
     expect(screen.queryByRole('button', { name: /Download/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Find Official Podcast MP3' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Find Official MP3' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '1.5x' }));
-    expect(screen.getByRole('button', { name: '1.5x' })).toHaveAttribute('aria-pressed', 'true');
+    const speedSelect = screen.getByLabelText<HTMLSelectElement>('Playback speed');
+    fireEvent.change(speedSelect, { target: { value: '1.5' } });
+    expect(speedSelect.value).toBe('1.5');
 
     fireEvent.click(screen.getByRole('button', { name: 'Watch Later' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'In Watch Later' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Saved' })).toBeInTheDocument());
     expect(await listWatchLater()).toHaveLength(1);
 
     // Keyless fallback More Like This items load and trigger onSelectVideo when clicked
@@ -1204,6 +1205,7 @@ describe('Online Discover & Download', () => {
         online
         items={[]}
         onOpenSavedBook={vi.fn()}
+        onOpenImport={vi.fn()}
       />,
     );
 
@@ -1211,7 +1213,12 @@ describe('Online Discover & Download', () => {
       expect(screen.getByText(/Knowledge Feed · .* · \d+ videos/)).toBeInTheDocument(),
     );
     expect(screen.queryByText(/Atom RSS · Keyless Mode/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add Channel or URL' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Trending Knowledge/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Long-form 20m+' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add URL' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import Local ZIP / Audio' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Discovery' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Downloaded' })).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByText(/Showing 30 of \d+/)).toBeInTheDocument(),
     );
@@ -1221,10 +1228,11 @@ describe('Online Discover & Download', () => {
       expect(screen.getByText(/Showing 60 of \d+/)).toBeInTheDocument(),
     );
 
-    // Open Add Channel or URL modal -> verify both tabs render cleanly
-    fireEvent.click(screen.getByRole('button', { name: 'Add Channel or URL' }));
-    expect(screen.getByRole('tab', { name: 'Follow @Handle / Channel' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Paste YouTube URL (Lookup)' })).toBeInTheDocument();
+    // Open Add Channel or URL modal -> verify clean tabs and zero Followed Channels chip wall
+    fireEvent.click(screen.getByRole('button', { name: 'Add URL' }));
+    expect(screen.getByRole('tab', { name: 'Follow Channel' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Find Offline MP3' })).toBeInTheDocument();
+    expect(screen.queryByText(/Followed Channels \(/i)).not.toBeInTheDocument();
   });
 
   it('runs Official Audio Lookup (oEmbed + iTunes/Archive fuzzy matcher >= 0.72 + 30d idb cache), wires Download for Offline into podcast pipeline, and renders Online-Only embed + deep links on no match', async () => {

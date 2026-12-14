@@ -62,6 +62,7 @@ export function DiscoverPage({
           online={isOnline}
           items={items}
           onOpenSavedBook={onOpenBook}
+          onOpenImport={onOpenImport}
           audiobookProvider={discoverProviders?.audiobooks}
           podcastProvider={discoverProviders?.podcasts}
           expandAllByDefault

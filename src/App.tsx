@@ -81,6 +81,9 @@ export function App() {
 
   function handleSelectTab(tab: NavTab) {
     setSelectedBookId(null);
+    if (tab === 'discover') {
+      setGlobalCategory('video_knowledge');
+    }
     setActiveTab(tab);
   }
 

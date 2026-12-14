@@ -112,17 +112,19 @@ export function HomePage({
         </div>
       ) : null}
 
-      {/* Compact Top Local Import Action (always 1 tap away, min 44px touch target) */}
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={onOpenImport}
-          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-text-primary transition-colors hover:bg-tint-strong md:min-h-9"
-        >
-          <Upload className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-          <span>Import Local ZIP / Audio</span>
-        </button>
-      </div>
+      {/* Compact Top Local Import Action (hidden in Video Knowledge where it shares row with + Add URL) */}
+      {category !== 'video_knowledge' ? (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={onOpenImport}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-text-primary transition-colors hover:bg-tint-strong md:min-h-9"
+          >
+            <Upload className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+            <span>Import Local ZIP / Audio</span>
+          </button>
+        </div>
+      ) : null}
 
       {items.length === 0 && !isOnline ? (
         <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
@@ -552,6 +554,7 @@ export function HomePage({
         online={isOnline}
         items={items}
         onOpenSavedBook={onOpenBook}
+        onOpenImport={onOpenImport}
         audiobookProvider={discoverProviders?.audiobooks}
         podcastProvider={discoverProviders?.podcasts}
       />

@@ -31,6 +31,7 @@ describe('BookTape AppShell & PWA Update Toast', () => {
     expect(screen.queryByRole('button', { name: 'Switch to light mode' })).not.toBeInTheDocument();
 
     expect(screen.getAllByRole('button', { name: /Import/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /Discover/i }).length).toBeGreaterThan(0);
 
     const searchBtns = screen.getAllByRole('button', { name: /^Search$/i });
     const firstSearch = searchBtns[0];

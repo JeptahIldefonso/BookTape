@@ -409,11 +409,16 @@ export function AppShell({
 
         <button
           type="button"
-          onClick={onOpenImport}
-          className="flex min-h-11 min-w-0 flex-1 max-w-[5.25rem] flex-col items-center justify-center gap-0.5 px-1 py-1 text-[10px] font-medium text-text-secondary transition-colors hover:text-text-primary sm:text-[11px]"
+          onClick={() => onSelectTab('discover')}
+          aria-current={activeTab === 'discover' ? 'page' : undefined}
+          className={`flex min-h-11 min-w-0 flex-1 max-w-[5.25rem] flex-col items-center justify-center gap-0.5 px-1 py-1 text-[10px] font-medium transition-colors sm:text-[11px] ${
+            activeTab === 'discover'
+              ? 'text-text-primary'
+              : 'text-text-secondary hover:text-text-primary'
+          }`}
         >
-          <PlusCircle className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-          <span className="truncate">Import</span>
+          <Globe className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          <span className="truncate">Discover</span>
         </button>
 
         <button

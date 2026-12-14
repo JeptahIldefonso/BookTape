@@ -5,7 +5,8 @@ import {
   Loader2,
   Plus,
   Search,
-  Sparkles,
+  Upload,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -30,7 +31,6 @@ import {
   type DiscoverTopicId,
   type PodcastShelf,
   type VideoChannelFeed,
-  type VideoKnowledgeFilterId,
   type VideoKnowledgeItem,
   type VideoKnowledgeSortId,
 } from '../../lib/discover/types';
@@ -39,7 +39,6 @@ import {
   hasYouTubeApiAccess,
   resolveAndFollowYouTubeChannel,
   searchAudioFriendlyVideos,
-  unfollowYouTubeChannel,
 } from '../../lib/discover/youtube-api';
 import {
   loadSavedVideoChannels,
@@ -57,9 +56,7 @@ import {
   recordVideoAffinity,
 } from '../../lib/discover/video-knowledge-ranker';
 import {
-  listFollowedChannels,
   toggleWatchLater,
-  type FollowedChannelRecord,
   type FollowedPodcastRecord,
 } from '../../lib/storage/discover-db';
 import { formatDurationHuman, type CategoryFilter } from '../../lib/library/filters';
@@ -76,6 +73,7 @@ interface DiscoverSectionProps {
   online: boolean;
   items: ReadonlyArray<LibraryItem>;
   onOpenSavedBook: (itemId: string) => void;
+  onOpenImport?: () => void;
   audiobookProvider?: CatalogProvider;
   podcastProvider?: CatalogProvider;
   curatedShelvesLoader?: (options: {
@@ -126,19 +124,31 @@ function DiscoverCardCover({
   );
 }
 
-const VIDEO_KNOWLEDGE_FILTERS: ReadonlyArray<{
-  id: VideoKnowledgeFilterId;
-  label: string;
-}> = [
-  { id: 'all', label: 'All' },
-  { id: 'offline_ready', label: '🎧 Offline Ready' },
-  { id: 'long_form', label: 'Long-form 20m+' },
-  { id: 'philosophy_mindset', label: 'Philosophy & Mindset' },
-  { id: 'science_tech', label: 'Science & Tech' },
-  { id: 'history_literature', label: 'History & Literature' },
-  { id: 'followed', label: 'Followed Channels' },
-  { id: 'watch_later', label: 'Watch Later' },
-];
+const CONTINUE_WATCHING_KEY = 'booktape:vk:continue-watching:v1';
+
+function readContinueWatchingIds(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(CONTINUE_WATCHING_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function pushContinueWatchingId(videoId: string): string[] {
+  const next = [videoId, ...readContinueWatchingIds().filter((id) => id !== videoId)].slice(0, 12);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(CONTINUE_WATCHING_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return next;
+}
 
 const VIDEO_KNOWLEDGE_SORTS: ReadonlyArray<{
   id: VideoKnowledgeSortId;
@@ -150,21 +160,12 @@ const VIDEO_KNOWLEDGE_SORTS: ReadonlyArray<{
   { id: 'most_audio_friendly', label: 'Most Audio-Friendly' },
 ];
 
-const VIDEO_SHELF_ORDER: ReadonlyArray<{ id: string; title: string }> = [
-  { id: 'available_offline', title: '🎧 Available Offline (Official Audio Match)' },
-  { id: 'trending', title: '🔥 Trending Knowledge' },
-  { id: 'deep_dives', title: '🧠 Deep Dives (20m+)' },
-  { id: 'book_companions', title: '📚 Book Companion Videos' },
-  { id: 'from_followed', title: '📡 From Channels You Follow' },
-  { id: 'because_you_listened', title: '✨ Because You Listened To...' },
-  { id: 'watch_later', title: '🕒 Watch Later / Continue Learning' },
-];
-
 export function DiscoverSection({
   activeCategory,
   online,
   items,
   onOpenSavedBook,
+  onOpenImport,
   audiobookProvider = defaultAudiobookProvider,
   podcastProvider = defaultPodcastProvider,
   curatedShelvesLoader = loadCuratedPodcastShelves,
@@ -196,15 +197,19 @@ export function DiscoverSection({
   const [followedPodcasts, setFollowedPodcasts] = useState<FollowedPodcastRecord[]>([]);
   const [podcastFollowNonce, setPodcastFollowNonce] = useState(0);
 
-  // Video Knowledge (Seed + Atom RSS + IDB Cache + Local Ranker)
-  const [videoFilter, setVideoFilter] = useState<VideoKnowledgeFilterId>('all');
+  // Video Knowledge (Discovery vs Downloaded toggle + Watch Later & Continue Watching rows)
+  const [vkSegment, setVkSegment] = useState<'discovery' | 'downloaded'>(() =>
+    online ? 'discovery' : 'downloaded',
+  );
   const [videoSort, setVideoSort] = useState<VideoKnowledgeSortId>('recommended');
   const [videoLayout, setVideoLayout] = useState<'grid' | 'list'>('grid');
   const [visibleVideoCount, setVisibleVideoCount] = useState(VIDEO_KNOWLEDGE_PAGE_SIZE);
   const [videoChannels, setVideoChannels] = useState<VideoChannelFeed[]>(() =>
     loadSavedVideoChannels(),
   );
-  const [followedChannels, setFollowedChannels] = useState<FollowedChannelRecord[]>([]);
+  const [continueWatchingIds, setContinueWatchingIds] = useState<string[]>(() =>
+    readContinueWatchingIds(),
+  );
   const [addModalState, setAddModalState] = useState<{ open: boolean; tab: AddModalTabId }>({
     open: false,
     tab: 'follow_channel',
@@ -355,10 +360,11 @@ export function DiscoverSection({
 
   // Load Video Knowledge: instant cached/seed feed first (never blocks UI), then 6h background refresh
   useEffect(() => {
-    if (!online || activeCategory === 'music' || mode !== 'video_knowledge') return;
+    if (activeCategory === 'music' || mode !== 'video_knowledge') return;
 
     const controller = new AbortController();
     if (videoKnowledgeLoader) {
+      if (!online) return;
       void videoKnowledgeLoader(videoChannels, { signal: controller.signal })
         .then((res) => {
           if (!controller.signal.aborted) {
@@ -395,13 +401,9 @@ export function DiscoverSection({
       };
     }
 
-    void Promise.all([
-      loadCachedVideoKnowledgeSnapshot({ localLibraryItems: items }),
-      listFollowedChannels(),
-    ])
-      .then(([snapshot, channels]) => {
+    void loadCachedVideoKnowledgeSnapshot({ localLibraryItems: items })
+      .then((snapshot) => {
         if (controller.signal.aborted) return;
-        setFollowedChannels(channels);
         setKnowledgeState({
           key: knowledgeKey,
           items: snapshot.items,
@@ -414,7 +416,7 @@ export function DiscoverSection({
           error: null,
         });
 
-        if (snapshot.needsBackgroundRefresh) {
+        if (online && snapshot.needsBackgroundRefresh) {
           setUpdatingInBackground(true);
           void refreshVideoKnowledgeFeedInBackground({
             localLibraryItems: items,
@@ -524,11 +526,11 @@ export function DiscoverSection({
     }
   }
 
-  async function handleFollowChannelFromModal(rawInput: string, customTitle?: string) {
+  async function handleFollowChannelFromModal(rawInput: string) {
     if (videoKnowledgeLoader) {
-      const feed = normalizeChannelFeedInput(rawInput, customTitle);
+      const feed = normalizeChannelFeedInput(rawInput);
       if (videoChannels.some((c) => c.feedUrl === feed.feedUrl)) {
-        throw new Error('That channel feed is already in your list.');
+        throw new Error('That channel is already followed.');
       }
       const next = [...videoChannels, feed];
       setVideoChannels(next);
@@ -537,24 +539,10 @@ export function DiscoverSection({
     }
 
     await ensureCuratedChannelsSeeded();
-    const record = await resolveAndFollowYouTubeChannel(rawInput, { customTitle });
+    const record = await resolveAndFollowYouTubeChannel(rawInput);
     if (record.channelId) {
       void recordVideoAffinity({ channelId: record.channelId });
     }
-    const updated = await listFollowedChannels();
-    setFollowedChannels(updated);
-    setKnowledgeNonce((n) => n + 1);
-  }
-
-  async function handleRemoveChannel(channelId: string) {
-    if (videoKnowledgeLoader) {
-      const next = videoChannels.filter((c) => c.id !== channelId);
-      setVideoChannels(next);
-      saveVideoChannels(next);
-      return;
-    }
-    const next = await unfollowYouTubeChannel(channelId);
-    setFollowedChannels(next);
     setKnowledgeNonce((n) => n + 1);
   }
 
@@ -581,6 +569,7 @@ export function DiscoverSection({
 
   const handleOpenVideoOnline = useCallback((vid: VideoKnowledgeItem) => {
     void recordVideoAffinity({ topics: vid.topics, channelId: vid.channelId });
+    setContinueWatchingIds(pushContinueWatchingId(vid.videoId));
     setSelectedVideo(vid);
   }, []);
 
@@ -635,29 +624,39 @@ export function DiscoverSection({
   const filteredKnowledge = useMemo(
     () =>
       filterAndSortVideoKnowledge(pooledKnowledgeItems, {
-        filter: videoFilter,
+        filter: vkSegment === 'downloaded' ? 'offline_ready' : 'all',
         sort: videoSort,
         query: trimmedQuery,
         followedChannelIds: knowledgeState?.followedChannelIds,
         watchLaterIds: knowledgeState?.watchLaterIds,
-      }),
-    [knowledgeState?.followedChannelIds, knowledgeState?.watchLaterIds, pooledKnowledgeItems, trimmedQuery, videoFilter, videoSort],
+      }).filter((v) =>
+        vkSegment === 'downloaded'
+          ? Boolean(v.officialAudioMatch?.matched) ||
+            savedByFingerprint.has(`discover:official-match:${v.videoId}`)
+          : true,
+      ),
+    [knowledgeState?.followedChannelIds, knowledgeState?.watchLaterIds, pooledKnowledgeItems, savedByFingerprint, trimmedQuery, videoSort, vkSegment],
   );
 
   const visibleKnowledgeItems = filteredKnowledge.slice(0, visibleVideoCount);
   const hasMorePoolPages =
     visibleVideoCount < filteredKnowledge.length ||
     Boolean(trimmedQuery && apiNextPageToken && hasYouTubeApiAccess());
-  const knowledgeShelves = knowledgeState?.key === knowledgeKey ? knowledgeState.shelves : {};
-  const showKnowledgeShelves =
-    !videoKnowledgeLoader &&
-    !trimmedQuery &&
-    videoFilter === 'all' &&
-    videoSort === 'recommended' &&
-    Object.values(knowledgeShelves).some((list) => list.length > 0);
-  const displayedChannels: ReadonlyArray<{ id: string; title: string }> = videoKnowledgeLoader
-    ? videoChannels
-    : followedChannels;
+
+  const watchLaterRowItems = useMemo(
+    () =>
+      pooledKnowledgeItems.filter(
+        (v) => v.watchLater || knowledgeState?.watchLaterIds.has(v.videoId),
+      ),
+    [knowledgeState?.watchLaterIds, pooledKnowledgeItems],
+  );
+
+  const continueWatchingItems = useMemo(() => {
+    const byId = new Map(pooledKnowledgeItems.map((v) => [v.videoId, v]));
+    return continueWatchingIds
+      .map((id) => byId.get(id))
+      .filter((v): v is VideoKnowledgeItem => Boolean(v));
+  }, [continueWatchingIds, pooledKnowledgeItems]);
 
   useEffect(() => {
     const el = loadMoreSentinelRef.current;
@@ -681,8 +680,8 @@ export function DiscoverSection({
     return () => observer.disconnect();
   }, [handleLoadMoreKnowledge, hasMorePoolPages, mode]);
 
-  // Hide all online Discover shelves cleanly when offline
-  if (!online || activeCategory === 'music') {
+  // Hide online Discover shelves cleanly when offline (except Video Knowledge Downloaded tab)
+  if ((!online && mode !== 'video_knowledge') || activeCategory === 'music') {
     return null;
   }
 
@@ -1038,87 +1037,87 @@ export function DiscoverSection({
         )
       ) : null}
 
-      {/* MODE 3: VIDEO KNOWLEDGE (Seed + IDB Ranker + Official Audio Lookup + Online Embed) */}
+      {/* MODE 3: VIDEO KNOWLEDGE (Clean Discovery / Downloaded Toggle + Watch Later / Continue Watching) */}
       {mode === 'video_knowledge' ? (
-        <div className="space-y-5">
-          {/* Status Pill Header + Single Modal Action */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-text-primary">
-                <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                <span>
-                  Knowledge Feed ·{' '}
-                  {formatRelativeUpdatedAge(knowledgeState?.updatedAt ?? 0)} ·{' '}
-                  {knowledgeState?.totalPoolSize ?? filteredKnowledge.length} videos
-                </span>
-              </span>
+        <div className="space-y-4">
+          {/* Same-Row Top Actions: + Add URL & Import Local ZIP / Audio (+ muted API key hint below Import) */}
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setAddModalState({ open: true, tab: 'paste_url' })}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-text-primary transition hover:bg-tint-strong md:min-h-9"
+              >
+                <Plus className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                <span>Add URL</span>
+              </button>
 
-              {updatingInBackground || knowledgeState?.isStaleBeyond12h ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-tint px-2.5 py-1 text-[11px] font-medium text-accent">
-                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                  <span>Updating feed…</span>
-                </span>
-              ) : null}
-
-              {!hasYouTubeApiAccess() ? (
-                <span
-                  title="Limited Feed · Add API Key in Settings for full YouTube statistics"
-                  className="inline-flex items-center rounded-full border border-line/70 bg-canvas px-2.5 py-1 text-[11px] text-text-secondary"
+              {onOpenImport ? (
+                <button
+                  type="button"
+                  onClick={onOpenImport}
+                  className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-text-primary transition-colors hover:bg-tint-strong md:min-h-9"
                 >
-                  Limited Feed · Add API Key in Settings
-                </span>
+                  <Upload className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  <span>Import Local ZIP / Audio</span>
+                </button>
               ) : null}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setAddModalState({ open: true, tab: 'follow_channel' })}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-text-primary transition hover:bg-tint-strong md:min-h-8"
-            >
-              <Plus className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-              <span>Add Channel or URL</span>
-            </button>
+            {!hasYouTubeApiAccess() ? (
+              <p className="text-right text-[11px] text-text-secondary/70">
+                Limited Feed · Add API Key in Settings
+              </p>
+            ) : null}
           </div>
 
-          {/* Single Unified Filter Toolbar + Sort + Layout Toggle */}
-          <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+          {/* 2-Option Segmented Toggle (Discovery | Downloaded) + Tiny Muted Status Caption */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div
-              role="group"
-              aria-label="Video Knowledge filters"
-              className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible"
+              role="tablist"
+              aria-label="Video Knowledge mode"
+              className="inline-flex rounded-full border border-line bg-surface p-0.5"
             >
-              {VIDEO_KNOWLEDGE_FILTERS.map((chip) => {
-                const active = videoFilter === chip.id;
-                return (
-                  <button
-                    key={chip.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      setVideoFilter(chip.id);
-                      setVisibleVideoCount(VIDEO_KNOWLEDGE_PAGE_SIZE);
-                      if (chip.id !== 'all') {
-                        void recordVideoAffinity({ topics: [chip.id] });
-                      }
-                    }}
-                    className={`min-h-11 shrink-0 rounded-full px-3.5 text-xs font-medium transition-colors md:min-h-8 ${
-                      active
-                        ? 'bg-accent font-semibold text-on-accent'
-                        : 'border border-line bg-surface text-text-secondary hover:bg-tint-strong hover:text-text-primary'
-                    }`}
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={vkSegment === 'discovery'}
+                onClick={() => {
+                  setVkSegment('discovery');
+                  setVisibleVideoCount(VIDEO_KNOWLEDGE_PAGE_SIZE);
+                }}
+                className={`min-h-10 rounded-full px-4 text-xs font-semibold transition md:min-h-8 ${
+                  vkSegment === 'discovery'
+                    ? 'bg-accent text-on-accent'
+                    : 'text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                Discovery
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={vkSegment === 'downloaded'}
+                onClick={() => {
+                  setVkSegment('downloaded');
+                  setVisibleVideoCount(VIDEO_KNOWLEDGE_PAGE_SIZE);
+                }}
+                className={`min-h-10 rounded-full px-4 text-xs font-semibold transition md:min-h-8 ${
+                  vkSegment === 'downloaded'
+                    ? 'bg-accent text-on-accent'
+                    : 'text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                Downloaded
+              </button>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex items-center gap-2">
               <select
                 aria-label="Sort Video Knowledge"
                 value={videoSort}
                 onChange={(e) => setVideoSort(e.target.value as VideoKnowledgeSortId)}
-                className="min-h-11 rounded-full border border-line bg-surface px-3 text-xs font-medium text-text-primary focus:border-accent focus:outline-none md:min-h-8"
+                className="min-h-10 rounded-full border border-line bg-surface px-3 text-xs font-medium text-text-primary focus:border-accent focus:outline-none md:min-h-8"
               >
                 {VIDEO_KNOWLEDGE_SORTS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -1158,7 +1157,24 @@ export function DiscoverSection({
             </div>
           </div>
 
-          {isVideoLoading ? (
+          <p className="text-[11px] text-text-secondary/65">
+            Knowledge Feed · {formatRelativeUpdatedAge(knowledgeState?.updatedAt ?? 0)} ·{' '}
+            {knowledgeState?.totalPoolSize ?? filteredKnowledge.length} videos
+            {updatingInBackground || knowledgeState?.isStaleBeyond12h ? ' · Updating feed…' : ''}
+          </p>
+
+          {vkSegment === 'discovery' && !online ? (
+            <div
+              role="status"
+              className="flex items-center gap-2.5 rounded-xl border border-line bg-surface px-4 py-3 text-xs text-text-secondary"
+            >
+              <WifiOff className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              <span>
+                You are offline. Switch to <strong>Downloaded</strong> to play saved official audio
+                without internet.
+              </span>
+            </div>
+          ) : isVideoLoading ? (
             <div className="flex items-center gap-2.5 rounded-xl border border-line bg-surface p-4 text-xs text-text-secondary">
               <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
               <span>Loading Video Knowledge…</span>
@@ -1176,52 +1192,76 @@ export function DiscoverSection({
             </div>
           ) : filteredKnowledge.length === 0 ? (
             <div className="space-y-1 rounded-xl border border-line bg-surface p-5 text-center">
-              <p className="text-sm font-semibold text-text-primary">No Video Knowledge found</p>
+              <p className="text-sm font-semibold text-text-primary">
+                {vkSegment === 'downloaded'
+                  ? 'No downloaded official audio yet'
+                  : 'No Video Knowledge found'}
+              </p>
               <p className="text-xs text-text-secondary">
-                Try another filter, clear your search, or paste a YouTube URL via + Add Channel or
-                URL.
+                {vkSegment === 'downloaded'
+                  ? 'Tap Find Official Audio on any video or paste a YouTube link via + Add URL to download official podcast audio for offline playback.'
+                  : 'Clear your search or paste a YouTube link via + Add URL.'}
               </p>
             </div>
           ) : (
             <div className="space-y-6">
-              {/* YouTube-Style Horizontal Shelves */}
-              {showKnowledgeShelves ? (
-                <div className="space-y-6">
-                  {VIDEO_SHELF_ORDER.map((spec) => {
-                    const shelfVideos = knowledgeShelves[spec.id] ?? [];
-                    if (shelfVideos.length === 0) return null;
-                    return (
-                      <div key={spec.id} className="space-y-2.5">
-                        <h3 className="text-base font-bold tracking-tight text-text-primary md:text-lg">
-                          {spec.title}
-                        </h3>
-                        <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
-                          {shelfVideos.slice(0, 10).map((vid) => (
-                            <div key={`${spec.id}-${vid.videoId}`} className="w-64 shrink-0 sm:w-72">
-                              <VideoKnowledgeCard
-                                item={vid}
-                                viewLayout="grid"
-                                onPlayOnline={handleOpenVideoOnline}
-                                onFindOfficialAudio={(v) =>
-                                  setLookupTarget({ videoId: v.videoId, item: v })
-                                }
-                                onToggleWatchLater={(v) => void handleToggleWatchLaterVideo(v)}
-                              />
-                            </div>
-                          ))}
-                        </div>
+              {/* Keep ONLY Continue Watching & Watch Later rows (hidden when empty) */}
+              {vkSegment === 'discovery' && !trimmedQuery ? (
+                <>
+                  {continueWatchingItems.length > 0 ? (
+                    <div className="space-y-2.5">
+                      <h3 className="text-sm font-bold tracking-tight text-text-primary md:text-base">
+                        Continue Watching
+                      </h3>
+                      <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
+                        {continueWatchingItems.slice(0, 10).map((vid) => (
+                          <div key={`cw-${vid.videoId}`} className="w-64 shrink-0 sm:w-72">
+                            <VideoKnowledgeCard
+                              item={vid}
+                              viewLayout="grid"
+                              onPlayOnline={handleOpenVideoOnline}
+                              onFindOfficialAudio={(v) =>
+                                setLookupTarget({ videoId: v.videoId, item: v })
+                              }
+                              onToggleWatchLater={(v) => void handleToggleWatchLaterVideo(v)}
+                            />
+                          </div>
+                        ))}
                       </div>
-                    );
-                  })}
-                </div>
+                    </div>
+                  ) : null}
+
+                  {watchLaterRowItems.length > 0 ? (
+                    <div className="space-y-2.5">
+                      <h3 className="text-sm font-bold tracking-tight text-text-primary md:text-base">
+                        Watch Later
+                      </h3>
+                      <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
+                        {watchLaterRowItems.slice(0, 10).map((vid) => (
+                          <div key={`wl-${vid.videoId}`} className="w-64 shrink-0 sm:w-72">
+                            <VideoKnowledgeCard
+                              item={vid}
+                              viewLayout="grid"
+                              onPlayOnline={handleOpenVideoOnline}
+                              onFindOfficialAudio={(v) =>
+                                setLookupTarget({ videoId: v.videoId, item: v })
+                              }
+                              onToggleWatchLater={(v) => void handleToggleWatchLaterVideo(v)}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </>
               ) : null}
 
-              {/* Paginated Pool Grid / Compact List */}
+              {/* Standard Algorithmic Feed / Grid */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-bold tracking-tight text-text-primary md:text-lg">
-                    All Video Knowledge
-                  </h3>
+                  <span className="text-xs font-semibold text-text-secondary">
+                    {vkSegment === 'downloaded' ? 'Downloaded Audio Matches' : 'Recommended Feed'}
+                  </span>
                   <span className="text-xs tabular-nums text-text-secondary">
                     Showing {visibleKnowledgeItems.length} of {filteredKnowledge.length}
                   </span>
@@ -1283,9 +1323,7 @@ export function DiscoverSection({
         key={addModalState.open ? addModalState.tab : 'closed'}
         open={addModalState.open}
         initialTab={addModalState.tab}
-        followedChannels={displayedChannels}
         onFollowChannel={handleFollowChannelFromModal}
-        onRemoveChannel={handleRemoveChannel}
         onLookupVideoUrl={(videoId) => setLookupTarget({ videoId })}
         onClose={() => setAddModalState((prev) => ({ ...prev, open: false }))}
       />
