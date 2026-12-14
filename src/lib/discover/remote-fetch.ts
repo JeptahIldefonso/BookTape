@@ -65,6 +65,7 @@ const PROXY_ALLOWED_HOSTS = new Set([
   'librivox.org',
   'archive.org',
   'itunes.apple.com',
+  'api.podcastindex.org',
   'youtube.com',
   'www.youtube.com',
   'www.googleapis.com',

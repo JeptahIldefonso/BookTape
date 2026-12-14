@@ -30,7 +30,15 @@ import { usePlayerStore } from './stores/player-store';
 import type { LibraryItem, TrackChapter } from './types/media';
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [activeTab, setActiveTab] = useState<NavTab>(() => {
+    if (typeof window !== 'undefined') {
+      const tabParam = new URLSearchParams(window.location.search).get('tab');
+      if (tabParam === 'video-knowledge' || tabParam === 'discover') {
+        return 'discover';
+      }
+    }
+    return 'home';
+  });
   const [globalCategory, setGlobalCategory] = useState<CategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);

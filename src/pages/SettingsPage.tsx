@@ -12,6 +12,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ThemeToggle } from '../components/theme/ThemeToggle';
+import {
+  getSavedPodcastIndexConfig,
+  hasPodcastIndexConfig,
+  savePodcastIndexConfig,
+} from '../lib/discover/official-audio-lookup';
 import { getSavedYouTubeApiKey, saveYouTubeApiKey } from '../lib/discover/youtube-api';
 import {
   hasNativeAndroidMediaBridge,
@@ -51,6 +56,10 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
   const [ytApiKeyInput, setYtApiKeyInput] = useState(() => getSavedYouTubeApiKey());
   const [hasYtApiKey, setHasYtApiKey] = useState(() => Boolean(getSavedYouTubeApiKey()));
   const [ytKeySavedNotice, setYtKeySavedNotice] = useState<string | null>(null);
+  const [piKeyInput, setPiKeyInput] = useState(() => getSavedPodcastIndexConfig().apiKey);
+  const [piSecretInput, setPiSecretInput] = useState(() => getSavedPodcastIndexConfig().apiSecret);
+  const [hasPiConfig, setHasPiConfig] = useState(() => hasPodcastIndexConfig());
+  const [piSavedNotice, setPiSavedNotice] = useState<string | null>(null);
   const hasNativeBridge = hasNativeAndroidMediaBridge();
 
   async function runNativeScanner(runner: () => Promise<NativeScanResult>) {
@@ -312,9 +321,9 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
               </span>
             </div>
             <p className="text-xs text-text-secondary">
-              Optional YouTube Data API v3 key enables global topic search, @handle resolution,
-              and endless &ldquo;More Like This&rdquo; video essay discovery with an 18-hour
-              IndexedDB quota cache. Leave blank to use keyless YouTube Atom RSS feeds.
+              Optional YouTube Data API v3 key enables live YouTube topic search, @handle resolution,
+              and endless &ldquo;More Like This&rdquo; video knowledge discovery with an 18-hour
+              IndexedDB quota cache. Leave blank to use curated seed &amp; keyless Atom RSS feeds.
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <input
@@ -363,6 +372,90 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
             {ytKeySavedNotice ? (
               <p role="status" className="text-xs font-medium text-accent">
                 {ytKeySavedNotice}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {/* Optional Podcast Index API Credentials (Keyless iTunes + Archive.org is Default) */}
+      <div className="rounded-2xl border border-line bg-surface p-5">
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint text-accent">
+            <KeyRound className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold text-text-primary">
+                Podcast Index Directory (Optional)
+              </h2>
+              <span className="inline-flex items-center rounded-full bg-tint px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                {hasPiConfig ? 'Podcast Index Enabled' : 'Keyless iTunes + Archive.org Default'}
+              </span>
+            </div>
+            <p className="text-xs text-text-secondary">
+              Official Audio Lookup already works keyless via Apple iTunes Search and
+              Archive.org. Optionally add Podcast Index credentials here to search additional open
+              RSS feeds.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <input
+                type="password"
+                aria-label="Podcast Index API Key"
+                value={piKeyInput}
+                onChange={(e) => {
+                  setPiKeyInput(e.target.value);
+                  setPiSavedNotice(null);
+                }}
+                placeholder="Podcast Index Key (optional)"
+                className="min-h-11 min-w-0 flex-1 rounded-full border border-line bg-canvas px-4 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none sm:max-w-xs"
+              />
+              <input
+                type="password"
+                aria-label="Podcast Index API Secret"
+                value={piSecretInput}
+                onChange={(e) => {
+                  setPiSecretInput(e.target.value);
+                  setPiSavedNotice(null);
+                }}
+                placeholder="Podcast Index Secret (optional)"
+                className="min-h-11 min-w-0 flex-1 rounded-full border border-line bg-canvas px-4 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none sm:max-w-xs"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  savePodcastIndexConfig({ apiKey: piKeyInput, apiSecret: piSecretInput });
+                  const enabled = Boolean(piKeyInput.trim() && piSecretInput.trim());
+                  setHasPiConfig(enabled);
+                  setPiSavedNotice(
+                    enabled
+                      ? 'Podcast Index credentials saved locally.'
+                      : 'Cleared — using keyless iTunes + Archive.org lookup.',
+                  );
+                }}
+                className="min-h-11 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
+              >
+                Save Credentials
+              </button>
+              {hasPiConfig ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    savePodcastIndexConfig({ apiKey: '', apiSecret: '' });
+                    setPiKeyInput('');
+                    setPiSecretInput('');
+                    setHasPiConfig(false);
+                    setPiSavedNotice('Podcast Index cleared — keyless default active.');
+                  }}
+                  className="min-h-11 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-text-primary transition hover:bg-tint-strong"
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+            {piSavedNotice ? (
+              <p role="status" className="text-xs font-medium text-accent">
+                {piSavedNotice}
               </p>
             ) : null}
           </div>

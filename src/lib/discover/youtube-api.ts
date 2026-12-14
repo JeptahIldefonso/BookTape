@@ -11,7 +11,7 @@ import {
 import {
   channelIdToRssUrl,
   channelIdToUploadsPlaylistId,
-  CURATED_ESSAY_CHANNELS,
+  CURATED_KNOWLEDGE_CHANNELS,
   isLikelyYouTubeShort,
   notifyWebSubFollowed,
   notifyWebSubUnfollowed,
@@ -27,12 +27,13 @@ import {
   remoteFetchText,
   sanitizePlainText,
 } from './remote-fetch';
-import type { VideoEssayItem } from './types';
+import type { VideoKnowledgeItem } from './types';
 import {
   buildOfficialYouTubeEmbedUrl,
+  inferTopicsAndKind,
   parseYouTubeAtomFeed,
-  STARTER_WEB_VIDEO_ESSAYS,
-} from './video-essays-catalog';
+  STARTER_WEB_VIDEO_KNOWLEDGE,
+} from './video-knowledge-catalog';
 
 const YT_API_KEY_STORAGE = 'booktape:yt:api-key';
 const CHANNELS_SEEDED_KEY = 'booktape:discover:channels-seeded:v2';
@@ -53,6 +54,7 @@ interface YouTubePlaylistItemsResponse {
     snippet?: {
       title?: string;
       description?: string;
+      channelId?: string;
       channelTitle?: string;
       publishedAt?: string;
       resourceId?: { videoId?: string };
@@ -72,6 +74,7 @@ interface YouTubeSearchListResponse {
     snippet?: {
       title?: string;
       description?: string;
+      channelId?: string;
       channelTitle?: string;
       publishedAt?: string;
       thumbnails?: {
@@ -89,8 +92,20 @@ interface YouTubeVideosListResponse {
     snippet?: {
       title?: string;
       description?: string;
+      channelId?: string;
       channelTitle?: string;
+      publishedAt?: string;
       tags?: string[];
+    };
+    contentDetails?: {
+      duration?: string;
+    };
+    statistics?: {
+      viewCount?: string;
+      likeCount?: string;
+    };
+    status?: {
+      embeddable?: boolean;
     };
     topicDetails?: {
       topicCategories?: string[];
@@ -99,7 +114,7 @@ interface YouTubeVideosListResponse {
 }
 
 export interface YouTubeDiscoverySearchResult {
-  items: VideoEssayItem[];
+  items: VideoKnowledgeItem[];
   nextPageToken: string | null;
   usedKeylessFallback: boolean;
 }
@@ -206,20 +221,37 @@ async function cachedYouTubeApiGet<T>(
   return promise;
 }
 
+export function parseIsoDurationSec(iso: string | undefined): number | undefined {
+  if (!iso) return undefined;
+  const match = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
+  if (!match) return undefined;
+  const hours = Number.parseInt(match[1] ?? '0', 10) || 0;
+  const mins = Number.parseInt(match[2] ?? '0', 10) || 0;
+  const secs = Number.parseInt(match[3] ?? '0', 10) || 0;
+  const total = hours * 3600 + mins * 60 + secs;
+  return total > 0 ? total : undefined;
+}
+
 function mapSnippetToVideoItem(params: {
   videoId?: string;
   title?: string;
   description?: string;
+  channelId?: string;
   channelTitle?: string;
   publishedAt?: string;
   thumbUrl?: string;
-}): VideoEssayItem | null {
+  durationSec?: number;
+  viewCount?: number;
+  likeCount?: number;
+  embeddable?: boolean;
+  source?: VideoKnowledgeItem['source'];
+}): VideoKnowledgeItem | null {
   const videoId = params.videoId?.trim() ?? '';
   if (!YT_VIDEO_ID_RE.test(videoId)) return null;
 
-  const title = sanitizePlainText(params.title) || 'Video Essay';
-  const description = sanitizePlainText(params.description);
-  if (isLikelyYouTubeShort(title, description)) return null;
+  const title = sanitizePlainText(params.title) || 'Knowledge Video';
+  const descriptionSnippet = sanitizePlainText(params.description);
+  if (isLikelyYouTubeShort(title, descriptionSnippet)) return null;
 
   let thumbnailUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
   if (params.thumbUrl) {
@@ -230,15 +262,29 @@ function mapSnippetToVideoItem(params: {
     }
   }
 
+  const channelTitle = sanitizePlainText(params.channelTitle) || 'YouTube Creator';
+  const { topics, contentKind } = inferTopicsAndKind(title, descriptionSnippet, channelTitle);
+
   return {
     id: `yt-vid-${videoId}`,
     videoId,
     title,
-    channelTitle: sanitizePlainText(params.channelTitle) || 'YouTube Creator',
+    channelId: params.channelId?.trim() ?? '',
+    channelTitle,
+    descriptionSnippet,
     publishedAt: (params.publishedAt ?? '').slice(0, 10),
-    description,
+    durationSec: params.durationSec,
     thumbnailUrl,
     embedUrl: buildOfficialYouTubeEmbedUrl(videoId),
+    viewCount: params.viewCount,
+    likeCount: params.likeCount,
+    embeddable: params.embeddable ?? true,
+    topics,
+    audioFriendlyScore: 70,
+    shelves: [],
+    source: params.source ?? 'youtube_api',
+    onlineOnly: true,
+    contentKind,
   };
 }
 
@@ -258,7 +304,7 @@ export async function ensureCuratedChannelsSeeded(): Promise<FollowedChannelReco
   }
 
   const now = Date.now();
-  const seeds = CURATED_ESSAY_CHANNELS.map((spec, idx) =>
+  const seeds = CURATED_KNOWLEDGE_CHANNELS.map((spec, idx) =>
     toFollowedChannelRecord(spec, now + idx),
   );
   await saveFollowedChannelsBulk(seeds);
@@ -389,7 +435,7 @@ export async function syncFollowedChannelUploads(
     fetchTextFn?: typeof remoteFetchText;
     signal?: AbortSignal;
   } = {},
-): Promise<{ channel: FollowedChannelRecord; items: VideoEssayItem[] }> {
+): Promise<{ channel: FollowedChannelRecord; items: VideoKnowledgeItem[] }> {
   let workingChannel = channel;
 
   // Lazy-resolve @handle once via 1-unit channels.list if API access is configured
@@ -456,15 +502,17 @@ export async function syncFollowedChannelUploads(
             videoId: it.snippet?.resourceId?.videoId,
             title: it.snippet?.title,
             description: it.snippet?.description,
+            channelId: it.snippet?.channelId || workingChannel.channelId,
             channelTitle: it.snippet?.channelTitle || workingChannel.title,
             publishedAt: it.snippet?.publishedAt,
             thumbUrl:
               it.snippet?.thumbnails?.high?.url ??
               it.snippet?.thumbnails?.medium?.url ??
               it.snippet?.thumbnails?.default?.url,
+            source: 'youtube_api',
           }),
         )
-        .filter((v): v is VideoEssayItem => Boolean(v));
+        .filter((v): v is VideoKnowledgeItem => Boolean(v));
 
       const updated: FollowedChannelRecord = {
         ...workingChannel,
@@ -492,9 +540,11 @@ export async function syncFollowedChannelUploads(
         ttlMs: CHANNEL_UPLOADS_TTL_MS,
         signal: options.signal,
       });
-      const items = parseYouTubeAtomFeed(xml, workingChannel.title).filter(
-        (v) => !isLikelyYouTubeShort(v.title, v.description),
-      );
+      const items = parseYouTubeAtomFeed(
+        xml,
+        workingChannel.title,
+        workingChannel.channelId ?? '',
+      ).filter((v) => !isLikelyYouTubeShort(v.title, v.descriptionSnippet));
       const updated: FollowedChannelRecord = {
         ...workingChannel,
         lastSyncedAt: Date.now(),
@@ -514,7 +564,7 @@ export async function syncAllFollowedChannels(
   options: Parameters<typeof syncFollowedChannelUploads>[1] = {},
 ): Promise<{
   channels: FollowedChannelRecord[];
-  items: VideoEssayItem[];
+  items: VideoKnowledgeItem[];
   usedCuratedFallback: boolean;
 }> {
   const settled = await Promise.allSettled(
@@ -522,7 +572,7 @@ export async function syncAllFollowedChannels(
   );
 
   const nextChannels: FollowedChannelRecord[] = [];
-  const rawVideos: VideoEssayItem[] = [];
+  const rawVideos: VideoKnowledgeItem[] = [];
 
   for (let i = 0; i < channels.length; i++) {
     const res = settled[i];
@@ -543,7 +593,7 @@ export async function syncAllFollowedChannels(
   if (deduped.length === 0) {
     return {
       channels: nextChannels,
-      items: [...STARTER_WEB_VIDEO_ESSAYS],
+      items: [...STARTER_WEB_VIDEO_KNOWLEDGE],
       usedCuratedFallback: true,
     };
   }
@@ -566,16 +616,16 @@ export async function searchAudioFriendlyVideos(params: {
 }): Promise<YouTubeDiscoverySearchResult> {
   const trimmed = (params.query ?? '').trim();
   const preset = VIDEO_DISCOVERY_PRESETS.find((p) => p.id === (params.presetId ?? 'philosophy_mindset'));
-  const effectiveQuery = trimmed || preset?.queries[0] || 'philosophy video essay';
+  const effectiveQuery = trimmed || preset?.queries[0] || 'philosophy lecture explained';
 
   if (!hasYouTubeApiAccess(params.apiKey)) {
     const lowerQ = effectiveQuery.toLowerCase();
-    const filteredStarter = STARTER_WEB_VIDEO_ESSAYS.filter(
+    const filteredStarter = STARTER_WEB_VIDEO_KNOWLEDGE.filter(
       (v) =>
         !trimmed ||
         v.title.toLowerCase().includes(lowerQ) ||
         v.channelTitle.toLowerCase().includes(lowerQ) ||
-        v.description.toLowerCase().includes(lowerQ),
+        v.descriptionSnippet.toLowerCase().includes(lowerQ),
     );
     return {
       items: filteredStarter,
@@ -610,15 +660,17 @@ export async function searchAudioFriendlyVideos(params: {
         videoId: it.id?.videoId,
         title: it.snippet?.title,
         description: it.snippet?.description,
+        channelId: it.snippet?.channelId,
         channelTitle: it.snippet?.channelTitle,
         publishedAt: it.snippet?.publishedAt,
         thumbUrl:
           it.snippet?.thumbnails?.high?.url ??
           it.snippet?.thumbnails?.medium?.url ??
           it.snippet?.thumbnails?.default?.url,
+        source: 'youtube_api',
       }),
     )
-    .filter((v): v is VideoEssayItem => Boolean(v));
+    .filter((v): v is VideoKnowledgeItem => Boolean(v));
 
   return {
     items,
@@ -655,7 +707,144 @@ export function buildMoreLikeThisQuery(params: {
         ? topicWords
         : titleKeywords;
 
-  return [params.channelTitle, ...seedTerms, 'video essay'].join(' ').trim();
+  return [params.channelTitle, ...seedTerms, 'lecture explained'].join(' ').trim();
+}
+
+/**
+ * Metadata-only lookup for a single YouTube video ID.
+ * Uses Data API v3 videos.list if API key present; falls back cleanly to keyless YouTube oEmbed.
+ */
+export async function fetchYouTubeVideoMetadataOnly(
+  videoId: string,
+  options: {
+    apiKey?: string;
+    fetchJsonFn?: typeof remoteFetchJson;
+    signal?: AbortSignal;
+  } = {},
+): Promise<{
+  videoId: string;
+  title: string;
+  channelId: string;
+  channelTitle: string;
+  thumbnailUrl: string;
+  durationSec?: number;
+}> {
+  if (!YT_VIDEO_ID_RE.test(videoId)) {
+    throw new Error('Invalid 11-character YouTube video ID.');
+  }
+
+  if (hasYouTubeApiAccess(options.apiKey)) {
+    try {
+      const apiRes = await cachedYouTubeApiGet<YouTubeVideosListResponse>(
+        'videos',
+        { part: 'snippet,contentDetails', id: videoId },
+        {
+          ttlMs: 24 * 60 * 60 * 1000,
+          apiKey: options.apiKey,
+          fetchJsonFn: options.fetchJsonFn,
+          signal: options.signal,
+        },
+      );
+      const first = apiRes.items?.[0];
+      if (first?.snippet?.title) {
+        return {
+          videoId,
+          title: sanitizePlainText(first.snippet.title),
+          channelId: first.snippet.channelId?.trim() ?? '',
+          channelTitle: sanitizePlainText(first.snippet.channelTitle) || 'YouTube Creator',
+          thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          durationSec: parseIsoDurationSec(first.contentDetails?.duration),
+        };
+      }
+    } catch (err) {
+      if (options.signal?.aborted) throw err;
+    }
+  }
+
+  const fetchJson = options.fetchJsonFn ?? remoteFetchJson;
+  const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`;
+  const oembed = await fetchJson<{ title?: string; author_name?: string; thumbnail_url?: string }>(
+    oembedUrl,
+    { ttlMs: 24 * 60 * 60 * 1000, signal: options.signal },
+  );
+
+  let thumbnailUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+  if (oembed.thumbnail_url) {
+    try {
+      thumbnailUrl = assertHttpsUrl(oembed.thumbnail_url);
+    } catch {
+      // keep safe ytimg fallback
+    }
+  }
+
+  return {
+    videoId,
+    title: sanitizePlainText(oembed.title) || `YouTube Video (${videoId})`,
+    channelId: '',
+    channelTitle: sanitizePlainText(oembed.author_name) || 'YouTube Creator',
+    thumbnailUrl,
+  };
+}
+
+/**
+ * Optional enrichment using YouTube Data API v3 `videos.list` when an API key exists.
+ * Populates durationSec, viewCount, likeCount without ever blocking keyless RSS/seed operation.
+ */
+export async function enrichVideosWithYouTubeStats(
+  items: ReadonlyArray<VideoKnowledgeItem>,
+  options: {
+    apiKey?: string;
+    fetchJsonFn?: typeof remoteFetchJson;
+    signal?: AbortSignal;
+  } = {},
+): Promise<VideoKnowledgeItem[]> {
+  if (!hasYouTubeApiAccess(options.apiKey) || items.length === 0) {
+    return [...items];
+  }
+
+  const missingIds = items
+    .filter((v) => v.durationSec === undefined || v.viewCount === undefined)
+    .map((v) => v.videoId)
+    .slice(0, 50);
+
+  if (missingIds.length === 0) return [...items];
+
+  try {
+    const res = await cachedYouTubeApiGet<YouTubeVideosListResponse>(
+      'videos',
+      { part: 'contentDetails,statistics,status', id: missingIds.join(',') },
+      {
+        ttlMs: 6 * 60 * 60 * 1000,
+        apiKey: options.apiKey,
+        fetchJsonFn: options.fetchJsonFn,
+        signal: options.signal,
+      },
+    );
+    const byId = new Map(
+      (res.items ?? []).filter((it) => Boolean(it.id)).map((it) => [it.id ?? '', it]),
+    );
+    return items.map((item) => {
+      const stats = byId.get(item.videoId);
+      if (!stats) return item;
+      const durationSec = parseIsoDurationSec(stats.contentDetails?.duration) ?? item.durationSec;
+      const viewCount = stats.statistics?.viewCount
+        ? Number.parseInt(stats.statistics.viewCount, 10)
+        : item.viewCount;
+      const likeCount = stats.statistics?.likeCount
+        ? Number.parseInt(stats.statistics.likeCount, 10)
+        : item.likeCount;
+      return {
+        ...item,
+        durationSec,
+        viewCount: Number.isFinite(viewCount) ? viewCount : item.viewCount,
+        likeCount: Number.isFinite(likeCount) ? likeCount : item.likeCount,
+        embeddable: stats.status?.embeddable ?? item.embeddable,
+        source: 'youtube_api',
+      };
+    });
+  } catch {
+    return [...items];
+  }
 }
 
 /**
@@ -663,7 +852,7 @@ export function buildMoreLikeThisQuery(params: {
  * Uses `videos.list?part=snippet,topicDetails` (1 unit, cached 24h) + cached audio-friendly `search.list`.
  */
 export async function fetchMoreLikeThisVideos(
-  currentVideo: VideoEssayItem,
+  currentVideo: VideoKnowledgeItem,
   options: {
     apiKey?: string;
     fetchJsonFn?: typeof remoteFetchJson;
@@ -671,7 +860,7 @@ export async function fetchMoreLikeThisVideos(
   } = {},
 ): Promise<YouTubeDiscoverySearchResult> {
   if (!hasYouTubeApiAccess(options.apiKey)) {
-    const others = STARTER_WEB_VIDEO_ESSAYS.filter((v) => v.videoId !== currentVideo.videoId);
+    const others = STARTER_WEB_VIDEO_KNOWLEDGE.filter((v) => v.videoId !== currentVideo.videoId);
     return { items: others, nextPageToken: null, usedKeylessFallback: true };
   }
 

@@ -12,14 +12,14 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PodcastCatalogProvider } from '../../lib/discover/podcasts-catalog';
-import type { DiscoverCatalogItem, VideoEssayItem } from '../../lib/discover/types';
+import type { DiscoverCatalogItem, VideoKnowledgeItem } from '../../lib/discover/types';
 import { fetchMoreLikeThisVideos } from '../../lib/discover/youtube-api';
 import { listWatchLater, toggleWatchLater } from '../../lib/storage/discover-db';
 
 interface YouTubeEmbedModalProps {
-  item: VideoEssayItem | null;
+  item: VideoKnowledgeItem | null;
   onClose: () => void;
-  onSelectVideo?: (next: VideoEssayItem) => void;
+  onSelectVideo?: (next: VideoKnowledgeItem) => void;
   onOpenPodcastMatch?: (podcast: DiscoverCatalogItem) => void;
 }
 
@@ -67,9 +67,9 @@ function YouTubeModalBody({
   onSelectVideo,
   onOpenPodcastMatch,
 }: {
-  item: VideoEssayItem;
+  item: VideoKnowledgeItem;
   onClose: () => void;
-  onSelectVideo?: (next: VideoEssayItem) => void;
+  onSelectVideo?: (next: VideoKnowledgeItem) => void;
   onOpenPodcastMatch?: (podcast: DiscoverCatalogItem) => void;
 }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -77,7 +77,7 @@ function YouTubeModalBody({
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number>(0);
   const [watchLaterSaved, setWatchLaterSaved] = useState<boolean>(false);
 
-  const [moreLikeThis, setMoreLikeThis] = useState<VideoEssayItem[]>([]);
+  const [moreLikeThis, setMoreLikeThis] = useState<VideoKnowledgeItem[]>([]);
   const [moreLoading, setMoreLoading] = useState<boolean>(true);
 
   const [findingPodcast, setFindingPodcast] = useState<boolean>(false);
@@ -256,9 +256,9 @@ function YouTubeModalBody({
               {item.publishedAt ? ` · ${item.publishedAt}` : ''} · Streams online only inside
               official YouTube player
             </p>
-            {item.description ? (
+            {item.descriptionSnippet ? (
               <p className="line-clamp-3 text-xs leading-relaxed text-text-secondary">
-                {item.description}
+                {item.descriptionSnippet}
               </p>
             ) : null}
           </div>

@@ -1,6 +1,6 @@
 import type { CatalogProviderId } from '../../types/media';
 
-export type DiscoverMode = 'audiobooks' | 'podcasts' | 'video_essays';
+export type DiscoverMode = 'audiobooks' | 'podcasts' | 'video_knowledge';
 
 export type DiscoverSortOrder = 'popular' | 'title_asc' | 'year_asc' | 'year_desc';
 
@@ -105,15 +105,100 @@ export interface VideoChannelFeed {
   channelId?: string;
 }
 
-export interface VideoEssayItem {
+export interface OfficialAudioMatchInfo {
+  matched: boolean;
+  confidence: number;
+  source: 'itunes' | 'archive' | 'rss' | 'podcast_index';
+  feedUrl: string;
+  episodeTitle?: string;
+  enclosureUrl?: string;
+  mimeType?: string;
+  showTitle?: string;
+  coverUrl?: string | null;
+  attribution?: string;
+  matchedAt: string;
+}
+
+export type VideoKnowledgeContentKind = 'Lecture' | 'Essay' | 'Explainer' | 'Documentary';
+
+export type VideoKnowledgeFilterId =
+  | 'all'
+  | 'offline_ready'
+  | 'long_form'
+  | 'philosophy_mindset'
+  | 'science_tech'
+  | 'history_literature'
+  | 'followed'
+  | 'watch_later';
+
+export type VideoKnowledgeSortId =
+  | 'recommended'
+  | 'newest'
+  | 'longest'
+  | 'most_audio_friendly';
+
+export interface VideoKnowledgeItem {
   id: string;
-  videoId: string;
+  videoId: string; // 11-char YouTube ID
   title: string;
+  channelId: string;
   channelTitle: string;
-  publishedAt: string;
-  description: string;
-  thumbnailUrl: string;
-  embedUrl: string;
+  descriptionSnippet: string; // sanitized plain text
+  publishedAt: string; // ISO8601
+  durationSec?: number; // optional for RSS/oEmbed
+  thumbnailUrl: string; // https://i.ytimg.com/vi/{id}/hqdefault.jpg
+  embedUrl: string; // https://www.youtube-nocookie.com/embed/{id}?...
+  viewCount?: number;
+  likeCount?: number;
+  embeddable: boolean;
+  topics: string[];
+  audioFriendlyScore: number; // 0..100
+  shelves: string[];
+  source: 'seed' | 'rss' | 'youtube_api';
+  officialAudioMatch?: OfficialAudioMatchInfo;
+  onlineOnly: boolean;
+  watchLater?: boolean;
+  contentKind?: VideoKnowledgeContentKind;
+}
+
+export interface OfficialAudioLookupResult {
+  video: {
+    videoId: string;
+    title: string;
+    channelTitle: string;
+    thumbnailUrl?: string;
+    durationSec?: number;
+    embedUrl: string;
+  };
+  match: null | {
+    confidence: number;
+    source: 'itunes' | 'archive' | 'rss' | 'podcast_index';
+    showTitle: string;
+    episodeTitle: string;
+    feedUrl: string;
+    enclosureUrl: string;
+    mimeType?: string;
+    durationSec?: number;
+    coverUrl?: string | null;
+    attribution: string;
+  };
+  onlineOnly: boolean;
+  deepLinks: {
+    youtubePremium: string;
+    youtubeMusic: string;
+    applePodcasts?: string;
+    spotify?: string;
+  };
+  lookedUpAt?: number;
+}
+
+export interface VideoKnowledgeFeedResponse {
+  items: VideoKnowledgeItem[];
+  shelves: Record<string, VideoKnowledgeItem[]>;
+  page: number;
+  hasMore: boolean;
+  totalPoolSize: number;
+  updatedAt: string;
 }
 
 export interface CatalogSearchParams {
