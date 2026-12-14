@@ -20,12 +20,13 @@ import type { SleepTimerMode } from '../../lib/player/sleep-timer';
 import { usePlayerStore } from '../../stores/player-store';
 import { BookCover } from '../library/BookCover';
 
-const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5];
+const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 const SLEEP_OPTIONS: ReadonlyArray<{ id: SleepTimerMode; label: string }> = [
   { id: 'off', label: 'Off' },
   { id: '15m', label: '15m' },
   { id: '30m', label: '30m' },
   { id: '45m', label: '45m' },
+  { id: '60m', label: '60m' },
   { id: 'end_of_chapter', label: 'End Ch.' },
 ];
 
@@ -392,7 +393,7 @@ export function PlayerChrome() {
             </button>
           </div>
 
-          <div className="mx-auto mt-4 flex w-full max-w-xl flex-1 flex-col items-center gap-5">
+          <div className="mx-auto mt-3 flex w-full max-w-xl flex-1 flex-col items-center gap-3.5">
             {chapter.hasVideo ? (
               <div className="aspect-video w-full" aria-hidden="true" />
             ) : (
@@ -401,7 +402,7 @@ export function PlayerChrome() {
                 coverMimeType={activeItem.coverMimeType}
                 mediaCategory={activeItem.mediaCategory}
                 title={activeItem.title}
-                className="aspect-square w-44 max-w-full shadow-2xl sm:w-64"
+                className="aspect-square w-36 max-w-full shadow-2xl sm:w-56"
               />
             )}
 
@@ -468,78 +469,73 @@ export function PlayerChrome() {
               </button>
             </div>
 
-            <div className="flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {SPEED_OPTIONS.map((rate) => (
-                  <button
-                    key={rate}
-                    type="button"
-                    onClick={() => setPlaybackRateState(rate)}
-                    className={`min-h-11 rounded-full px-3 text-xs font-semibold tabular-nums ${
-                      playbackRate === rate
-                        ? 'bg-accent text-on-accent'
-                        : 'bg-surface-hover text-text-secondary hover:text-text-primary'
-                    }`}
-                  >
-                    {rate}x
-                  </button>
-                ))}
-              </div>
+            <div className="flex w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-line bg-surface px-3 py-2.5">
+              <button
+                type="button"
+                onClick={() => actions?.toggleShuffle()}
+                aria-label="Toggle shuffle"
+                aria-pressed={shuffle}
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-semibold ${
+                  shuffle ? 'bg-accent/20 text-accent' : 'bg-surface-hover text-text-secondary'
+                }`}
+              >
+                <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Shuffle</span>
+              </button>
 
-              <div className="flex items-center gap-2">
-                {chapter.hasVideo ? (
-                  <button
-                    type="button"
-                    onClick={() => void actions?.requestPiP()}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface-hover px-3 text-xs font-medium"
-                  >
-                    <PictureInPicture2 className="h-4 w-4 text-accent" aria-hidden="true" />
-                    <span>PiP</span>
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => actions?.toggleShuffle()}
-                  aria-label="Toggle shuffle"
-                  aria-pressed={shuffle}
-                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold ${
-                    shuffle ? 'bg-accent/20 text-accent' : 'bg-surface-hover text-text-secondary'
-                  }`}
-                >
-                  <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Shuffle: {shuffle ? 'On' : 'Off'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAutoNext(!autoNext)}
-                  className={`min-h-11 rounded-full px-3 text-xs font-semibold ${
-                    autoNext ? 'bg-accent/20 text-accent' : 'bg-surface-hover text-text-secondary'
-                  }`}
-                >
-                  Auto-Next: {autoNext ? 'On' : 'Off'}
-                </button>
-              </div>
-            </div>
+              <button
+                type="button"
+                onClick={() => setAutoNext(!autoNext)}
+                aria-pressed={autoNext}
+                className={`inline-flex min-h-10 items-center rounded-full px-3 text-xs font-semibold ${
+                  autoNext ? 'bg-accent/20 text-accent' : 'bg-surface-hover text-text-secondary'
+                }`}
+              >
+                Auto-Next
+              </button>
 
-            <div className="flex w-full flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-3">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-text-secondary">
-                <Moon className="h-4 w-4 text-accent" aria-hidden="true" />
-                Sleep:
-              </span>
-              {SLEEP_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setSleepMode(opt.id)}
-                  className={`min-h-11 rounded-full px-3 text-xs font-medium ${
-                    sleepMode === opt.id
-                      ? 'bg-contrast text-on-contrast'
-                      : 'bg-surface-hover text-text-secondary hover:text-text-primary'
-                  }`}
+              <label className="inline-flex min-h-10 items-center gap-1 rounded-full bg-surface-hover px-3 text-xs font-semibold text-text-primary">
+                <span className="text-text-secondary">Speed:</span>
+                <select
+                  aria-label="Playback speed"
+                  value={String(playbackRate)}
+                  onChange={(e) => setPlaybackRateState(Number(e.target.value))}
+                  className="bg-transparent font-semibold text-text-primary focus:outline-none"
                 >
-                  {opt.label}
+                  {SPEED_OPTIONS.map((rate) => (
+                    <option key={rate} value={String(rate)} className="bg-surface text-text-primary">
+                      {rate}x
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="inline-flex min-h-10 items-center gap-1 rounded-full bg-surface-hover px-3 text-xs font-semibold text-text-primary">
+                <Moon className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                <select
+                  aria-label="Sleep timer"
+                  value={sleepMode}
+                  onChange={(e) => setSleepMode(e.target.value as SleepTimerMode)}
+                  className="bg-transparent font-semibold text-text-primary focus:outline-none"
+                >
+                  {SLEEP_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id} className="bg-surface text-text-primary">
+                      Sleep: {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {chapter.hasVideo ? (
+                <button
+                  type="button"
+                  onClick={() => void actions?.requestPiP()}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-surface-hover px-3 text-xs font-medium text-text-primary"
+                >
+                  <PictureInPicture2 className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  <span>PiP</span>
                 </button>
-              ))}
+              ) : null}
             </div>
 
             {showChapters ? (

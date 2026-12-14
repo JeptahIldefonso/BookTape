@@ -120,7 +120,7 @@ export function VideoKnowledgeCard({
   }
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-line/70 bg-surface text-left transition-colors hover:bg-surface-hover">
+    <article className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-line/70 bg-surface text-left transition-colors hover:bg-surface-hover">
       <button
         type="button"
         onClick={() => (hasMatch ? onFindOfficialAudio(item) : onPlayOnline(item))}
@@ -133,63 +133,61 @@ export function VideoKnowledgeCard({
           className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
         />
         <span
-          className={`absolute top-2 left-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+          className={`absolute top-1.5 left-1.5 inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
             hasMatch
               ? 'bg-emerald-600/95 text-white'
-              : 'bg-black/80 text-amber-200'
+              : 'bg-black/75 text-amber-200'
           }`}
         >
-          {hasMatch ? '🎧 Offline Audio Ready' : '▶ Online Only'}
+          {hasMatch ? '🎧 Offline Ready' : '▶ Online Only'}
         </span>
-        <span className="absolute bottom-2 left-2 rounded-full bg-black/80 px-2 py-0.5 text-[10px] font-medium tabular-nums text-white">
+        <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/75 px-1.5 py-0.5 text-[9px] font-medium tabular-nums text-white">
           {durationLabel ? `${durationLabel} · ${kindLabel}` : kindLabel}
         </span>
       </button>
 
-      <div className="flex flex-1 flex-col justify-between gap-2 p-3">
-        <div className="space-y-1">
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 p-2.5">
+        <div className="min-w-0 space-y-0.5">
           <button
             type="button"
             onClick={() => onPlayOnline(item)}
-            className="text-left"
+            className="w-full text-left"
           >
             <h4 className="line-clamp-2 text-xs font-semibold leading-snug text-text-primary hover:text-accent">
               {item.title}
             </h4>
           </button>
-          <p className="truncate text-[11px] text-text-secondary">
+          <p className="truncate text-[10px] text-text-secondary">
             {item.channelTitle}
-            {item.publishedAt ? ` • ${item.publishedAt}` : ''} • Audio-Friendly{' '}
-            {item.audioFriendlyScore}%
+            {item.publishedAt ? ` • ${item.publishedAt}` : ''}
           </p>
         </div>
 
-        <div className="flex items-center justify-between gap-1 pt-1">
+        <div className="flex min-w-0 items-center gap-1 overflow-hidden pt-0.5">
           <button
             type="button"
             onClick={() => onFindOfficialAudio(item)}
-            className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition md:min-h-8 ${
+            aria-label={hasMatch ? `Download ${item.title} audio` : `Find MP3 for ${item.title}`}
+            className={`inline-flex h-9 min-w-0 flex-1 items-center justify-center gap-1 rounded-full border px-2 text-[11px] font-semibold transition md:h-8 ${
               hasMatch
                 ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20'
                 : 'border-line bg-canvas text-text-primary hover:bg-tint-strong'
             }`}
           >
             {hasMatch ? (
-              <Radio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <Radio className="h-3 w-3 shrink-0" aria-hidden="true" />
             ) : (
-              <Headphones className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+              <Headphones className="h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
             )}
-            <span className="truncate">
-              {hasMatch ? 'Download Audio' : 'Find Official Audio'}
-            </span>
+            <span className="truncate">{hasMatch ? 'Download' : 'Find MP3'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => onPlayOnline(item)}
             aria-label={`Play ${item.title} online`}
-            title="Play Online on YouTube"
-            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-line bg-canvas text-text-secondary transition hover:bg-tint-strong hover:text-text-primary md:min-h-8 md:min-w-8"
+            title="Play Online"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-canvas text-text-secondary transition hover:bg-tint-strong hover:text-text-primary md:h-8 md:w-8"
           >
             <Play className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -204,7 +202,7 @@ export function VideoKnowledgeCard({
             }
             aria-pressed={Boolean(item.watchLater)}
             title={item.watchLater ? 'Saved in Watch Later' : 'Save to Watch Later'}
-            className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border transition md:min-h-8 md:min-w-8 ${
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition md:h-8 md:w-8 ${
               item.watchLater
                 ? 'border-accent/50 bg-tint text-accent'
                 : 'border-line bg-canvas text-text-secondary hover:bg-tint-strong hover:text-text-primary'

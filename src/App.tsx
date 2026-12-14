@@ -50,6 +50,7 @@ export function App() {
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const [libraryPreset, setLibraryPreset] = useState<LibraryPreset>({
     category: 'all',
     progress: 'all',
@@ -81,6 +82,7 @@ export function App() {
 
   function handleSelectTab(tab: NavTab) {
     setSelectedBookId(null);
+    setSelectedPlaylistId(null);
     if (tab === 'discover') {
       setGlobalCategory('video_knowledge');
     }
@@ -291,12 +293,15 @@ export function App() {
             initialProgress={libraryPreset.progress}
             onOpenBook={setSelectedBookId}
             onOpenImport={() => setImportOpen(true)}
+            onOpenDiscover={() => handleSelectTab('discover')}
             onOpenPlaylists={() => handleSelectTab('playlists')}
             onPlayBook={handlePlayBookById}
             onShuffleMusic={handleShuffleMusic}
           />
         ) : activeTab === 'playlists' ? (
           <PlaylistsPage
+            key={selectedPlaylistId ?? 'playlists'}
+            initialPlaylistId={selectedPlaylistId}
             onOpenBook={setSelectedBookId}
             onPlayChapter={handlePlayPlaylistChapter}
           />
@@ -320,6 +325,11 @@ export function App() {
             onOpenImport={() => setImportOpen(true)}
             onPlayBook={handlePlayBookById}
             onOpenPlaylists={() => handleSelectTab('playlists')}
+            onOpenPlaylistDetail={(playlistId) => {
+              setSelectedBookId(null);
+              setSelectedPlaylistId(playlistId);
+              setActiveTab('playlists');
+            }}
             onPlayPlaylist={handlePlayPlaylistChapter}
             onShowAllLibrary={(progress) =>
               handleSelectLibraryPreset({ category: globalCategory, progress })

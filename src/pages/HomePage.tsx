@@ -1,4 +1,5 @@
-import { ListMusic, Play, Shuffle, Upload, WifiOff } from 'lucide-react';
+import { ListMusic, Play, Plus, Shuffle, Upload, WifiOff } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 import { DiscoverSection } from '../components/discover/DiscoverSection';
 import { BookCard } from '../components/library/BookCard';
 import { BookCover } from '../components/library/BookCover';
@@ -21,6 +22,7 @@ interface HomePageProps {
   onOpenImport: () => void;
   onPlayBook?: (itemId: string) => void;
   onOpenPlaylists?: () => void;
+  onOpenPlaylistDetail?: (playlistId: string) => void;
   onPlayPlaylist?: (item: LibraryItem, chapter: TrackChapter, queueChapters: TrackChapter[]) => void;
   onShowAllLibrary?: (progress: ProgressFilter) => void;
   onShuffleMusic?: () => void;
@@ -37,6 +39,7 @@ export function HomePage({
   onOpenImport,
   onPlayBook,
   onOpenPlaylists,
+  onOpenPlaylistDetail,
   onPlayPlaylist,
   onShowAllLibrary,
   onShuffleMusic,
@@ -49,6 +52,9 @@ export function HomePage({
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
   const progressByItem = useLibraryStore((s) => s.progressByItem);
   const playlists = useLibraryStore((s) => s.playlists);
+  const createPlaylist = useLibraryStore((s) => s.createPlaylist);
+  const [creatingPlaylist, setCreatingPlaylist] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState('');
 
   const visibleItems = filterLibraryItems(items, progressByItem, chaptersByItem, {
     category,
@@ -326,20 +332,71 @@ export function HomePage({
             </section>
           ) : null}
 
-          {category === 'all' && playlists.length > 0 ? (
-            <section className="space-y-2">
+          {category === 'music' || (category === 'all' && playlists.length > 0) ? (
+            <section className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xl font-bold tracking-tight">Your playlists</h2>
-                {onOpenPlaylists ? (
-                  <button
-                    type="button"
-                    onClick={onOpenPlaylists}
-                    className="text-xs font-semibold text-text-secondary hover:text-text-primary hover:underline"
-                  >
-                    Show all
-                  </button>
-                ) : null}
+                <h2 className="text-xl font-bold tracking-tight">
+                  {category === 'music' ? 'Playlists' : 'Your playlists'}
+                </h2>
+                <div className="flex items-center gap-2">
+                  {category === 'music' ? (
+                    <button
+                      type="button"
+                      onClick={() => setCreatingPlaylist((prev) => !prev)}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Create Playlist</span>
+                    </button>
+                  ) : null}
+                  {playlists.length > 0 && onOpenPlaylists ? (
+                    <button
+                      type="button"
+                      onClick={onOpenPlaylists}
+                      className="text-xs font-semibold text-text-secondary hover:text-text-primary hover:underline"
+                    >
+                      Show all
+                    </button>
+                  ) : null}
+                </div>
               </div>
+              {creatingPlaylist ? (
+                <form
+                  onSubmit={(e: FormEvent) => {
+                    e.preventDefault();
+                    const trimmed = newPlaylistName.trim();
+                    if (!trimmed) return;
+                    void createPlaylist(trimmed).then((created) => {
+                      setNewPlaylistName('');
+                      setCreatingPlaylist(false);
+                      onOpenPlaylistDetail?.(created.id);
+                    });
+                  }}
+                  className="flex items-center gap-2 rounded-xl border border-line bg-surface p-2.5"
+                >
+                  <input
+                    type="text"
+                    value={newPlaylistName}
+                    onChange={(e) => setNewPlaylistName(e.target.value)}
+                    placeholder="Playlist name (e.g. Late Night)"
+                    aria-label="New playlist name"
+                    className="min-h-10 min-w-0 flex-1 rounded-full border border-line bg-canvas px-3.5 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="min-h-10 shrink-0 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+                  >
+                    Create
+                  </button>
+                </form>
+              ) : null}
+              {playlists.length === 0 ? (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3.5">
+                  <p className="text-xs text-text-secondary">
+                    No playlists yet. Create one to organize your offline tracks.
+                  </p>
+                </div>
+              ) : (
               <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
                 {playlists.slice(0, 8).map((pl) => {
                   const plTracks = pl.chapterIds
@@ -356,6 +413,13 @@ export function HomePage({
                     }
                   }
                   const first = plTracks[0];
+                  const openDetail = () => {
+                    if (onOpenPlaylistDetail) {
+                      onOpenPlaylistDetail(pl.id);
+                    } else {
+                      onOpenPlaylists?.();
+                    }
+                  };
 
                   return (
                     <article
@@ -365,7 +429,7 @@ export function HomePage({
                       <div className="relative">
                         <button
                           type="button"
-                          onClick={() => onOpenPlaylists?.()}
+                          onClick={openDetail}
                           className="block aspect-square w-full overflow-hidden rounded-md bg-surface shadow-md focus:outline-none"
                         >
                           {collageItems.length >= 2 ? (
@@ -417,7 +481,7 @@ export function HomePage({
                       </div>
                       <button
                         type="button"
-                        onClick={() => onOpenPlaylists?.()}
+                        onClick={openDetail}
                         className="mt-2 text-left"
                       >
                         <p className="line-clamp-1 text-sm font-semibold text-text-primary">
@@ -431,6 +495,7 @@ export function HomePage({
                   );
                 })}
               </div>
+              )}
             </section>
           ) : null}
 
@@ -487,7 +552,7 @@ export function HomePage({
             </div>
           </section>
 
-          {unfinishedItems.length > 0 ? (
+          {category !== 'music' && unfinishedItems.length > 0 ? (
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xl font-bold tracking-tight">Unfinished</h2>
@@ -517,7 +582,7 @@ export function HomePage({
             </section>
           ) : null}
 
-          {completedItems.length > 0 ? (
+          {category !== 'music' && completedItems.length > 0 ? (
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xl font-bold tracking-tight">Completed</h2>

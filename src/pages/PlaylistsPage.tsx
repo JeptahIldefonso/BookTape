@@ -20,6 +20,7 @@ import { usePlayerStore } from '../stores/player-store';
 import type { LibraryItem, TrackChapter } from '../types/media';
 
 interface PlaylistsPageProps {
+  initialPlaylistId?: string | null;
   onOpenBook: (itemId: string) => void;
   onPlayChapter?: (
     item: LibraryItem,
@@ -46,7 +47,11 @@ function pickPlaylistGradient(name: string): string {
     'bg-gradient-to-b from-[#C2410C]/45 via-[#7C2D12]/20 to-surface';
 }
 
-export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps) {
+export function PlaylistsPage({
+  initialPlaylistId = null,
+  onOpenBook,
+  onPlayChapter,
+}: PlaylistsPageProps) {
   const playlists = useLibraryStore((s) => s.playlists);
   const items = useLibraryStore((s) => s.items);
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
@@ -62,7 +67,7 @@ export function PlaylistsPage({ onOpenBook, onPlayChapter }: PlaylistsPageProps)
   );
 
   const [name, setName] = useState('');
-  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(initialPlaylistId);
   const [editingPlaylistId, setEditingPlaylistId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
   const [addTracksOpen, setAddTracksOpen] = useState(false);

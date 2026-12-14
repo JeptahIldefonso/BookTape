@@ -119,11 +119,11 @@ test.describe('Slice 3 Library Filtering, Playlists & Detail E2E', () => {
     await page.locator('button:visible', { hasText: /^Library$/i }).first().click();
     await expect(page.getByRole('heading', { name: /Your Library/i })).toBeVisible();
 
-    await page.locator('main').getByRole('button', { name: 'Completed' }).click();
+    await page.locator('main').getByRole('button', { name: 'Audiobooks', exact: true }).click();
     await expect(page.locator('main').getByText('The Time Machine')).toBeVisible();
     await expect(page.locator('main').getByText('Tech Video Show')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'All Status' }).click();
+    await page.getByRole('button', { name: 'All Offline', exact: true }).click();
     await page.getByLabel('Filter by release year').selectOption('2025');
     await expect(page.locator('main').getByText('Tech Video Show')).toBeVisible();
 

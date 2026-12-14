@@ -95,10 +95,10 @@ describe('PlayerProvider & PlayerChrome', () => {
       expect(usePlayerStore.getState().isPlaying).toBe(false);
     }
 
-    fireEvent.click(screen.getByRole('button', { name: '1.5x' }));
+    fireEvent.change(screen.getByLabelText('Playback speed'), { target: { value: '1.5' } });
     expect(usePlayerStore.getState().playbackRate).toBe(1.5);
 
-    fireEvent.click(screen.getByRole('button', { name: '30m' }));
+    fireEvent.change(screen.getByLabelText('Sleep timer'), { target: { value: '30m' } });
     expect(usePlayerStore.getState().sleepMode).toBe('30m');
     expect(usePlayerStore.getState().sleepEndsAtMs).not.toBeNull();
 

@@ -117,25 +117,25 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
   }, [items]);
 
   return (
-    <section className="max-w-2xl space-y-6">
+    <section className="max-w-2xl space-y-3">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Settings</h1>
-        <p className="mt-1 text-xs text-text-secondary">
-          Customize theme, check offline storage, and manage your local library.
+        <h1 className="text-xl font-bold tracking-tight md:text-2xl">Settings</h1>
+        <p className="mt-0.5 text-xs leading-snug text-text-secondary">
+          Customize theme, offline storage, and API integrations.
         </p>
       </div>
 
       {/* Appearance / Theme */}
-      <div className="rounded-2xl border border-line bg-surface p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint text-accent">
+      <div className="rounded-2xl border border-line bg-surface p-3.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-tint text-accent">
               <Palette className="h-4 w-4" aria-hidden="true" />
             </div>
-            <div>
-              <h2 className="text-base font-semibold text-text-primary">Appearance</h2>
-              <p className="text-xs text-text-secondary">
-                Current theme: {theme === 'light' ? 'Light Mode (Dark Navy Blue)' : 'Dark Mode (Cosmic Latte)'}
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold leading-snug text-text-primary">Appearance</h2>
+              <p className="truncate text-[11px] leading-snug text-text-secondary">
+                {theme === 'light' ? 'Light Mode (Dark Navy Blue)' : 'Dark Mode (Cosmic Latte)'}
               </p>
             </div>
           </div>
@@ -144,20 +144,20 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
       </div>
 
       {/* Phone Music & Audio Scanner */}
-      <div className="rounded-2xl border border-line bg-surface p-5">
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint text-accent">
+      <div className="rounded-2xl border border-line bg-surface p-3.5">
+        <div className="flex items-start gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-tint text-accent">
             <FolderSearch className="h-4 w-4" aria-hidden="true" />
           </div>
-          <div className="min-w-0 flex-1 space-y-3">
+          <div className="min-w-0 flex-1 space-y-2">
             <div>
-              <h2 className="text-base font-semibold text-text-primary">
+              <h2 className="text-sm font-semibold leading-snug text-text-primary">
                 Phone Music &amp; Audio Scanner
               </h2>
-              <p className="mt-0.5 text-xs text-text-secondary">
+              <p className="mt-0.5 text-[11px] leading-snug text-text-secondary">
                 {hasNativeBridge
                   ? 'Scan Android storage or pick a music folder for MP3, M4A, FLAC, WAV, OGG, AAC & Opus tracks.'
-                  : 'Scan local audio folders directly inside the installed Android APK, or pick files/folders from Import.'}
+                  : 'Scan local audio folders inside the Android APK, or pick files/folders from Import.'}
               </p>
             </div>
 
@@ -242,14 +242,16 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
       </div>
 
       {/* Storage Summary */}
-      <div className="rounded-2xl border border-line bg-surface p-5">
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint text-accent">
+      <div className="rounded-2xl border border-line bg-surface p-3.5">
+        <div className="flex items-start gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-tint text-accent">
             <HardDrive className="h-4 w-4" aria-hidden="true" />
           </div>
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold text-text-primary">Offline Device Storage</h2>
-            <p className="text-xs text-text-secondary">
+          <div className="space-y-0.5">
+            <h2 className="text-sm font-semibold leading-snug text-text-primary">
+              Offline Device Storage
+            </h2>
+            <p className="text-[11px] leading-snug text-text-secondary">
               {estimate.usageBytes !== null
                 ? `${formatBytesHuman(estimate.usageBytes)}${
                     estimate.quotaBytes ? ` used of ${formatBytesHuman(estimate.quotaBytes)}` : ' used'
@@ -261,28 +263,30 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
       </div>
 
       {/* Install & Offline App Status */}
-      <div className="rounded-2xl border border-line bg-surface p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint text-accent">
+      <div className="rounded-2xl border border-line bg-surface p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-tint text-accent">
               <Smartphone className="h-4 w-4" aria-hidden="true" />
             </div>
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-text-primary">Mobile App &amp; Offline</h2>
+                <h2 className="text-sm font-semibold leading-snug text-text-primary">
+                  Mobile App &amp; Offline
+                </h2>
                 {isInstalled ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent">
                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                     Installed
                   </span>
                 ) : swCached ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent">
                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                     Offline Ready
                   </span>
                 ) : null}
               </div>
-              <p className="text-xs text-text-secondary">
+              <p className="text-[11px] leading-snug text-text-secondary">
                 {isInstalled
                   ? 'Running as an installed standalone app. Audio, ZIP, and video libraries stay offline on this device.'
                   : swCached
@@ -306,26 +310,25 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
       </div>
 
       {/* Optional YouTube Data API v3 Key */}
-      <div className="rounded-2xl border border-line bg-surface p-5">
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint text-accent">
+      <div className="rounded-2xl border border-line bg-surface p-3.5">
+        <div className="flex items-start gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-tint text-accent">
             <KeyRound className="h-4 w-4" aria-hidden="true" />
           </div>
-          <div className="min-w-0 flex-1 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold text-text-primary">
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h2 className="text-sm font-semibold leading-snug text-text-primary">
                 YouTube Discovery API Key (Optional)
               </h2>
-              <span className="inline-flex items-center rounded-full bg-tint px-2.5 py-0.5 text-[11px] font-semibold text-accent">
-                {hasYtApiKey ? 'API Key Saved' : 'Keyless RSS Mode'}
+              <span className="inline-flex items-center rounded-full bg-tint px-2 py-0.5 text-[10px] font-semibold text-accent">
+                {hasYtApiKey ? 'API Key Saved' : 'Keyless RSS'}
               </span>
             </div>
-            <p className="text-xs text-text-secondary">
-              Optional YouTube Data API v3 key enables live YouTube topic search, @handle resolution,
-              and endless &ldquo;More Like This&rdquo; video knowledge discovery with an 18-hour
-              IndexedDB quota cache. Leave blank to use curated seed &amp; keyless Atom RSS feeds.
+            <p className="text-[11px] leading-snug text-text-secondary">
+              Enables live YouTube topic search, @handle resolution, and &ldquo;More Like This&rdquo;
+              discovery (18h cache). Leave blank for curated seed &amp; keyless Atom RSS feeds.
             </p>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
+            <div className="flex items-center gap-2 pt-0.5">
               <input
                 type="password"
                 aria-label="YouTube Data API v3 Key"
@@ -334,8 +337,8 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
                   setYtApiKeyInput(e.target.value);
                   setYtKeySavedNotice(null);
                 }}
-                placeholder="Paste YouTube Data API v3 key (optional)"
-                className="min-h-11 min-w-0 flex-1 rounded-full border border-line bg-canvas px-4 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none sm:max-w-sm"
+                placeholder="YouTube API v3 key (optional)"
+                className="min-h-10 min-w-0 flex-1 rounded-full border border-line bg-canvas px-3.5 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
               />
               <button
                 type="button"
@@ -350,7 +353,7 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
                       : 'API key cleared — keyless RSS mode active.',
                   );
                 }}
-                className="min-h-11 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
+                className="min-h-10 shrink-0 rounded-full bg-accent px-3.5 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
               >
                 Save Key
               </button>
@@ -363,14 +366,14 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
                     setHasYtApiKey(false);
                     setYtKeySavedNotice('API key removed — keyless RSS mode active.');
                   }}
-                  className="min-h-11 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-text-primary transition hover:bg-tint-strong"
+                  className="min-h-10 shrink-0 rounded-full border border-line bg-canvas px-3 text-xs font-semibold text-text-primary transition hover:bg-tint-strong"
                 >
                   Clear
                 </button>
               ) : null}
             </div>
             {ytKeySavedNotice ? (
-              <p role="status" className="text-xs font-medium text-accent">
+              <p role="status" className="text-[11px] font-medium text-accent">
                 {ytKeySavedNotice}
               </p>
             ) : null}
@@ -379,26 +382,25 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
       </div>
 
       {/* Optional Podcast Index API Credentials (Keyless iTunes + Archive.org is Default) */}
-      <div className="rounded-2xl border border-line bg-surface p-5">
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint text-accent">
+      <div className="rounded-2xl border border-line bg-surface p-3.5">
+        <div className="flex items-start gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-tint text-accent">
             <KeyRound className="h-4 w-4" aria-hidden="true" />
           </div>
-          <div className="min-w-0 flex-1 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold text-text-primary">
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h2 className="text-sm font-semibold leading-snug text-text-primary">
                 Podcast Index Directory (Optional)
               </h2>
-              <span className="inline-flex items-center rounded-full bg-tint px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+              <span className="inline-flex items-center rounded-full bg-tint px-2 py-0.5 text-[10px] font-semibold text-accent">
                 {hasPiConfig ? 'Podcast Index Enabled' : 'Keyless iTunes + Archive.org Default'}
               </span>
             </div>
-            <p className="text-xs text-text-secondary">
-              Official Audio Lookup already works keyless via Apple iTunes Search and
-              Archive.org. Optionally add Podcast Index credentials here to search additional open
-              RSS feeds.
+            <p className="text-[11px] leading-snug text-text-secondary">
+              Official Audio Lookup works keyless via Apple iTunes &amp; Archive.org. Optionally add
+              Podcast Index credentials for extra open RSS feeds.
             </p>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
+            <div className="flex items-center gap-1.5 pt-0.5">
               <input
                 type="password"
                 aria-label="Podcast Index API Key"
@@ -407,8 +409,8 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
                   setPiKeyInput(e.target.value);
                   setPiSavedNotice(null);
                 }}
-                placeholder="Podcast Index Key (optional)"
-                className="min-h-11 min-w-0 flex-1 rounded-full border border-line bg-canvas px-4 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none sm:max-w-xs"
+                placeholder="Key"
+                className="min-h-10 min-w-0 flex-1 rounded-full border border-line bg-canvas px-3 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
               />
               <input
                 type="password"
@@ -418,8 +420,8 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
                   setPiSecretInput(e.target.value);
                   setPiSavedNotice(null);
                 }}
-                placeholder="Podcast Index Secret (optional)"
-                className="min-h-11 min-w-0 flex-1 rounded-full border border-line bg-canvas px-4 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none sm:max-w-xs"
+                placeholder="Secret"
+                className="min-h-10 min-w-0 flex-1 rounded-full border border-line bg-canvas px-3 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
               />
               <button
                 type="button"
@@ -433,7 +435,7 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
                       : 'Cleared — using keyless iTunes + Archive.org lookup.',
                   );
                 }}
-                className="min-h-11 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
+                className="min-h-10 shrink-0 rounded-full bg-accent px-3 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
               >
                 Save Credentials
               </button>
@@ -447,14 +449,14 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
                     setHasPiConfig(false);
                     setPiSavedNotice('Podcast Index cleared — keyless default active.');
                   }}
-                  className="min-h-11 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-text-primary transition hover:bg-tint-strong"
+                  className="min-h-10 shrink-0 rounded-full border border-line bg-canvas px-2.5 text-xs font-semibold text-text-primary transition hover:bg-tint-strong"
                 >
                   Clear
                 </button>
               ) : null}
             </div>
             {piSavedNotice ? (
-              <p role="status" className="text-xs font-medium text-accent">
+              <p role="status" className="text-[11px] font-medium text-accent">
                 {piSavedNotice}
               </p>
             ) : null}
@@ -463,14 +465,14 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
       </div>
 
       {/* App Info */}
-      <div className="rounded-2xl border border-line bg-surface p-5">
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint text-accent">
+      <div className="rounded-2xl border border-line bg-surface p-3.5">
+        <div className="flex items-start gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-tint text-accent">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
           </div>
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold text-text-primary">BookTape</h2>
-            <p className="text-xs text-text-secondary">
+          <div className="space-y-0.5">
+            <h2 className="text-sm font-semibold leading-snug text-text-primary">BookTape</h2>
+            <p className="text-[11px] leading-snug text-text-secondary">
               v1.0 Local-First Offline PWA. All imported .zip, audio, and video files stay privately
               inside your device storage.
             </p>

@@ -15,6 +15,7 @@ import { useLibraryStore } from '../stores/library-store';
 interface LibraryPageProps {
   onOpenBook: (itemId: string) => void;
   onOpenImport?: () => void;
+  onOpenDiscover?: () => void;
   onOpenPlaylists?: () => void;
   onPlayBook?: (itemId: string) => void;
   onShuffleMusic?: () => void;
@@ -22,38 +23,43 @@ interface LibraryPageProps {
   initialProgress?: ProgressFilter;
 }
 
-const PROGRESS_TABS: ReadonlyArray<{ id: ProgressFilter; label: string }> = [
-  { id: 'all', label: 'All Status' },
-  { id: 'continue', label: 'Continue' },
-  { id: 'in_progress', label: 'Unfinished' },
-  { id: 'completed', label: 'Completed' },
-  { id: 'not_started', label: 'Not Started' },
+const OFFLINE_CATEGORY_TABS: ReadonlyArray<{ id: CategoryFilter; label: string }> = [
+  { id: 'all', label: 'All Offline' },
+  { id: 'music', label: 'Music' },
+  { id: 'audiobook', label: 'Audiobooks' },
+  { id: 'video_knowledge', label: 'Video Knowledge' },
 ];
 
 export function LibraryPage({
   onOpenBook,
+  onOpenImport,
+  onOpenDiscover,
   onOpenPlaylists,
   onPlayBook,
   onShuffleMusic,
   initialCategory = 'all',
-  initialProgress = 'all',
 }: LibraryPageProps) {
   const items = useLibraryStore((s) => s.items);
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
   const progressByItem = useLibraryStore((s) => s.progressByItem);
 
-  const category = initialCategory;
-  const [progress, setProgress] = useState<ProgressFilter>(initialProgress);
+  const [offlineCategory, setOfflineCategory] = useState<CategoryFilter>(initialCategory);
   const [author, setAuthor] = useState<string>('all');
   const [year, setYear] = useState<number | 'all'>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
-  const authors = getAvailableAuthors(items);
-  const years = getAvailableYears(items);
+  const offlineItems = items.filter((item) => {
+    if (item.sourceType === 'local_import') return true;
+    const chs = chaptersByItem.get(item.id) ?? [];
+    return chs.some((ch) => ch.source.kind !== 'remote' || ch.source.url.includes('/_capacitor_'));
+  });
 
-  const filtered = filterLibraryItems(items, progressByItem, chaptersByItem, {
-    category,
-    progress,
+  const authors = getAvailableAuthors(offlineItems);
+  const years = getAvailableYears(offlineItems);
+
+  const filtered = filterLibraryItems(offlineItems, progressByItem, chaptersByItem, {
+    category: offlineCategory,
+    progress: 'all',
     author,
     year,
     query: '',
@@ -63,15 +69,15 @@ export function LibraryPage({
     <section className="space-y-4">
       <h1 className="sr-only">Your Library</h1>
 
-      {/* Single-Row Status + Author/Year Filter Chips & View Toggle */}
+      {/* Offline Category Tabs + Author/Year Filter Chips & View Toggle */}
       <div className="no-scrollbar -mx-3 flex items-center gap-1.5 overflow-x-auto px-3 pb-0.5 sm:-mx-4 sm:px-4 md:-mx-6 md:px-6">
-        {PROGRESS_TABS.map((tab) => (
+        {OFFLINE_CATEGORY_TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
-            onClick={() => setProgress(tab.id)}
+            onClick={() => setOfflineCategory(tab.id)}
             className={`h-8 shrink-0 rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors ${
-              progress === tab.id
+              offlineCategory === tab.id
                 ? 'bg-contrast text-on-contrast'
                 : 'bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'
             }`}
@@ -112,7 +118,7 @@ export function LibraryPage({
         </select>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {category === 'music' && filtered.length >= 1 && onShuffleMusic ? (
+          {offlineCategory === 'music' && filtered.length >= 1 && onShuffleMusic ? (
             <button
               type="button"
               onClick={onShuffleMusic}
@@ -152,10 +158,28 @@ export function LibraryPage({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-line bg-surface p-6 text-sm text-text-secondary">
-          {items.length === 0
-            ? 'No imported audiobooks, music, or podcasts yet.'
-            : 'No titles match the current filters.'}
+        <div className="flex flex-col items-start gap-3 rounded-2xl border border-line bg-surface p-6 text-sm text-text-secondary">
+          <p className="font-medium text-text-primary">No offline downloads yet</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenDiscover ? (
+              <button
+                type="button"
+                onClick={onOpenDiscover}
+                className="min-h-10 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent hover:bg-accent-hover"
+              >
+                Discover
+              </button>
+            ) : null}
+            {onOpenImport ? (
+              <button
+                type="button"
+                onClick={onOpenImport}
+                className="min-h-10 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-text-primary hover:bg-tint-strong"
+              >
+                Import
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : viewMode === 'list' ? (
         <div className="divide-y divide-line rounded-xl border border-line bg-surface">

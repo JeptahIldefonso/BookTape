@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { VideoKnowledgeCard } from '../../src/components/discover/VideoKnowledgeCard';
 import { PlayerProvider } from '../../src/components/player/PlayerProvider';
 import {
   getProgress,
@@ -8,6 +9,7 @@ import {
   saveItemWithChapters,
 } from '../../src/lib/storage/db';
 import { BookDetailPage } from '../../src/pages/BookDetailPage';
+import { HomePage } from '../../src/pages/HomePage';
 import { LibraryPage } from '../../src/pages/LibraryPage';
 import { PlaylistsPage } from '../../src/pages/PlaylistsPage';
 import { SearchPage } from '../../src/pages/SearchPage';
@@ -104,17 +106,17 @@ describe('LibraryPage and PlaylistsPage', () => {
     cleanup();
   });
 
-  it('filters library items by completion and author', () => {
+  it('filters offline library items by category and author', () => {
     render(<LibraryPage onOpenBook={() => {}} onOpenImport={() => {}} onOpenPlaylists={() => {}} />);
 
     expect(screen.getByText('Dracula')).toBeInTheDocument();
     expect(screen.getByText('Design Talk Live')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Completed' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Audiobooks' }));
     expect(screen.getByText('Dracula')).toBeInTheDocument();
     expect(screen.queryByText('Design Talk Live')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'All Status' }));
+    fireEvent.click(screen.getByRole('button', { name: 'All Offline' }));
     fireEvent.change(screen.getByLabelText('Filter by author'), {
       target: { value: 'Studio Host' },
     });
@@ -446,5 +448,123 @@ describe('LibraryPage and PlaylistsPage', () => {
       );
       expect(screen.getByTestId('book-progress-panel')).toHaveTextContent('1 of 2 chapters done');
     });
+  });
+
+  it('shows offline-only empty state with Discover and Import actions when no offline items exist', async () => {
+    await resetDatabaseForTests();
+    await useLibraryStore.getState().loadLibrary();
+    const onOpenDiscover = vi.fn();
+    const onOpenImport = vi.fn();
+
+    render(
+      <LibraryPage
+        onOpenBook={() => {}}
+        onOpenDiscover={onOpenDiscover}
+        onOpenImport={onOpenImport}
+      />,
+    );
+
+    expect(screen.getByText('No offline downloads yet')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Discover' }));
+    expect(onOpenDiscover).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    expect(onOpenImport).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Playlists with Create Playlist in Music view and hides Unfinished/Completed shelves', async () => {
+    await saveItemWithChapters(
+      {
+        id: 'music-1',
+        sourceType: 'local_import',
+        mediaCategory: 'music',
+        title: 'Midnight Song',
+        author: 'Indie Artist',
+        narrator: null,
+        year: 2024,
+        description: '',
+        coverSource: null,
+        coverMimeType: null,
+        totalDurationSec: 210,
+        chapterCount: 1,
+        fingerprint: 'fp-music-1',
+        completionState: 'in_progress',
+        createdAt: 100,
+        updatedAt: 100,
+      },
+      [
+        {
+          id: 'music-ch-1',
+          itemId: 'music-1',
+          chapterNumber: 1,
+          title: 'Midnight Song',
+          durationSec: 210,
+          fileSizeBytes: 512,
+          mimeType: 'audio/mpeg',
+          source: { kind: 'opfs', path: 'books/music-1/ch1.mp3' },
+          hasVideo: false,
+          startTimeSec: null,
+          endTimeSec: null,
+          transferState: 'verified',
+          updatedAt: 100,
+        },
+      ],
+    );
+    await useLibraryStore.getState().loadLibrary();
+
+    render(
+      <HomePage
+        category="music"
+        onOpenBook={() => {}}
+        onOpenImport={() => {}}
+        onOpenPlaylists={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Playlists' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create Playlist' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Unfinished' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Completed' })).not.toBeInTheDocument();
+  });
+
+  it('renders compact action buttons inside VideoKnowledgeCard without overflow', () => {
+    render(
+      <VideoKnowledgeCard
+        item={{
+          id: 'yt-1',
+          videoId: 'dQw4w9WgXcQ',
+          title: 'Deep Focus Audio Philosophy',
+          channelId: 'UC123',
+          channelTitle: 'Mindset Lab',
+          descriptionSnippet: 'Philosophy audio essay',
+          publishedAt: '2026-01-01T00:00:00Z',
+          durationSec: 1200,
+          thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+          embedUrl: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+          embeddable: true,
+          topics: ['philosophy'],
+          audioFriendlyScore: 90,
+          shelves: [],
+          source: 'seed',
+          onlineOnly: false,
+          officialAudioMatch: {
+            matched: true,
+            confidence: 0.92,
+            source: 'itunes',
+            feedUrl: 'https://example.com/feed.xml',
+            enclosureUrl: 'https://example.com/ep.mp3',
+            matchedAt: '2026-01-01T00:00:00Z',
+          },
+        }}
+        viewLayout="grid"
+        onPlayOnline={() => {}}
+        onFindOfficialAudio={() => {}}
+        onToggleWatchLater={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /Download/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Play Deep Focus Audio Philosophy/i }),
+    ).toBeInTheDocument();
   });
 });
