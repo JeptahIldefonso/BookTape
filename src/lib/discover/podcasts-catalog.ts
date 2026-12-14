@@ -6,10 +6,13 @@ import {
   sanitizePlainText,
 } from './remote-fetch';
 import type {
+  CatalogPageResult,
   CatalogProvider,
+  CatalogSearchParams,
   DiscoverCatalogItem,
   DiscoverChapter,
   DiscoverSortOrder,
+  PodcastShelf,
 } from './types';
 
 interface ItunesPodcastResult {
@@ -28,7 +31,35 @@ interface ItunesSearchResponse {
   results?: ItunesPodcastResult[];
 }
 
-const PODCAST_SEARCH_CACHE_TTL_MS = 15 * 60 * 1000;
+interface CuratedShelfSpec {
+  id: PodcastShelf['id'];
+  title: string;
+  subtitle: string;
+  searchTerm: string;
+}
+
+const CURATED_SHELF_SPECS: ReadonlyArray<CuratedShelfSpec> = [
+  {
+    id: 'book_summaries',
+    title: 'Book Summaries',
+    subtitle: 'Concise takeaways & literary breakdowns · download offline',
+    searchTerm: 'book summary audiobook review',
+  },
+  {
+    id: 'essays_philosophy',
+    title: 'Essays & Philosophy',
+    subtitle: 'Long-form essays, stoicism & critical thinking',
+    searchTerm: 'philosophy essays ideas',
+  },
+  {
+    id: 'top_podcasts',
+    title: 'Top Podcasts',
+    subtitle: 'Popular storytelling, history & deep-dive series',
+    searchTerm: 'storytelling documentary history podcast',
+  },
+];
+
+const PODCAST_SEARCH_CACHE_TTL_MS = 30 * 60 * 1000;
 const MAX_EPISODES_PER_FEED = 50;
 const titleCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
@@ -187,6 +218,47 @@ export function mapItunesPodcastResult(raw: ItunesPodcastResult): DiscoverCatalo
   };
 }
 
+export async function loadCuratedPodcastShelves(
+  options: {
+    fetchJsonFn?: typeof remoteFetchJson;
+    sort?: DiscoverSortOrder;
+    signal?: AbortSignal;
+  } = {},
+): Promise<PodcastShelf[]> {
+  const fetchJson = options.fetchJsonFn ?? remoteFetchJson;
+  const sort = options.sort ?? 'popular';
+
+  const results = await Promise.allSettled(
+    CURATED_SHELF_SPECS.map(async (spec): Promise<PodcastShelf> => {
+      const url = new URL('https://itunes.apple.com/search');
+      url.searchParams.set('media', 'podcast');
+      url.searchParams.set('limit', '12');
+      url.searchParams.set('term', spec.searchTerm);
+
+      const data = await fetchJson<ItunesSearchResponse>(url.toString(), {
+        ttlMs: PODCAST_SEARCH_CACHE_TTL_MS,
+        signal: options.signal,
+      });
+
+      const items = (data.results ?? [])
+        .map(mapItunesPodcastResult)
+        .filter((item): item is DiscoverCatalogItem => Boolean(item));
+
+      return {
+        id: spec.id,
+        title: spec.title,
+        subtitle: spec.subtitle,
+        items: sortCatalogItems(items, sort),
+      };
+    }),
+  );
+
+  return results
+    .filter((r): r is PromiseFulfilledResult<PodcastShelf> => r.status === 'fulfilled')
+    .map((r) => r.value)
+    .filter((shelf) => shelf.items.length > 0);
+}
+
 export class PodcastCatalogProvider implements CatalogProvider {
   readonly id = 'podcast' as const;
   private readonly fetchJsonFn: typeof remoteFetchJson;
@@ -202,13 +274,8 @@ export class PodcastCatalogProvider implements CatalogProvider {
     this.fetchTextFn = deps.fetchTextFn ?? remoteFetchText;
   }
 
-  async search(params: {
-    query: string;
-    sort: DiscoverSortOrder;
-    page?: number;
-    signal?: AbortSignal;
-  }): Promise<DiscoverCatalogItem[]> {
-    const term = params.query.trim() || 'podcast stories books';
+  async searchPage(params: CatalogSearchParams): Promise<CatalogPageResult> {
+    const term = params.query.trim() || 'audiobook podcast storytelling';
     const limit = Math.min(80, Math.max(25, (params.page ?? 1) * 25));
 
     const url = new URL('https://itunes.apple.com/search');
@@ -225,7 +292,15 @@ export class PodcastCatalogProvider implements CatalogProvider {
       .map(mapItunesPodcastResult)
       .filter((item): item is DiscoverCatalogItem => Boolean(item));
 
-    return sortCatalogItems(mapped, params.sort);
+    return {
+      items: sortCatalogItems(mapped, params.sort),
+      hasMore: (data.results?.length ?? 0) >= limit && limit < 80,
+    };
+  }
+
+  async search(params: CatalogSearchParams): Promise<DiscoverCatalogItem[]> {
+    const pageResult = await this.searchPage(params);
+    return pageResult.items;
   }
 
   async loadChapters(item: DiscoverCatalogItem, signal?: AbortSignal): Promise<DiscoverCatalogItem> {

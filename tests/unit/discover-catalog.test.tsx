@@ -2,12 +2,14 @@ import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  deduplicateAudiobooks,
   extractArchiveChaptersFromMetadata,
   LibriVoxCatalogProvider,
   mapLibriVoxBook,
 } from '../../src/lib/discover/audiobooks-catalog';
 import { downloadDiscoverItemOffline } from '../../src/lib/discover/discover-download';
 import {
+  loadCuratedPodcastShelves,
   mapItunesPodcastResult,
   parsePodcastRssFeed,
 } from '../../src/lib/discover/podcasts-catalog';
@@ -21,6 +23,12 @@ import {
   sanitizePlainText,
 } from '../../src/lib/discover/remote-fetch';
 import type { CatalogProvider, DiscoverCatalogItem } from '../../src/lib/discover/types';
+import {
+  buildOfficialYouTubeEmbedUrl,
+  normalizeChannelFeedInput,
+  parseYouTubeAtomFeed,
+} from '../../src/lib/discover/video-essays-catalog';
+import { DiscoverSection } from '../../src/components/discover/DiscoverSection';
 import { resolveChapterMediaSource } from '../../src/lib/player/source-resolver';
 import {
   listItems,
@@ -442,12 +450,25 @@ describe('Online Discover & Download', () => {
     expect(screen.getByRole('button', { name: /Import Local ZIP \/ Audio/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Audiobooks' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Podcasts' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'All Available' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'A–Z' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Chronological (Oldest)' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Chronological (Newest)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Video Essays' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Trending' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Philosophy' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sci-Fi' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mystery' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'History' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Short Stories' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Poetry & Classics' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'A–Z' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Philosophy' }));
+    await waitFor(() => {
+      expect(audioSearchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ topic: 'philosophy' }),
+      );
+    });
+
+    fireEvent.change(screen.getByLabelText('Sort Discover catalog'), {
+      target: { value: 'title_asc' },
+    });
     await waitFor(() => {
       expect(audioSearchSpy).toHaveBeenCalledWith(
         expect.objectContaining({ sort: 'title_asc' }),
@@ -543,5 +564,192 @@ describe('Online Discover & Download', () => {
     expect(screen.queryByRole('heading', { name: 'Discover' })).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/Offline mode/i);
     expect(screen.getAllByText('Local Treasure').length).toBeGreaterThan(0);
+  });
+
+  it('deduplicates books preferring highest-downloaded solo recording, paginates with rows=30 & Load More, loads curated Podcast shelves, and plays YouTube RSS Video Essays online-only', async () => {
+    const baseItem = (overrides: Partial<DiscoverCatalogItem>): DiscoverCatalogItem => ({
+      id: 'id',
+      provider: 'librivox',
+      mode: 'audiobooks',
+      title: 'Pride and Prejudice',
+      author: 'Jane Austen',
+      narrator: 'Solo Reader',
+      year: 1813,
+      description: '',
+      coverUrl: null,
+      totalDurationSec: 3600,
+      chapterCount: 10,
+      feedUrl: null,
+      archiveIdentifier: 'id',
+      fingerprintHint: 'discover:archive:id',
+      downloads: 1000,
+      isSoloRecording: true,
+      chapters: [],
+      ...overrides,
+    });
+
+    const deduped = deduplicateAudiobooks([
+      baseItem({
+        id: 'pride-dramatic',
+        title: 'Pride and Prejudice (Dramatic Reading)',
+        downloads: 500000,
+        isSoloRecording: false,
+      }),
+      baseItem({
+        id: 'pride-solo-low',
+        title: 'Pride and Prejudice (version 3)',
+        downloads: 12000,
+        isSoloRecording: true,
+      }),
+      baseItem({
+        id: 'pride-solo-top',
+        title: 'Pride and Prejudice',
+        downloads: 80000,
+        isSoloRecording: true,
+      }),
+    ]);
+
+    expect(deduped).toHaveLength(1);
+    expect(deduped[0]?.id).toBe('pride-solo-top');
+
+    // Verify dynamic rows=30 & topic query + hasMore pagination
+    const fetchJsonSpy = vi.fn((url: string) => {
+      expect(url).toContain('rows=30');
+      expect(url).toContain('page=2');
+      expect(url).toContain('audio_bookspoetry');
+      expect(url).toContain('philosophy');
+      return Promise.resolve({
+        response: {
+          numFound: 150,
+          docs: Array.from({ length: 30 }, (_, idx) => ({
+            identifier: `book-${idx}`,
+            title: `Book ${idx}`,
+            creator: 'Author',
+            downloads: 1000 - idx,
+          })),
+        },
+      });
+    });
+
+    const pagedProvider = new LibriVoxCatalogProvider({
+      fetchJsonFn: fetchJsonSpy as unknown as typeof remoteFetchJson,
+    });
+    const page2 = await pagedProvider.searchPage({
+      query: '',
+      sort: 'popular',
+      topic: 'philosophy',
+      page: 2,
+    });
+    expect(page2.hasMore).toBe(true);
+    expect(page2.items).toHaveLength(30);
+
+    // Curated Podcast shelves via iTunes Search
+    const shelfFetchSpy = vi.fn(() =>
+      Promise.resolve({
+        results: [
+          {
+            collectionId: 501,
+            collectionName: 'Daily Book Summary',
+            artistName: 'Book Club',
+            feedUrl: 'https://feeds.example.com/books.xml',
+            artworkUrl600: 'https://img.example.com/art.jpg',
+          },
+        ],
+      }),
+    );
+    const shelves = await loadCuratedPodcastShelves({
+      fetchJsonFn: shelfFetchSpy as unknown as typeof remoteFetchJson,
+    });
+    expect(shelves.map((s) => s.title)).toEqual([
+      'Book Summaries',
+      'Essays & Philosophy',
+      'Top Podcasts',
+    ]);
+
+    // YouTube RSS feed normalization, strict HTTPS & XML parsing
+    const channelFeed = normalizeChannelFeedInput('UCX6b17PVsYBQ0ip5gyeme-Q', 'CrashCourse');
+    expect(channelFeed.feedUrl).toBe(
+      'https://www.youtube.com/feeds/videos.xml?channel_id=UCX6b17PVsYBQ0ip5gyeme-Q',
+    );
+    expect(() => normalizeChannelFeedInput('http://youtube.com/feeds/videos.xml')).toThrow();
+    expect(() => buildOfficialYouTubeEmbedUrl('bad-id')).toThrow();
+
+    const parsedYt = parseYouTubeAtomFeed(
+      `<?xml version="1.0" encoding="UTF-8"?>
+      <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/">
+        <title>CrashCourse</title>
+        <entry>
+          <yt:videoId>SyyrwoCec1k</yt:videoId>
+          <title>Frankenstein Part 1</title>
+          <author><name>CrashCourse</name></author>
+          <published>2014-03-27T12:00:00+00:00</published>
+          <media:group>
+            <media:thumbnail url="https://i.ytimg.com/vi/SyyrwoCec1k/hqdefault.jpg" />
+            <media:description>&lt;b&gt;Gothic&lt;/b&gt; classic overview.</media:description>
+          </media:group>
+        </entry>
+      </feed>`,
+      'CrashCourse',
+    );
+    expect(parsedYt).toHaveLength(1);
+    expect(parsedYt[0]?.embedUrl).toBe('https://www.youtube-nocookie.com/embed/SyyrwoCec1k?autoplay=1&rel=0');
+    expect(parsedYt[0]?.description).toBe('Gothic classic overview.');
+
+    // UI flow: Load More button + Curated Podcast shelves + Online Only Video Essays iframe modal
+    const searchPageSpy = vi
+      .fn()
+      .mockResolvedValueOnce({
+        items: [baseItem({ id: 'pg1-a', title: 'Page 1 Book' })],
+        hasMore: true,
+      })
+      .mockResolvedValueOnce({
+        items: [baseItem({ id: 'pg2-b', title: 'Page 2 Book' })],
+        hasMore: false,
+      });
+
+    const mockPagedProvider: CatalogProvider = {
+      id: 'librivox',
+      search: vi.fn(() => Promise.resolve([])),
+      searchPage: searchPageSpy,
+      loadChapters: vi.fn((it) => Promise.resolve(it)),
+    };
+
+    render(
+      <DiscoverSection
+        activeCategory="all"
+        online
+        items={[]}
+        onOpenSavedBook={vi.fn()}
+        audiobookProvider={mockPagedProvider}
+        curatedShelvesLoader={() => Promise.resolve(shelves)}
+        videoEssaysLoader={() =>
+          Promise.resolve({ items: parsedYt, usedCuratedFallback: false })
+        }
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText('Page 1 Book')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /Load More Audiobooks/i }));
+    await waitFor(() => expect(screen.getByText('Page 2 Book')).toBeInTheDocument());
+
+    // Switch to Podcasts mode -> renders curated shelves
+    fireEvent.click(screen.getByRole('button', { name: 'Podcasts' }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Book Summaries' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Essays & Philosophy' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Top Podcasts' })).toBeInTheDocument();
+    });
+
+    // Switch to Video Essays mode -> Online Only YouTube embed modal (zero Download Offline button)
+    fireEvent.click(screen.getByRole('button', { name: 'Video Essays' }));
+    await waitFor(() => expect(screen.getByText('Frankenstein Part 1')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText('Frankenstein Part 1'));
+    const videoDialog = screen.getByRole('dialog', { name: 'Frankenstein Part 1' });
+    expect(videoDialog).toBeInTheDocument();
+    expect(videoDialog.querySelector('iframe')?.getAttribute('src')).toContain(
+      'youtube-nocookie.com/embed/SyyrwoCec1k',
+    );
+    expect(screen.queryByRole('button', { name: /Download/i })).not.toBeInTheDocument();
   });
 });

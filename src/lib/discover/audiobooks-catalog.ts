@@ -1,16 +1,16 @@
 import { sortCatalogItems } from './podcasts-catalog';
 import {
   assertHttpsUrl,
-  getDiscoverProxyBaseUrl,
-  hasNativeHttpBridge,
   remoteFetchJson,
   sanitizePlainText,
 } from './remote-fetch';
-import type {
-  CatalogProvider,
-  DiscoverCatalogItem,
-  DiscoverChapter,
-  DiscoverSortOrder,
+import {
+  DISCOVER_TOPICS,
+  type CatalogPageResult,
+  type CatalogProvider,
+  type CatalogSearchParams,
+  type DiscoverCatalogItem,
+  type DiscoverChapter,
 } from './types';
 
 interface LibriVoxAuthor {
@@ -43,10 +43,6 @@ interface LibriVoxBookRaw {
   sections?: LibriVoxSection[];
 }
 
-interface LibriVoxFeedResponse {
-  books?: LibriVoxBookRaw[];
-}
-
 interface ArchiveSearchDoc {
   identifier?: string;
   title?: string;
@@ -54,10 +50,12 @@ interface ArchiveSearchDoc {
   description?: string | string[];
   date?: string;
   publicdate?: string;
+  downloads?: number | string;
 }
 
 interface ArchiveSearchResponse {
   response?: {
+    numFound?: number;
     docs?: ArchiveSearchDoc[];
   };
 }
@@ -81,6 +79,9 @@ interface ArchiveMetadataResponse {
   };
   files?: ArchiveMetadataFile[];
 }
+
+const AUDIOBOOKS_PAGE_SIZE = 30;
+const ARCHIVE_COLLECTIONS_QUERY = 'collection:(librivoxaudio OR audio_bookspoetry)';
 
 export function parsePlaytimeSeconds(raw: string | number | undefined | null): number {
   if (typeof raw === 'number' && Number.isFinite(raw)) {
@@ -151,6 +152,80 @@ export function extractNarratorFromText(description: string): string | null {
   const candidate = match?.[1]?.trim();
   if (!candidate) return null;
   return candidate.replace(/\s+\(?(?:Summary|For\s+more).*$/i, '').trim() || null;
+}
+
+export function detectSoloRecording(title: string, description: string): boolean {
+  const combined = `${title} ${description}`;
+  return !/\b(dramatic\s+reading|full\s+cast|multi[- ]?reader|various\s+readers|collaborative|group\s+reading)\b/i.test(
+    combined,
+  );
+}
+
+export function normalizeBookTitleKey(rawTitle: string): string {
+  return rawTitle
+    .replace(/,\s+by\s+[^,]+$/i, '')
+    .replace(/\((?:version|ver\.?)\s*\d+\)/gi, '')
+    .replace(/\((?:solo|unabridged|dramatic\s+reading|full\s+cast|edition\s*\d*)\)/gi, '')
+    .replace(/["'“‘()[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function compareSoloFirst(a: DiscoverCatalogItem, b: DiscoverCatalogItem): number {
+  const aSolo = a.isSoloRecording ?? true ? 1 : 0;
+  const bSolo = b.isSoloRecording ?? true ? 1 : 0;
+  if (aSolo !== bSolo) return bSolo - aSolo;
+
+  const aDownloads = a.downloads ?? 0;
+  const bDownloads = b.downloads ?? 0;
+  if (aDownloads !== bDownloads) return bDownloads - aDownloads;
+
+  const aVersioned = /\((?:version|ver\.?)\s*\d+\)/i.test(a.title) ? 1 : 0;
+  const bVersioned = /\((?:version|ver\.?)\s*\d+\)/i.test(b.title) ? 1 : 0;
+  return aVersioned - bVersioned;
+}
+
+/**
+ * Collapses duplicate recordings sharing a normalized book title,
+ * keeping the highest-downloaded solo recording first.
+ */
+export function deduplicateAudiobooks(
+  items: ReadonlyArray<DiscoverCatalogItem>,
+  preserveOrder = false,
+): DiscoverCatalogItem[] {
+  const grouped = new Map<string, DiscoverCatalogItem[]>();
+  const keyOrder: string[] = [];
+
+  for (const item of items) {
+    const key = normalizeBookTitleKey(item.title) || item.id;
+    const bucket = grouped.get(key);
+    if (bucket) {
+      bucket.push(item);
+    } else {
+      keyOrder.push(key);
+      grouped.set(key, [item]);
+    }
+  }
+
+  const winners: DiscoverCatalogItem[] = [];
+  for (const key of keyOrder) {
+    const bucket = grouped.get(key) ?? [];
+    if (bucket.length === 1 && bucket[0]) {
+      winners.push(bucket[0]);
+      continue;
+    }
+    const sortedBucket = [...bucket].sort(compareSoloFirst);
+    if (sortedBucket[0]) {
+      winners.push(sortedBucket[0]);
+    }
+  }
+
+  if (preserveOrder) {
+    return winners;
+  }
+
+  return [...winners].sort((a, b) => (b.downloads ?? 0) - (a.downloads ?? 0));
 }
 
 function summarizeReaders(sections: LibriVoxSection[] | undefined, cleanDesc: string): string | null {
@@ -232,6 +307,7 @@ export function mapLibriVoxBook(raw: LibriVoxBookRaw): DiscoverCatalogItem | nul
     feedUrl: safeHttpsOrNull(raw.url_rss),
     archiveIdentifier: archiveId,
     fingerprintHint: `discover:librivox:${id}`,
+    isSoloRecording: detectSoloRecording(title, cleanDesc),
     chapters,
   };
 }
@@ -248,6 +324,10 @@ export function mapArchiveSearchDoc(doc: ArchiveSearchDoc): DiscoverCatalogItem 
   const cleanDesc = sanitizePlainText(rawDesc);
   const author = sanitizePlainText(rawCreator) || 'LibriVox Contributor';
   const narrator = extractNarratorFromText(rawDesc) ?? 'LibriVox Volunteer';
+  const downloads =
+    typeof doc.downloads === 'number'
+      ? doc.downloads
+      : Number.parseInt(String(doc.downloads ?? '0'), 10) || 0;
 
   return {
     id: `archive-${identifier}`,
@@ -264,6 +344,8 @@ export function mapArchiveSearchDoc(doc: ArchiveSearchDoc): DiscoverCatalogItem 
     feedUrl: null,
     archiveIdentifier: identifier,
     fingerprintHint: `discover:archive:${identifier}`,
+    downloads,
+    isSoloRecording: detectSoloRecording(title, cleanDesc),
     chapters: [],
   };
 }
@@ -338,7 +420,6 @@ export function extractArchiveChaptersFromMetadata(
   const narrator = extractNarratorFromText(rawDesc) ?? fallbackNarrator ?? 'LibriVox Volunteer';
   const coverUrl = extractArchiveCoverUrl(identifier, meta.files);
 
-  // Pick one best MP3 quality per chapter stem so 64kb & 128kb variants don't duplicate
   const bestByStem = new Map<string, ArchiveMetadataFile>();
   for (const file of meta.files ?? []) {
     if (!file.name || !file.name.toLowerCase().endsWith('.mp3')) continue;
@@ -398,40 +479,21 @@ export class LibriVoxCatalogProvider implements CatalogProvider {
     this.fetchJsonFn = deps.fetchJsonFn ?? remoteFetchJson;
   }
 
-  async search(params: {
-    query: string;
-    sort: DiscoverSortOrder;
-    page?: number;
-    signal?: AbortSignal;
-  }): Promise<DiscoverCatalogItem[]> {
+  async searchPage(params: CatalogSearchParams): Promise<CatalogPageResult> {
     const trimmed = params.query.trim();
     const page = Math.max(1, params.page ?? 1);
-    const canCallLibriVoxDirect = hasNativeHttpBridge() || Boolean(getDiscoverProxyBaseUrl());
+    const topicCfg = DISCOVER_TOPICS.find((t) => t.id === (params.topic ?? 'trending'));
 
-    // Fetch unfiltered catalog across all LibriVox genres natively on Android / Proxy for default browse
-    if (canCallLibriVoxDirect && !trimmed && params.sort === 'popular') {
-      const url = new URL('https://librivox.org/api/feed/audiobooks/');
-      url.searchParams.set('format', 'json');
-      url.searchParams.set('extended', '1');
-      url.searchParams.set('limit', '40');
-      url.searchParams.set('offset', String((page - 1) * 40));
-
-      try {
-        const res = await this.fetchJsonFn<LibriVoxFeedResponse>(url.toString(), {
-          signal: params.signal,
-        });
-        const mapped = (res.books ?? [])
-          .map(mapLibriVoxBook)
-          .filter((b): b is DiscoverCatalogItem => Boolean(b));
-        if (mapped.length > 0) return mapped;
-      } catch (err) {
-        if (params.signal?.aborted) throw err;
+    const queryClauses = [ARCHIVE_COLLECTIONS_QUERY, 'mediatype:audio'];
+    if (topicCfg?.archiveSubjectClause) {
+      queryClauses.push(topicCfg.archiveSubjectClause);
+    }
+    if (trimmed) {
+      const sanitizedTerm = trimmed.replace(/["()]/g, ' ').trim();
+      if (sanitizedTerm) {
+        queryClauses.push(`(${sanitizedTerm})`);
       }
     }
-
-    const baseQuery = trimmed
-      ? `collection:librivoxaudio AND (${trimmed.replace(/["()]/g, ' ').trim()})`
-      : 'collection:librivoxaudio';
 
     const sortExpr =
       params.sort === 'title_asc'
@@ -443,26 +505,48 @@ export class LibriVoxCatalogProvider implements CatalogProvider {
             : 'downloads desc';
 
     const archiveUrl = new URL('https://archive.org/advancedsearch.php');
-    archiveUrl.searchParams.set('q', `${baseQuery} AND mediatype:audio`);
+    archiveUrl.searchParams.set('q', queryClauses.join(' AND '));
     archiveUrl.searchParams.append('fl[]', 'identifier');
     archiveUrl.searchParams.append('fl[]', 'title');
     archiveUrl.searchParams.append('fl[]', 'creator');
     archiveUrl.searchParams.append('fl[]', 'description');
     archiveUrl.searchParams.append('fl[]', 'date');
     archiveUrl.searchParams.append('fl[]', 'publicdate');
+    archiveUrl.searchParams.append('fl[]', 'downloads');
     archiveUrl.searchParams.append('sort[]', sortExpr);
-    archiveUrl.searchParams.set('rows', '40');
+    archiveUrl.searchParams.set('rows', String(AUDIOBOOKS_PAGE_SIZE));
     archiveUrl.searchParams.set('page', String(page));
     archiveUrl.searchParams.set('output', 'json');
 
     const res = await this.fetchJsonFn<ArchiveSearchResponse>(archiveUrl.toString(), {
       signal: params.signal,
     });
-    const mapped = (res.response?.docs ?? [])
+    const docs = res.response?.docs ?? [];
+    const rawMapped = docs
       .map(mapArchiveSearchDoc)
       .filter((b): b is DiscoverCatalogItem => Boolean(b));
 
-    return sortCatalogItems(mapped, params.sort);
+    const numFound = res.response?.numFound;
+    const hasMore =
+      docs.length >= AUDIOBOOKS_PAGE_SIZE &&
+      (numFound === undefined || page * AUDIOBOOKS_PAGE_SIZE < numFound);
+
+    if (params.sort === 'popular') {
+      return {
+        items: deduplicateAudiobooks(rawMapped),
+        hasMore,
+      };
+    }
+
+    return {
+      items: sortCatalogItems(rawMapped, params.sort),
+      hasMore,
+    };
+  }
+
+  async search(params: CatalogSearchParams): Promise<DiscoverCatalogItem[]> {
+    const result = await this.searchPage(params);
+    return result.items;
   }
 
   async loadChapters(item: DiscoverCatalogItem, signal?: AbortSignal): Promise<DiscoverCatalogItem> {

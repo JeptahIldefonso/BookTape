@@ -61,7 +61,13 @@ type NativeHttpWindow = Window & {
 
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
 const SESSION_CACHE_PREFIX = 'booktape:discover:v1:';
-const PROXY_ALLOWED_HOSTS = new Set(['librivox.org', 'archive.org', 'itunes.apple.com']);
+const PROXY_ALLOWED_HOSTS = new Set([
+  'librivox.org',
+  'archive.org',
+  'itunes.apple.com',
+  'youtube.com',
+  'www.youtube.com',
+]);
 
 const memoryTextCache = new Map<string, { expiresAt: number; value: string }>();
 const inFlightRequests = new Map<string, Promise<string>>();
