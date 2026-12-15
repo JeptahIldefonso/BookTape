@@ -198,6 +198,93 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const clearWebMediaSession = useCallback(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const actions: MediaSessionAction[] = [
+      'play',
+      'pause',
+      'stop',
+      'previoustrack',
+      'nexttrack',
+      'seekbackward',
+      'seekforward',
+      'seekto',
+    ];
+    for (const action of actions) {
+      try {
+        navigator.mediaSession.setActionHandler(action, null);
+      } catch {
+        // Ignore unsupported action cleanup
+      }
+    }
+    try {
+      navigator.mediaSession.playbackState = 'none';
+      navigator.mediaSession.metadata = null;
+    } catch {
+      // Ignore cleanup failure
+    }
+  }, []);
+
+  const syncOsMediaState = useCallback(
+    (isPlayingOverride?: boolean) => {
+      const state = usePlayerStore.getState();
+      const chapter = state.queue[state.activeChapterIndex];
+      const media = mediaRef.current;
+      if (!chapter || !media) return;
+      const item = resolveItemForChapter(chapter, state.activeItem);
+      if (!item) return;
+
+      const isPlaying = isPlayingOverride ?? !media.paused;
+      const rawDuration = media.duration;
+      const hasValidMediaDuration = Number.isFinite(rawDuration) && rawDuration > 0;
+      const bounds = getChapterBounds(chapter, rawDuration);
+      const safeCurrent = Number.isFinite(media.currentTime) ? Math.max(0, media.currentTime) : 0;
+      const relPos = Math.max(0, Math.min(bounds.span, safeCurrent - bounds.offset));
+      const rate =
+        Number.isFinite(media.playbackRate) && media.playbackRate > 0
+          ? media.playbackRate
+          : state.playbackRate;
+
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        try {
+          navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+          if (
+            hasValidMediaDuration &&
+            safeCurrent <= rawDuration &&
+            bounds.span > 0 &&
+            Number.isFinite(bounds.span) &&
+            Number.isFinite(rate) &&
+            rate > 0
+          ) {
+            const clampedPosition = Math.max(0, Math.min(bounds.span, relPos));
+            navigator.mediaSession.setPositionState({
+              duration: bounds.span,
+              playbackRate: rate,
+              position: clampedPosition,
+            });
+          }
+        } catch {
+          // Ignore transient MediaSession errors during metadata transitions
+        }
+      }
+
+      lastNativeSyncAtMsRef.current = Date.now();
+      syncNativePlaybackNotification({
+        isPlaying,
+        title: chapter.title,
+        artist: item.author,
+        album: item.title,
+        durationMs: hasValidMediaDuration
+          ? Math.max(0, Math.round(bounds.span * 1000))
+          : Math.max(0, Math.round((chapter.durationSec || 0) * 1000)),
+        positionMs: Math.max(0, Math.round(relPos * 1000)),
+        playbackRate: rate,
+        coverUri: nativeCoverRef.current,
+      });
+    },
+    [resolveItemForChapter],
+  );
+
   const loadChapterAtIndex = useCallback(
     async (
       fallbackItem: LibraryItem,
@@ -229,6 +316,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (autoPlay && media.paused) {
           try {
             await media.play();
+            syncOsMediaState(true);
           } catch (err) {
             usePlayerStore
               .getState()
@@ -275,6 +363,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (autoPlay) {
         try {
           await media.play();
+          if (loadSeqRef.current === seq) {
+            syncOsMediaState(true);
+          }
         } catch (err) {
           if (loadSeqRef.current === seq) {
             usePlayerStore
@@ -286,7 +377,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       void preloadNextChapter(queue, index);
     },
-    [preloadNextChapter, resolveItemForChapter],
+    [preloadNextChapter, resolveItemForChapter, syncOsMediaState],
   );
 
   const advanceToNextChapter = useCallback(
@@ -396,54 +487,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [loadChapterAtIndex, resolveItemForChapter]);
 
-  const syncOsMediaState = useCallback(
-    (isPlayingOverride?: boolean) => {
-      const state = usePlayerStore.getState();
-      const chapter = state.queue[state.activeChapterIndex];
-      const media = mediaRef.current;
-      if (!chapter || !media) return;
-      const item = resolveItemForChapter(chapter, state.activeItem);
-      if (!item) return;
-
-      const bounds = getChapterBounds(chapter, media.duration);
-      const isPlaying = isPlayingOverride ?? !media.paused;
-      const relPos = Math.max(0, Math.min(bounds.span, media.currentTime - bounds.offset));
-      const rate =
-        Number.isFinite(media.playbackRate) && media.playbackRate > 0
-          ? media.playbackRate
-          : state.playbackRate;
-
-      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
-        try {
-          navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
-          if (bounds.span > 0 && Number.isFinite(bounds.span)) {
-            navigator.mediaSession.setPositionState({
-              duration: bounds.span,
-              playbackRate: rate,
-              position: Math.max(0, Math.min(bounds.span, relPos)),
-            });
-          }
-        } catch {
-          // Ignore transient MediaSession errors during metadata transitions
-        }
-      }
-
-      lastNativeSyncAtMsRef.current = Date.now();
-      syncNativePlaybackNotification({
-        isPlaying,
-        title: chapter.title,
-        artist: item.author,
-        album: item.title,
-        durationMs: Math.max(0, Math.round(bounds.span * 1000)),
-        positionMs: Math.max(0, Math.round(relPos * 1000)),
-        playbackRate: rate,
-        coverUri: nativeCoverRef.current,
-      });
-    },
-    [resolveItemForChapter],
-  );
-
-  const registerMediaSessionHandlers = useCallback(() => {
+  const registerMediaSessionHandlers = useCallback((syncState = true) => {
     const state = usePlayerStore.getState();
     const chapter = state.queue[state.activeChapterIndex];
     const media = mediaRef.current;
@@ -489,28 +533,32 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       };
 
       setHandler('play', () => {
-        void media.play().catch((err: unknown) => {
-          usePlayerStore
-            .getState()
-            .setError(err instanceof Error ? err.message : 'Unable to resume playback.');
-        });
+        if (!media.paused) return;
+        void media.play().then(
+          () => syncOsMediaState(true),
+          (err: unknown) => {
+            usePlayerStore
+              .getState()
+              .setError(err instanceof Error ? err.message : 'Unable to resume playback.');
+          },
+        );
       });
       setHandler('pause', () => {
-        media.pause();
+        if (!media.paused) {
+          media.pause();
+        }
       });
       setHandler('stop', () => {
-        media.pause();
+        if (!media.paused) {
+          media.pause();
+        }
         const bounds = getChapterBounds(chapter, media.duration);
         manualSeekInFlightRef.current = true;
         lastObservedTimeRef.current = bounds.offset;
         media.currentTime = bounds.offset;
         usePlayerStore.getState().setPlayingState(false);
         usePlayerStore.getState().setTimeFromElement(0, bounds.span);
-        try {
-          navigator.mediaSession.playbackState = 'none';
-        } catch {
-          // Ignore
-        }
+        clearWebMediaSession();
         clearNativePlaybackNotification();
       });
       setHandler('seekbackward', (details) =>
@@ -548,8 +596,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       });
     }
 
-    syncOsMediaState();
-  }, [advanceToNextChapter, resolveItemForChapter, stepToPreviousTrack, syncOsMediaState]);
+    if (syncState) {
+      syncOsMediaState();
+    }
+  }, [
+    advanceToNextChapter,
+    clearWebMediaSession,
+    resolveItemForChapter,
+    stepToPreviousTrack,
+    syncOsMediaState,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -559,7 +615,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (prevCover?.startsWith('blob:')) URL.revokeObjectURL(prevCover);
 
     if (!activeItem?.coverSource) {
-      if (usePlayerStore.getState().queue.length > 0) {
+      if (usePlayerStore.getState().queue.length > 0 && mediaRef.current && !mediaRef.current.paused) {
         registerMediaSessionHandlers();
       }
       return;
@@ -568,7 +624,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (activeItem.coverSource.kind === 'remote') {
       coverUrlRef.current = activeItem.coverSource.url;
       nativeCoverRef.current = activeItem.coverSource.url;
-      registerMediaSessionHandlers();
+      registerMediaSessionHandlers(Boolean(mediaRef.current && !mediaRef.current.paused));
       return;
     }
 
@@ -587,7 +643,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const url = dataUrl ?? URL.createObjectURL(file);
         coverUrlRef.current = url;
         nativeCoverRef.current = dataUrl;
-        registerMediaSessionHandlers();
+        registerMediaSessionHandlers(Boolean(mediaRef.current && !mediaRef.current.paused));
       })
       .catch(() => {});
 
@@ -709,6 +765,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (media.paused) {
           try {
             await media.play();
+            syncOsMediaState(true);
           } catch (err) {
             usePlayerStore
               .getState()
@@ -831,14 +888,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         currentSourceRef.current = null;
         nextPreloadedRef.current?.resolved.revoke();
         nextPreloadedRef.current = null;
-        if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
-          try {
-            navigator.mediaSession.playbackState = 'none';
-            navigator.mediaSession.metadata = null;
-          } catch {
-            // Ignore cleanup failure
-          }
-        }
+        clearWebMediaSession();
         clearNativePlaybackNotification();
       },
     });
@@ -848,12 +898,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
   }, [
     advanceToNextChapter,
+    clearWebMediaSession,
     collectAllMusicQueue,
     loadChapterAtIndex,
     preloadNextChapter,
     registerMediaSessionHandlers,
     resolveItemForChapter,
     stepToPreviousTrack,
+    syncOsMediaState,
   ]);
 
   useEffect(() => {
@@ -1006,17 +1058,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     pendingResumeSecRef.current = null;
     const bounds = getChapterBounds(chapter, media.duration);
     state.setTimeFromElement(Math.max(0, media.currentTime - bounds.offset), bounds.span);
-    registerMediaSessionHandlers();
+    registerMediaSessionHandlers(!media.paused);
   }
 
   function handleEnded() {
     const state = usePlayerStore.getState();
+    const hasNext =
+      state.autoNext &&
+      (state.shuffle ? state.queue.length > 1 : state.activeChapterIndex < state.queue.length - 1);
     const pauseForSleep = shouldSleepPause({
       mode: state.sleepMode,
       sleepEndsAtMs: state.sleepEndsAtMs,
       nowMs: Date.now(),
       chapterEnded: true,
     });
+    if (!hasNext || pauseForSleep) {
+      clearWebMediaSession();
+    }
     void advanceToNextChapter({ markCompleted: true, pauseForSleep });
   }
 
@@ -1035,29 +1093,30 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         onPlaying={() => {
           usePlayerStore.getState().setBufferingState(false);
           usePlayerStore.getState().setPlayingState(true);
-          registerMediaSessionHandlers();
+          registerMediaSessionHandlers(true);
           if (!advancingRef.current) {
             void persistCurrentProgress(true);
           }
         }}
-        onPlay={() => {
-          usePlayerStore.getState().setPlayingState(true);
-          syncOsMediaState(true);
-        }}
+        onPlay={() => usePlayerStore.getState().setPlayingState(true)}
         onPause={() => {
           usePlayerStore.getState().setPlayingState(false);
-          syncOsMediaState(false);
           if (!advancingRef.current) {
+            syncOsMediaState(false);
             void persistCurrentProgress(true);
           }
         }}
         onWaiting={() => usePlayerStore.getState().setBufferingState(true)}
         onSeeked={() => {
-          syncOsMediaState();
+          if (!advancingRef.current && mediaRef.current && !mediaRef.current.paused) {
+            syncOsMediaState();
+          }
           void persistCurrentProgress(true);
         }}
         onRateChange={() => {
-          syncOsMediaState();
+          if (!advancingRef.current && mediaRef.current && !mediaRef.current.paused) {
+            syncOsMediaState();
+          }
         }}
         onEnded={handleEnded}
         onError={() => {

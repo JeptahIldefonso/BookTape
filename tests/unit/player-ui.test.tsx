@@ -140,12 +140,20 @@ describe('PlayerProvider & PlayerChrome', () => {
     }
     vi.stubGlobal('MediaMetadata', MockMediaMetadata);
 
+    const setActionHandler = vi.fn(
+      (action: string, cb: ((...args: unknown[]) => void) | null) => {
+        if (cb) {
+          handlers.set(action, cb);
+        } else {
+          handlers.delete(action);
+        }
+      },
+    );
+
     const mockSession = {
       metadata: null as MediaMetadata | null,
       playbackState: 'none' as MediaSessionPlaybackState,
-      setActionHandler: vi.fn((action: string, cb: ((...args: unknown[]) => void) | null) => {
-        if (cb) handlers.set(action, cb);
-      }),
+      setActionHandler,
       setPositionState,
     };
     Object.defineProperty(navigator, 'mediaSession', {
@@ -175,10 +183,18 @@ describe('PlayerProvider & PlayerChrome', () => {
       );
 
       const mediaEl = container.querySelector('video')!;
-      Object.defineProperty(mediaEl, 'duration', { configurable: true, value: 300 });
-      Object.defineProperty(mediaEl, 'paused', { configurable: true, value: false });
-      mediaEl.currentTime = 45;
+      const pauseSpy = vi.spyOn(mediaEl, 'pause');
 
+      // Guard check: NaN duration must NOT invoke setPositionState (prevents TypeError race)
+      Object.defineProperty(mediaEl, 'duration', { configurable: true, value: Number.NaN });
+      Object.defineProperty(mediaEl, 'paused', { configurable: true, value: false });
+      mediaEl.currentTime = 10;
+      fireEvent.playing(mediaEl);
+      expect(setPositionState).not.toHaveBeenCalled();
+
+      // Valid duration invokes setPositionState cleanly
+      Object.defineProperty(mediaEl, 'duration', { configurable: true, value: 300 });
+      mediaEl.currentTime = 45;
       fireEvent.playing(mediaEl);
 
       expect(mockSession.metadata?.title).toBe('A Scandal in Bohemia');
@@ -201,6 +217,12 @@ describe('PlayerProvider & PlayerChrome', () => {
         expect(handlers.has(requiredAction)).toBe(true);
       }
 
+      // Guard check: pause handler does NOT call media.pause() if already paused
+      Object.defineProperty(mediaEl, 'paused', { configurable: true, value: true });
+      pauseSpy.mockClear();
+      handlers.get('pause')?.();
+      expect(pauseSpy).not.toHaveBeenCalled();
+
       expect(updateMediaPlaybackState).toHaveBeenCalled();
       const lastPayload = JSON.parse(
         String(updateMediaPlaybackState.mock.calls.at(-1)?.[0] ?? '{}'),
@@ -222,6 +244,7 @@ describe('PlayerProvider & PlayerChrome', () => {
       usePlayerStore.getState().actions?.stopAndClear();
       expect(mockSession.playbackState).toBe('none');
       expect(mockSession.metadata).toBeNull();
+      expect(handlers.size).toBe(0);
       expect(clearMediaNotification).toHaveBeenCalledTimes(1);
     } finally {
       delete win.BookTapeNative;

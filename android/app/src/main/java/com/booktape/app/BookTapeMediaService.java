@@ -12,8 +12,6 @@ import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
@@ -62,8 +60,6 @@ public class BookTapeMediaService extends Service {
 
     private MediaSessionCompat mediaSession;
     private PowerManager.WakeLock wakeLock;
-    private AudioManager audioManager;
-    private AudioFocusRequest audioFocusRequest;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService artworkExecutor = Executors.newSingleThreadExecutor();
 
@@ -79,17 +75,6 @@ public class BookTapeMediaService extends Service {
     private Bitmap fallbackArtwork = null;
     private boolean foregroundStarted = false;
 
-    private final AudioManager.OnAudioFocusChangeListener focusChangeListener = focusChange -> {
-        if (
-            focusChange == AudioManager.AUDIOFOCUS_LOSS ||
-            focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
-        ) {
-            if (currentPlaying) {
-                dispatchAction("pause", 0L);
-            }
-        }
-    };
-
     private final BroadcastReceiver becomingNoisyReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -103,7 +88,6 @@ public class BookTapeMediaService extends Service {
     public void onCreate() {
         super.onCreate();
         createNotificationChannel();
-        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
 
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (pm != null) {
@@ -117,12 +101,16 @@ public class BookTapeMediaService extends Service {
         mediaSession.setCallback(new MediaSessionCompat.Callback() {
             @Override
             public void onPlay() {
-                dispatchAction("play", 0L);
+                if (!currentPlaying) {
+                    dispatchAction("play", 0L);
+                }
             }
 
             @Override
             public void onPause() {
-                dispatchAction("pause", 0L);
+                if (currentPlaying) {
+                    dispatchAction("pause", 0L);
+                }
             }
 
             @Override
@@ -169,10 +157,10 @@ public class BookTapeMediaService extends Service {
             handleStop();
             return START_NOT_STICKY;
         } else if (ACTION_PLAY.equals(action)) {
-            dispatchAction("play", 0L);
+            if (!currentPlaying) dispatchAction("play", 0L);
             return START_STICKY;
         } else if (ACTION_PAUSE.equals(action)) {
-            dispatchAction("pause", 0L);
+            if (currentPlaying) dispatchAction("pause", 0L);
             return START_STICKY;
         } else if (ACTION_TOGGLE_PLAY_PAUSE.equals(action)) {
             dispatchAction(currentPlaying ? "pause" : "play", 0L);
@@ -210,7 +198,6 @@ public class BookTapeMediaService extends Service {
     @Override
     public void onDestroy() {
         releaseWakeLock();
-        abandonAudioFocus();
         try {
             unregisterReceiver(becomingNoisyReceiver);
         } catch (Exception ignored) {
@@ -234,7 +221,6 @@ public class BookTapeMediaService extends Service {
     private void handleStop() {
         currentPlaying = false;
         releaseWakeLock();
-        abandonAudioFocus();
         dispatchAction("stop", 0L);
         stopForegroundNotification();
         stopSelf();
@@ -268,7 +254,6 @@ public class BookTapeMediaService extends Service {
             }
 
             if (currentPlaying) {
-                requestAudioFocus();
                 acquireWakeLock();
             } else {
                 releaseWakeLock();
@@ -556,43 +541,6 @@ public class BookTapeMediaService extends Service {
             } catch (Exception ignored) {
                 // Ignore release error
             }
-        }
-    }
-
-    private void requestAudioFocus() {
-        if (audioManager == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (audioFocusRequest == null) {
-                AudioAttributes attrs = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build();
-                audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(attrs)
-                    .setAcceptsDelayedFocusGain(true)
-                    .setOnAudioFocusChangeListener(focusChangeListener)
-                    .build();
-            }
-            audioManager.requestAudioFocus(audioFocusRequest);
-        } else {
-            //noinspection deprecation
-            audioManager.requestAudioFocus(
-                focusChangeListener,
-                AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN
-            );
-        }
-    }
-
-    private void abandonAudioFocus() {
-        if (audioManager == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (audioFocusRequest != null) {
-                audioManager.abandonAudioFocusRequest(audioFocusRequest);
-            }
-        } else {
-            //noinspection deprecation
-            audioManager.abandonAudioFocus(focusChangeListener);
         }
     }
 }
