@@ -60,7 +60,7 @@ public class MainActivity extends BridgeActivity {
     private static final int LIGHT_BG = Color.parseColor("#F4F3EF");
     private static final int MAX_TREE_DEPTH = 10;
     private static final int MAX_HTTP_TEXT_BYTES = 4 * 1024 * 1024;
-    private static final int MAX_HTTP_REDIRECTS = 6;
+    private static final int MAX_HTTP_REDIRECTS = 10;
     private static final String USER_AGENT = "BookTape/1.4 (Android; Offline Reader)";
 
     private static final Map<String, String> MEDIA_EXTENSIONS = new HashMap<>();
@@ -508,6 +508,7 @@ public class MainActivity extends BridgeActivity {
             conn.setConnectTimeout(connectTimeoutMs);
             conn.setReadTimeout(readTimeoutMs);
             conn.setRequestProperty("User-Agent", USER_AGENT);
+            conn.setRequestProperty("Accept", "*/*");
             if (disableCompression) {
                 conn.setRequestProperty("Accept-Encoding", "identity");
             }

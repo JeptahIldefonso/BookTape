@@ -658,5 +658,8 @@ describe('LibraryPage and PlaylistsPage', () => {
     expect(
       screen.getByRole('button', { name: /Play Deep Focus Audio Philosophy/i }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Watch Later/i }),
+    ).not.toBeInTheDocument();
   });
 });

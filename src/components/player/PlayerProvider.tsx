@@ -926,6 +926,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       stopAndClear: () => {
         loadSeqRef.current += 1;
+        advancingRef.current = false;
         const media = mediaRef.current;
         if (media) {
           media.pause();
@@ -938,6 +939,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         nextPreloadedRef.current = null;
         clearWebMediaSession();
         clearNativePlaybackNotification();
+        usePlayerStore.getState().reset();
       },
     });
 
@@ -1149,6 +1151,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         onPlay={() => usePlayerStore.getState().setPlayingState(true)}
         onPause={() => {
           usePlayerStore.getState().setPlayingState(false);
+          if (!usePlayerStore.getState().activeItem) return;
           if (!advancingRef.current) {
             syncOsMediaState(false);
             void persistCurrentProgress(true);
@@ -1168,6 +1171,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }}
         onEnded={handleEnded}
         onError={() => {
+          if (!mediaRef.current?.getAttribute('src') || !usePlayerStore.getState().activeItem) {
+            return;
+          }
           usePlayerStore.getState().setBufferingState(false);
           usePlayerStore.getState().setPlayingState(false);
           usePlayerStore.getState().setError('Unable to decode this chapter on this device.');

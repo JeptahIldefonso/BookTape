@@ -1,13 +1,13 @@
 import {
   AlertCircle,
+  BookmarkCheck,
+  BookmarkPlus,
   CheckCircle2,
   Download,
   ExternalLink,
   Globe,
-  HardDriveDownload,
   Headphones,
   Loader2,
-  MonitorPlay,
   Play,
   ThumbsDown,
   X,
@@ -19,10 +19,11 @@ import {
 } from '../../lib/discover/discover-download';
 import {
   buildCatalogItemFromOfficialMatch,
+  isExpiredEnclosureStatusError,
   lookupOfficialAudio,
   markOfficialAudioNotAMatch,
+  resolveFreshOfficialMatch,
 } from '../../lib/discover/official-audio-lookup';
-import { remoteDownloadBlob } from '../../lib/discover/remote-fetch';
 import type {
   OfficialAudioLookupResult,
   VideoKnowledgeItem,
@@ -31,7 +32,9 @@ import { buildOfficialYouTubeEmbedUrl } from '../../lib/discover/video-knowledge
 import { recordVideoAffinity } from '../../lib/discover/video-knowledge-ranker';
 import { exportTrackAndCoverToDownloads } from '../../lib/export/device-export';
 import { formatDurationHuman } from '../../lib/library/filters';
-import type { LibraryItem } from '../../types/media';
+import { listWatchLater, toggleWatchLater } from '../../lib/storage/discover-db';
+import { readOpfsFile } from '../../lib/storage/opfs-client';
+import { isLocalMediaSource, type LibraryItem } from '../../types/media';
 
 export interface LookupTarget {
   videoId: string;
@@ -113,9 +116,22 @@ function LookupModalBody({
   const [downloadProgress, setDownloadProgress] = useState<DiscoverDownloadProgress | null>(null);
   const [completedItem, setCompletedItem] = useState<LibraryItem | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [exportingDownloads, setExportingDownloads] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [watchLaterSaved, setWatchLaterSaved] = useState(Boolean(target.item?.watchLater));
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void listWatchLater()
+      .then((list) => {
+        if (!active) return;
+        setWatchLaterSaved(list.some((v) => v.videoId === target.videoId));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [target.videoId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -157,27 +173,81 @@ function LookupModalBody({
     abortRef.current = controller;
     setDownloading(true);
     setDownloadError(null);
+    setExportNotice(null);
 
-    const catalogItem = buildCatalogItemFromOfficialMatch(result);
+    let activeResult = result;
+    const initialCatalog = buildCatalogItemFromOfficialMatch(activeResult);
     setDownloadProgress({
       completedCount: 0,
       totalCount: 1,
-      currentTitle: catalogItem.title,
+      currentTitle: initialCatalog.title,
       bytesLoaded: 0,
       totalBytes: 0,
     });
 
     try {
-      const saved = await offlineDownloader(catalogItem, {
-        signal: controller.signal,
-        onProgress: (p) => setDownloadProgress(p),
-      });
+      let saved: Awaited<ReturnType<typeof downloadDiscoverItemOffline>>;
+      try {
+        saved = await offlineDownloader(initialCatalog, {
+          signal: controller.signal,
+          onProgress: (p) => setDownloadProgress(p),
+        });
+      } catch (firstErr) {
+        if (!isExpiredEnclosureStatusError(firstErr) || controller.signal.aborted) {
+          throw firstErr;
+        }
+        const refreshed = await resolveFreshOfficialMatch(activeResult, {
+          signal: controller.signal,
+        });
+        if (!refreshed.match) {
+          throw firstErr;
+        }
+        activeResult = refreshed;
+        setResult(refreshed);
+        const retryCatalog = buildCatalogItemFromOfficialMatch(refreshed);
+        saved = await offlineDownloader(retryCatalog, {
+          signal: controller.signal,
+          onProgress: (p) => setDownloadProgress(p),
+        });
+      }
+
       setCompletedItem(saved.item);
+      onMatchStateChanged?.();
       void recordVideoAffinity({
         topics: target.item?.topics,
         channelId: target.item?.channelId,
         offlineDownloaded: true,
       });
+
+      const savedChapter = saved.chapters[0];
+      if (savedChapter && isLocalMediaSource(savedChapter.source)) {
+        try {
+          const audioBlob = await readOpfsFile(
+            savedChapter.source.path,
+            savedChapter.mimeType || 'audio/mpeg',
+          );
+          if (audioBlob.size > 0) {
+            let coverBlob: Blob | null = null;
+            if (saved.item.coverSource && isLocalMediaSource(saved.item.coverSource)) {
+              coverBlob = await readOpfsFile(
+                saved.item.coverSource.path,
+                saved.item.coverMimeType || 'image/jpeg',
+              ).catch(() => null);
+            }
+            const exported = await exportTrackAndCoverToDownloads({
+              item: saved.item,
+              chapter: savedChapter,
+              audioBlob,
+              coverBlob,
+            });
+            setExportNotice(
+              `Saved offline & exported${exported.savedCover ? ' + cover' : ''} to ${exported.audioLocation}.`,
+            );
+          }
+        } catch {
+          // Offline Library save succeeded; ignore optional device export errors (e.g. cancelled share or non-OPFS test env)
+        }
+      }
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
         setDownloadError(
@@ -193,68 +263,31 @@ function LookupModalBody({
     }
   }
 
-  async function handleSaveToDeviceDownloads() {
-    if (!result?.match || exportingDownloads || downloading) return;
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setExportingDownloads(true);
-    setDownloadError(null);
-    setExportNotice(null);
-
-    const m = result.match;
-    try {
-      const audioRes = await remoteDownloadBlob(
-        m.enclosureUrl,
-        `${m.episodeTitle}.mp3`,
-        { signal: controller.signal },
-      );
-
-      let coverBlob: Blob | null = null;
-      const coverSrc = m.coverUrl ?? result.video.thumbnailUrl;
-      if (coverSrc) {
-        try {
-          const coverRes = await remoteDownloadBlob(coverSrc, 'cover.jpg', {
-            signal: controller.signal,
-          });
-          coverBlob = coverRes.blob;
-        } catch {
-          coverBlob = null;
-        }
-      }
-
-      const exported = await exportTrackAndCoverToDownloads({
-        item: {
-          title: m.showTitle,
-          coverSource: coverSrc ? { kind: 'remote', url: coverSrc } : null,
-          coverMimeType: coverBlob?.type ?? 'image/jpeg',
-        },
-        chapter: {
-          chapterNumber: 1,
-          title: m.episodeTitle,
-          mimeType: m.mimeType || audioRes.mimeType || 'audio/mpeg',
-          source: {
-            kind: 'remote',
-            url: m.enclosureUrl,
-            mimeType: m.mimeType || 'audio/mpeg',
-          },
-        },
-        audioBlob: audioRes.blob,
-        coverBlob,
-      });
-
-      setExportNotice(
-        `Saved ${m.episodeTitle}${exported.savedCover ? ' + cover' : ''} to ${exported.audioLocation}.`,
-      );
-    } catch (err) {
-      if (!(err instanceof DOMException && err.name === 'AbortError')) {
-        setDownloadError(
-          err instanceof Error ? err.message : 'Unable to save MP3 to Downloads.',
-        );
-      }
-    } finally {
-      abortRef.current = null;
-      setExportingDownloads(false);
-    }
+  async function handleToggleWatchLater() {
+    if (!result) return;
+    const videoToSave: VideoKnowledgeItem = target.item ?? {
+      id: `yt-vid-${result.video.videoId}`,
+      videoId: result.video.videoId,
+      title: result.video.title,
+      channelId: '',
+      channelTitle: result.video.channelTitle,
+      descriptionSnippet: '',
+      publishedAt: '',
+      durationSec: result.video.durationSec,
+      thumbnailUrl:
+        result.video.thumbnailUrl ||
+        `https://i.ytimg.com/vi/${result.video.videoId}/hqdefault.jpg`,
+      embedUrl: buildOfficialYouTubeEmbedUrl(result.video.videoId),
+      embeddable: true,
+      topics: ['philosophy_mindset'],
+      audioFriendlyScore: 70,
+      shelves: [],
+      source: 'rss',
+      onlineOnly: !result.match,
+    };
+    const nowSaved = await toggleWatchLater(videoToSave);
+    setWatchLaterSaved(nowSaved);
+    onMatchStateChanged?.();
   }
 
   async function handleNotAMatch() {
@@ -307,12 +340,12 @@ function LookupModalBody({
 
             {result?.match ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-500">
-                🎧 Official audio found · {Math.round(result.match.confidence * 100)}% match
+                🎧 Official audio · {Math.round(result.match.confidence * 100)}%
               </span>
             ) : result ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-line bg-canvas px-2.5 py-1 text-[11px] font-semibold text-amber-400">
                 <Globe className="h-3 w-3" aria-hidden="true" />
-                <span>Online Only — no official audio feed found</span>
+                <span>Online Only</span>
               </span>
             ) : null}
           </div>
@@ -331,10 +364,7 @@ function LookupModalBody({
           {loading ? (
             <div className="flex items-center gap-3 rounded-xl border border-line bg-canvas p-5 text-xs text-text-secondary">
               <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
-              <span>
-                Checking Apple iTunes Search &amp; Archive.org for official audio feeds (metadata
-                only)…
-              </span>
+              <span>Checking iTunes &amp; Archive.org for official audio…</span>
             </div>
           ) : lookupError ? (
             <div className="space-y-3 rounded-xl border border-warn-border bg-warn-bg p-4 text-xs text-warn-text">
@@ -367,7 +397,7 @@ function LookupModalBody({
                 ) : null}
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-500">
-                    Official audio found: {result.match.showTitle} ({result.match.source})
+                    Official audio found: {result.match.showTitle}
                   </p>
                   <h3 className="line-clamp-2 text-sm font-bold text-text-primary sm:text-base">
                     {result.match.episodeTitle}
@@ -382,16 +412,15 @@ function LookupModalBody({
                 </div>
               </div>
 
-              {/* Explicit User-Triggered Actions (Zero Auto-Download) */}
               <div className="flex flex-wrap items-center gap-2">
                 {downloading ? (
                   <button
                     type="button"
                     onClick={() => abortRef.current?.abort()}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-warn-border bg-warn-bg px-4 text-xs font-semibold text-warn-text"
+                    className="inline-flex min-h-10 items-center gap-2 rounded-full border border-warn-border bg-warn-bg px-4 text-xs font-semibold text-warn-text"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
-                    <span>Cancel Download</span>
+                    <span>Cancel</span>
                   </button>
                 ) : activeSaved ? (
                   <button
@@ -400,7 +429,7 @@ function LookupModalBody({
                       onClose();
                       onOpenSavedBook(activeSaved.id);
                     }}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-emerald-500/50 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-500 transition hover:bg-emerald-500/25"
+                    className="inline-flex min-h-10 items-center gap-2 rounded-full border border-emerald-500/50 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-500 transition hover:bg-emerald-500/25"
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     <span>Offline Ready · Open in Library</span>
@@ -409,40 +438,44 @@ function LookupModalBody({
                   <button
                     type="button"
                     onClick={() => void handleDownloadOffline()}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-5 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
+                    className="inline-flex min-h-10 items-center gap-2 rounded-full bg-accent px-5 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
                   >
                     <Download className="h-4 w-4" aria-hidden="true" />
-                    <span>Download for Offline</span>
+                    <span>Download Audio</span>
                   </button>
                 )}
 
                 <button
                   type="button"
-                  disabled={exportingDownloads || downloading}
-                  onClick={() => void handleSaveToDeviceDownloads()}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-canvas px-4 text-xs font-semibold text-text-primary transition hover:bg-tint-strong disabled:opacity-50"
+                  onClick={handleSwitchToOnlineModal}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-full border border-line bg-canvas px-4 text-xs font-medium text-text-secondary transition hover:bg-tint-strong hover:text-text-primary"
                 >
-                  {exportingDownloads ? (
-                    <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
-                  ) : (
-                    <HardDriveDownload className="h-4 w-4 text-accent" aria-hidden="true" />
-                  )}
-                  <span>Save MP3 + Cover to Downloads</span>
+                  <Play className="h-4 w-4" aria-hidden="true" />
+                  <span>Play Video</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={handleSwitchToOnlineModal}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-canvas px-4 text-xs font-medium text-text-secondary transition hover:bg-tint-strong hover:text-text-primary"
+                  onClick={() => void handleToggleWatchLater()}
+                  aria-pressed={watchLaterSaved}
+                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition ${
+                    watchLaterSaved
+                      ? 'border-accent/50 bg-tint text-accent'
+                      : 'border-line bg-canvas text-text-secondary hover:bg-tint-strong hover:text-text-primary'
+                  }`}
                 >
-                  <Play className="h-4 w-4" aria-hidden="true" />
-                  <span>Play Online on YouTube</span>
+                  {watchLaterSaved ? (
+                    <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>{watchLaterSaved ? 'Saved' : 'Watch Later'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => void handleNotAMatch()}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-canvas px-3.5 text-xs font-medium text-text-secondary transition hover:bg-warn-bg hover:text-warn-text"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line bg-canvas px-3 text-xs font-medium text-text-secondary transition hover:bg-warn-bg hover:text-warn-text"
                 >
                   <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Not a match</span>
@@ -508,18 +541,11 @@ function LookupModalBody({
               </div>
 
               <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-tint px-2.5 py-0.5 text-[11px] font-semibold text-accent">
-                    <MonitorPlay className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>youtube-nocookie.com Official Player</span>
-                  </span>
-                </div>
                 <h3 className="text-sm font-bold text-text-primary sm:text-base">
                   {result.video.title}
                 </h3>
                 <p className="text-xs text-text-secondary">
-                  {result.video.channelTitle} · Online Only — no official RSS or public-domain MP3
-                  matched above 72% confidence.
+                  {result.video.channelTitle} · Online Only — no official audio feed found.
                 </p>
               </div>
 

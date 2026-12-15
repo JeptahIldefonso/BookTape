@@ -1,7 +1,9 @@
 import {
   BookmarkCheck,
   BookmarkPlus,
+  CheckCircle2,
   Clock,
+  Download,
   Globe,
   Loader2,
   MonitorPlay,
@@ -9,22 +11,41 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PodcastCatalogProvider } from '../../lib/discover/podcasts-catalog';
-import type { DiscoverCatalogItem, VideoKnowledgeItem } from '../../lib/discover/types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  downloadDiscoverItemOffline,
+  type DiscoverDownloadProgress,
+} from '../../lib/discover/discover-download';
+import {
+  buildCatalogItemFromOfficialMatch,
+  isExpiredEnclosureStatusError,
+  lookupOfficialAudio,
+  resolveFreshOfficialMatch,
+} from '../../lib/discover/official-audio-lookup';
+import type {
+  DiscoverCatalogItem,
+  OfficialAudioLookupResult,
+  VideoKnowledgeItem,
+} from '../../lib/discover/types';
 import { fetchMoreLikeThisVideos } from '../../lib/discover/youtube-api';
+import { exportTrackAndCoverToDownloads } from '../../lib/export/device-export';
 import { listWatchLater, toggleWatchLater } from '../../lib/storage/discover-db';
+import { readOpfsFile } from '../../lib/storage/opfs-client';
+import { isLocalMediaSource, type LibraryItem } from '../../types/media';
 
 interface YouTubeEmbedModalProps {
   item: VideoKnowledgeItem | null;
   onClose: () => void;
   onSelectVideo?: (next: VideoKnowledgeItem) => void;
   onOpenPodcastMatch?: (podcast: DiscoverCatalogItem) => void;
+  onOpenSavedBook?: (itemId: string) => void;
+  onMatchStateChanged?: () => void;
+  lookupRunner?: typeof lookupOfficialAudio;
+  offlineDownloader?: typeof downloadDiscoverItemOffline;
 }
 
 const SPEED_OPTIONS = [1, 1.25, 1.5, 1.75, 2] as const;
 const SLEEP_OPTIONS = [0, 15, 30, 60] as const;
-const podcastSearchProvider = new PodcastCatalogProvider();
 
 function formatCountdown(totalSec: number): string {
   const mins = Math.floor(totalSec / 60);
@@ -36,7 +57,10 @@ export function YouTubeEmbedModal({
   item,
   onClose,
   onSelectVideo,
-  onOpenPodcastMatch,
+  onOpenSavedBook,
+  onMatchStateChanged,
+  lookupRunner = lookupOfficialAudio,
+  offlineDownloader = downloadDiscoverItemOffline,
 }: YouTubeEmbedModalProps) {
   useEffect(() => {
     if (!item) return;
@@ -55,7 +79,10 @@ export function YouTubeEmbedModal({
       item={item}
       onClose={onClose}
       onSelectVideo={onSelectVideo}
-      onOpenPodcastMatch={onOpenPodcastMatch}
+      onOpenSavedBook={onOpenSavedBook}
+      onMatchStateChanged={onMatchStateChanged}
+      lookupRunner={lookupRunner}
+      offlineDownloader={offlineDownloader}
     />
   );
 }
@@ -64,12 +91,18 @@ function YouTubeModalBody({
   item,
   onClose,
   onSelectVideo,
-  onOpenPodcastMatch,
+  onOpenSavedBook,
+  onMatchStateChanged,
+  lookupRunner,
+  offlineDownloader,
 }: {
   item: VideoKnowledgeItem;
   onClose: () => void;
   onSelectVideo?: (next: VideoKnowledgeItem) => void;
-  onOpenPodcastMatch?: (podcast: DiscoverCatalogItem) => void;
+  onOpenSavedBook?: (itemId: string) => void;
+  onMatchStateChanged?: () => void;
+  lookupRunner: typeof lookupOfficialAudio;
+  offlineDownloader: typeof downloadDiscoverItemOffline;
 }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
@@ -80,8 +113,12 @@ function YouTubeModalBody({
   const [moreLoading, setMoreLoading] = useState<boolean>(true);
 
   const [findingPodcast, setFindingPodcast] = useState<boolean>(false);
-  const [podcastMatches, setPodcastMatches] = useState<DiscoverCatalogItem[] | null>(null);
+  const [lookupResult, setLookupResult] = useState<OfficialAudioLookupResult | null>(null);
   const [podcastError, setPodcastError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<boolean>(false);
+  const [downloadProgress, setDownloadProgress] = useState<DiscoverDownloadProgress | null>(null);
+  const [savedAudioItem, setSavedAudioItem] = useState<LibraryItem | null>(null);
+  const downloadAbortRef = useRef<AbortController | null>(null);
 
   const postYtCommand = useCallback((func: string, args: unknown[] = []) => {
     const target = iframeRef.current?.contentWindow;
@@ -138,14 +175,9 @@ function YouTubeModalBody({
     return () => window.clearInterval(timer);
   }, [postYtCommand, sleepRemainingSec]);
 
-  const cleanLookupTerm = useMemo(
-    () =>
-      item.channelTitle
-        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-        .replace(/\s+/g, ' ')
-        .trim(),
-    [item.channelTitle],
-  );
+  useEffect(() => {
+    return () => downloadAbortRef.current?.abort();
+  }, []);
 
   function handleSelectSpeed(rate: number) {
     setPlaybackRate(rate);
@@ -166,31 +198,88 @@ function YouTubeModalBody({
     setFindingPodcast(true);
     setPodcastError(null);
     try {
-      const channelQuery = cleanLookupTerm || item.title.slice(0, 40);
-      let results = await podcastSearchProvider.search({
-        query: channelQuery,
-        topic: 'trending',
-        sort: 'popular',
-      });
-      if (results.length === 0) {
-        const titleWords = item.title
-          .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-          .split(/\s+/)
-          .slice(0, 4)
-          .join(' ');
-        if (titleWords) {
-          results = await podcastSearchProvider.search({
-            query: titleWords,
-            topic: 'trending',
-            sort: 'popular',
-          });
-        }
+      const res = await lookupRunner(item);
+      setLookupResult(res);
+      if (res.match) {
+        onMatchStateChanged?.();
       }
-      setPodcastMatches(results.slice(0, 4));
     } catch (err) {
-      setPodcastError(err instanceof Error ? err.message : 'Unable to search official podcasts.');
+      setPodcastError(err instanceof Error ? err.message : 'Unable to check official audio feeds.');
     } finally {
       setFindingPodcast(false);
+    }
+  }
+
+  async function handleDownloadMatchedAudio() {
+    if (!lookupResult?.match || downloading) return;
+    const controller = new AbortController();
+    downloadAbortRef.current = controller;
+    setDownloading(true);
+    setPodcastError(null);
+    let activeResult = lookupResult;
+    const initialCatalog = buildCatalogItemFromOfficialMatch(activeResult);
+    setDownloadProgress({
+      completedCount: 0,
+      totalCount: 1,
+      currentTitle: initialCatalog.title,
+      bytesLoaded: 0,
+      totalBytes: 0,
+    });
+    try {
+      let saved: Awaited<ReturnType<typeof downloadDiscoverItemOffline>>;
+      try {
+        saved = await offlineDownloader(initialCatalog, {
+          signal: controller.signal,
+          onProgress: (p) => setDownloadProgress(p),
+        });
+      } catch (firstErr) {
+        if (!isExpiredEnclosureStatusError(firstErr) || controller.signal.aborted) {
+          throw firstErr;
+        }
+        const refreshed = await resolveFreshOfficialMatch(activeResult, {
+          signal: controller.signal,
+        });
+        if (!refreshed.match) throw firstErr;
+        activeResult = refreshed;
+        setLookupResult(refreshed);
+        saved = await offlineDownloader(buildCatalogItemFromOfficialMatch(refreshed), {
+          signal: controller.signal,
+          onProgress: (p) => setDownloadProgress(p),
+        });
+      }
+      setSavedAudioItem(saved.item);
+      onMatchStateChanged?.();
+      const ch = saved.chapters[0];
+      if (ch && isLocalMediaSource(ch.source)) {
+        try {
+          const audioBlob = await readOpfsFile(ch.source.path, ch.mimeType || 'audio/mpeg');
+          if (audioBlob.size > 0) {
+            let coverBlob: Blob | null = null;
+            if (saved.item.coverSource && isLocalMediaSource(saved.item.coverSource)) {
+              coverBlob = await readOpfsFile(
+                saved.item.coverSource.path,
+                saved.item.coverMimeType || 'image/jpeg',
+              ).catch(() => null);
+            }
+            await exportTrackAndCoverToDownloads({
+              item: saved.item,
+              chapter: ch,
+              audioBlob,
+              coverBlob,
+            });
+          }
+        } catch {
+          // Offline Library save stays intact even if optional device export fails
+        }
+      }
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setPodcastError(err instanceof Error ? err.message : 'Download failed.');
+      }
+    } finally {
+      downloadAbortRef.current = null;
+      setDownloading(false);
+      setDownloadProgress(null);
     }
   }
 
@@ -252,11 +341,10 @@ function YouTubeModalBody({
             <h2 className="text-base font-bold text-text-primary sm:text-lg">{item.title}</h2>
             <p className="text-xs text-text-secondary">
               <span className="font-medium text-text-primary">{item.channelTitle}</span>
-              {item.publishedAt ? ` · ${item.publishedAt}` : ''} · Streams online only inside
-              official YouTube player
+              {item.publishedAt ? ` · ${item.publishedAt}` : ''}
             </p>
             {item.descriptionSnippet ? (
-              <p className="line-clamp-3 text-xs leading-relaxed text-text-secondary">
+              <p className="line-clamp-2 text-xs leading-relaxed text-text-secondary">
                 {item.descriptionSnippet}
               </p>
             ) : null}
@@ -333,56 +421,73 @@ function YouTubeModalBody({
             </p>
           ) : null}
 
-          {podcastMatches !== null ? (
-            <div className="space-y-2 rounded-xl border border-line bg-canvas p-3">
-              <p className="text-xs font-semibold text-text-primary">
-                Official Podcast Matches
-              </p>
-              {podcastMatches.length === 0 ? (
-                <p className="text-xs text-text-secondary">
-                  No official Apple Podcasts RSS show matched &ldquo;{cleanLookupTerm}&rdquo;.
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {podcastMatches.map((pod) => (
+          {lookupResult ? (
+            <div className="space-y-2.5 rounded-xl border border-line bg-canvas p-3">
+              {lookupResult.match ? (
+                <>
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-[11px] font-semibold text-emerald-500">
+                      Official audio · {Math.round(lookupResult.match.confidence * 100)}%
+                    </p>
+                    <p className="truncate text-xs font-semibold text-text-primary">
+                      {lookupResult.match.episodeTitle}
+                    </p>
+                    <p className="truncate text-[11px] text-text-secondary">
+                      {lookupResult.match.showTitle}
+                    </p>
+                  </div>
+
+                  {downloading ? (
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate text-text-secondary">
+                        Downloading {downloadProgress?.currentTitle ?? lookupResult.match.episodeTitle}…
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => downloadAbortRef.current?.abort()}
+                        className="rounded-full border border-warn-border bg-warn-bg px-3 py-1 font-semibold text-warn-text"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : savedAudioItem ? (
                     <button
-                      key={pod.id}
                       type="button"
                       onClick={() => {
-                        onOpenPodcastMatch?.(pod);
+                        onClose();
+                        onOpenSavedBook?.(savedAudioItem.id);
                       }}
-                      className="flex min-h-11 items-center gap-2.5 rounded-lg border border-line bg-surface p-2 text-left transition hover:bg-tint-strong"
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-emerald-500/50 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-500"
                     >
-                      {pod.coverUrl ? (
-                        <img
-                          src={pod.coverUrl}
-                          alt={pod.title}
-                          className="h-10 w-10 shrink-0 rounded-md object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-tint text-accent">
-                          <Podcast className="h-4 w-4" aria-hidden="true" />
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-text-primary">
-                          {pod.title}
-                        </p>
-                        <p className="truncate text-[11px] text-text-secondary">{pod.author}</p>
-                      </div>
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      <span>Offline Ready · Open in Library</span>
                     </button>
-                  ))}
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadMatchedAudio()}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Download Audio</span>
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div className="flex items-center gap-2 text-xs text-text-secondary">
+                  <Globe className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                  <span>Online Only — no official audio feed found.</span>
                 </div>
               )}
             </div>
           ) : null}
 
-          {/* Endless "More Like This" Recommendation Shelf */}
+          {/* Related Recommendations */}
           <div className="space-y-2 border-t border-line pt-3">
             <div className="flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
               <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
-                More Like This (Endless Discovery)
+                More Like This
               </h3>
             </div>
 

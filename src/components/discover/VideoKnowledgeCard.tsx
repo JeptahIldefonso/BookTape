@@ -1,6 +1,4 @@
 import {
-  BookmarkCheck,
-  BookmarkPlus,
   Headphones,
   Play,
   Radio,
@@ -13,7 +11,7 @@ interface VideoKnowledgeCardProps {
   viewLayout?: 'grid' | 'list';
   onPlayOnline: (item: VideoKnowledgeItem) => void;
   onFindOfficialAudio: (item: VideoKnowledgeItem) => void;
-  onToggleWatchLater: (item: VideoKnowledgeItem) => void;
+  onToggleWatchLater?: (item: VideoKnowledgeItem) => void;
 }
 
 export function VideoKnowledgeCard({
@@ -21,7 +19,6 @@ export function VideoKnowledgeCard({
   viewLayout = 'grid',
   onPlayOnline,
   onFindOfficialAudio,
-  onToggleWatchLater,
 }: VideoKnowledgeCardProps) {
   const hasMatch = Boolean(item.officialAudioMatch?.matched);
   const durationLabel =
@@ -51,7 +48,7 @@ export function VideoKnowledgeCard({
                 : 'bg-black/80 text-amber-200'
             }`}
           >
-            {hasMatch ? '🎧 Offline Audio Ready' : '▶ Online Only'}
+            {hasMatch ? '🎧 Offline Ready' : '▶ Online Only'}
           </span>
           <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/80 px-2 py-0.5 text-[10px] font-medium tabular-nums text-white">
             {durationLabel ? `${durationLabel} · ${kindLabel}` : kindLabel}
@@ -70,12 +67,11 @@ export function VideoKnowledgeCard({
           </button>
           <p className="truncate text-xs text-text-secondary">
             {item.channelTitle}
-            {item.publishedAt ? ` • ${item.publishedAt}` : ''} • Audio-Friendly{' '}
-            {item.audioFriendlyScore}%
+            {item.publishedAt ? ` · ${item.publishedAt}` : ''}
           </p>
           {item.officialAudioMatch?.matched && item.officialAudioMatch.showTitle ? (
             <p className="truncate text-[11px] font-medium text-emerald-500">
-              Matched feed: {item.officialAudioMatch.showTitle}
+              {item.officialAudioMatch.showTitle}
             </p>
           ) : null}
 
@@ -83,35 +79,19 @@ export function VideoKnowledgeCard({
             <button
               type="button"
               onClick={() => onFindOfficialAudio(item)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-canvas px-3 text-xs font-semibold text-text-primary transition hover:bg-tint-strong md:min-h-8"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line bg-canvas px-3 text-xs font-semibold text-text-primary transition hover:bg-tint-strong md:min-h-8"
             >
               <Headphones className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-              <span>{hasMatch ? 'Open Offline Match' : 'Find Official Audio'}</span>
+              <span>{hasMatch ? 'Download' : 'Find MP3'}</span>
             </button>
             <button
               type="button"
               onClick={() => onPlayOnline(item)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-canvas px-3 text-xs font-medium text-text-secondary transition hover:bg-tint-strong hover:text-text-primary md:min-h-8"
+              aria-label={`Play ${item.title} online`}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line bg-canvas px-3 text-xs font-medium text-text-secondary transition hover:bg-tint-strong hover:text-text-primary md:min-h-8"
             >
               <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Play Online</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onToggleWatchLater(item)}
-              aria-label={item.watchLater ? `Remove ${item.title} from Watch Later` : `Save ${item.title} to Watch Later`}
-              aria-pressed={Boolean(item.watchLater)}
-              className={`flex min-h-11 min-w-11 items-center justify-center rounded-full border transition md:min-h-8 md:min-w-8 ${
-                item.watchLater
-                  ? 'border-accent/50 bg-tint text-accent'
-                  : 'border-line bg-canvas text-text-secondary hover:bg-tint-strong hover:text-text-primary'
-              }`}
-            >
-              {item.watchLater ? (
-                <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
+              <span>Play</span>
             </button>
           </div>
         </div>
@@ -190,29 +170,6 @@ export function VideoKnowledgeCard({
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-canvas text-text-secondary transition hover:bg-tint-strong hover:text-text-primary md:h-8 md:w-8"
           >
             <Play className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onToggleWatchLater(item)}
-            aria-label={
-              item.watchLater
-                ? `Remove ${item.title} from Watch Later`
-                : `Save ${item.title} to Watch Later`
-            }
-            aria-pressed={Boolean(item.watchLater)}
-            title={item.watchLater ? 'Saved in Watch Later' : 'Save to Watch Later'}
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition md:h-8 md:w-8 ${
-              item.watchLater
-                ? 'border-accent/50 bg-tint text-accent'
-                : 'border-line bg-canvas text-text-secondary hover:bg-tint-strong hover:text-text-primary'
-            }`}
-          >
-            {item.watchLater ? (
-              <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
           </button>
         </div>
       </div>

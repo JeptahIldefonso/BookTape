@@ -633,6 +633,107 @@ export async function lookupOfficialAudio(
   return noMatchResult;
 }
 
+export function isExpiredEnclosureStatusError(err: unknown): boolean {
+  if (err && typeof err === 'object' && 'status' in err) {
+    const status = (err as { status?: unknown }).status;
+    if (status === 403 || status === 404 || status === 410) return true;
+  }
+  const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  return /\b(403|404|410)\b/.test(msg);
+}
+
+export async function resolveFreshOfficialMatch(
+  current: OfficialAudioLookupResult,
+  options: {
+    forceFullLookup?: boolean;
+    fetchJsonFn?: typeof remoteFetchJson;
+    fetchTextFn?: typeof remoteFetchText;
+    signal?: AbortSignal;
+  } = {},
+): Promise<OfficialAudioLookupResult> {
+  if (!current.match) return current;
+  const fetchTextFn = options.fetchTextFn ?? remoteFetchText;
+  const fetchJsonFn = options.fetchJsonFn ?? remoteFetchJson;
+  const m = current.match;
+
+  if (
+    !options.forceFullLookup &&
+    m.feedUrl &&
+    m.feedUrl !== m.enclosureUrl &&
+    !m.feedUrl.includes('archive.org/details/')
+  ) {
+    try {
+      const xml = await fetchTextFn(m.feedUrl, { skipCache: true, signal: options.signal });
+      const parsed = parsePodcastRssFeed(xml, current.video.channelTitle);
+      const targetTitle = normalizeMatchTitle(m.episodeTitle || current.video.title);
+      let bestEp = parsed.episodes.find(
+        (ep) => normalizeMatchTitle(ep.title) === targetTitle,
+      );
+      if (!bestEp) {
+        let topScore = 0;
+        for (const ep of parsed.episodes) {
+          const scored = scoreAudioCandidate(current.video, {
+            source: m.source,
+            showTitle: m.showTitle,
+            episodeTitle: ep.title,
+            creatorName: current.video.channelTitle,
+            feedUrl: m.feedUrl,
+            enclosureUrl: ep.streamUrl,
+            mimeType: ep.mimeType,
+            durationSec: ep.durationSec > 0 ? ep.durationSec : undefined,
+            coverUrl: m.coverUrl ?? null,
+          });
+          if (scored.accepted && scored.confidence > topScore) {
+            topScore = scored.confidence;
+            bestEp = ep;
+          }
+        }
+      }
+      if (bestEp?.streamUrl) {
+        const freshUrl = assertHttpsUrl(bestEp.streamUrl);
+        const refreshed: OfficialAudioLookupResult = {
+          ...current,
+          match: {
+            ...m,
+            enclosureUrl: freshUrl,
+            mimeType: bestEp.mimeType || m.mimeType,
+            coverUrl: m.coverUrl,
+            durationSec: bestEp.durationSec > 0 ? bestEp.durationSec : m.durationSec,
+          },
+        };
+        await saveOfficialAudioLookup(current.video.videoId, refreshed);
+        await updateVideoKnowledgeCacheMatch(current.video.videoId, {
+          matched: true,
+          confidence: refreshed.match?.confidence ?? m.confidence,
+          source: m.source,
+          feedUrl: m.feedUrl,
+          episodeTitle: m.episodeTitle,
+          enclosureUrl: freshUrl,
+          mimeType: refreshed.match?.mimeType,
+          showTitle: m.showTitle,
+          coverUrl: refreshed.match?.coverUrl,
+          attribution: m.attribution,
+          matchedAt: new Date().toISOString(),
+        });
+        return refreshed;
+      }
+    } catch (err) {
+      if (options.signal?.aborted) throw err;
+    }
+  }
+
+  try {
+    return await lookupOfficialAudio(current.video.videoId, {
+      forceRefresh: true,
+      fetchJsonFn,
+      fetchTextFn,
+      signal: options.signal,
+    });
+  } catch {
+    return current;
+  }
+}
+
 export async function markOfficialAudioNotAMatch(
   current: OfficialAudioLookupResult,
 ): Promise<OfficialAudioLookupResult> {
@@ -657,12 +758,15 @@ export function buildCatalogItemFromOfficialMatch(
   return {
     id: `official-match-${result.video.videoId}`,
     provider: m.source === 'archive' ? 'librivox' : 'podcast',
-    mode: 'podcasts',
-    title: m.episodeTitle || result.video.title,
+    mode: 'video_knowledge',
+    videoId: result.video.videoId,
+    title: result.video.title || m.episodeTitle || 'Video Knowledge Audio',
     author: result.video.channelTitle,
     narrator: m.attribution,
     year: new Date().getFullYear(),
-    description: `${m.attribution} · Official feed audio matched cleanly.`,
+    description: m.episodeTitle && m.episodeTitle !== result.video.title
+      ? `${m.attribution} · Episode: ${m.episodeTitle}`
+      : m.attribution,
     coverUrl: m.coverUrl ?? result.video.thumbnailUrl ?? null,
     totalDurationSec: m.durationSec ?? result.video.durationSec ?? 0,
     chapterCount: 1,

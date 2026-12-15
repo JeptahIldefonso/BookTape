@@ -69,7 +69,8 @@ export interface DiscoverChapter {
 export interface DiscoverCatalogItem {
   id: string;
   provider: Extract<CatalogProviderId, 'librivox' | 'podcast'>;
-  mode: 'audiobooks' | 'podcasts';
+  mode: 'audiobooks' | 'podcasts' | 'video_knowledge';
+  videoId?: string;
   title: string;
   author: string;
   narrator: string | null;

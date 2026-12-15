@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerChrome } from '../../src/components/player/PlayerChrome';
 import { PlayerProvider } from '../../src/components/player/PlayerProvider';
@@ -336,5 +336,42 @@ describe('PlayerProvider & PlayerChrome', () => {
         delete (navigator as unknown as Record<string, unknown>).mediaSession;
       }
     }
+  });
+
+  it('closes and resets playback cleanly via Close X button and mini-player swipe-down', () => {
+    usePlayerStore.setState({ expanded: false });
+    const { container } = render(
+      <PlayerProvider>
+        <PlayerChrome />
+      </PlayerProvider>,
+    );
+
+    const mediaEl = container.querySelector('video');
+    expect(mediaEl).not.toBeNull();
+    if (mediaEl) {
+      mediaEl.setAttribute('src', 'blob:mock/ch-1');
+    }
+
+    // Close X dismisses active player and clears source
+    const closeBtns = screen.getAllByRole('button', { name: 'Close player' });
+    fireEvent.click(closeBtns[0]!);
+    expect(usePlayerStore.getState().activeItem).toBeNull();
+    expect(usePlayerStore.getState().isPlaying).toBe(false);
+    expect(mediaEl?.getAttribute('src')).toBeNull();
+
+    // Restore mini-player inside act() and verify swipe-down >= 40px also dismisses
+    act(() => {
+      usePlayerStore.setState({
+        activeItem: sampleItem,
+        queue: sampleChapters,
+        activeChapterIndex: 0,
+        isPlaying: true,
+        expanded: false,
+      });
+    });
+    const miniPlayer = screen.getByTestId('mobile-mini-player');
+    fireEvent.touchStart(miniPlayer, { touches: [{ clientX: 120, clientY: 500 }] });
+    fireEvent.touchEnd(miniPlayer, { changedTouches: [{ clientX: 120, clientY: 560 }] });
+    expect(usePlayerStore.getState().activeItem).toBeNull();
   });
 });

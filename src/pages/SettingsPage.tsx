@@ -5,9 +5,12 @@ import {
   FolderSearch,
   HardDrive,
   KeyRound,
+  LayoutGrid,
+  List,
   Loader2,
   Palette,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -17,6 +20,12 @@ import {
   hasPodcastIndexConfig,
   savePodcastIndexConfig,
 } from '../lib/discover/official-audio-lookup';
+import type { VideoKnowledgeSortId } from '../lib/discover/types';
+import {
+  getVideoKnowledgePrefs,
+  saveVideoKnowledgePrefs,
+  VIDEO_KNOWLEDGE_SORT_OPTIONS,
+} from '../lib/discover/video-knowledge-prefs';
 import { getSavedYouTubeApiKey, saveYouTubeApiKey } from '../lib/discover/youtube-api';
 import {
   hasNativeAndroidMediaBridge,
@@ -60,6 +69,7 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
   const [piSecretInput, setPiSecretInput] = useState(() => getSavedPodcastIndexConfig().apiSecret);
   const [hasPiConfig, setHasPiConfig] = useState(() => hasPodcastIndexConfig());
   const [piSavedNotice, setPiSavedNotice] = useState<string | null>(null);
+  const [vkPrefs, setVkPrefs] = useState(() => getVideoKnowledgePrefs());
   const hasNativeBridge = hasNativeAndroidMediaBridge();
 
   async function runNativeScanner(runner: () => Promise<NativeScanResult>) {
@@ -140,6 +150,77 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
             </div>
           </div>
           <ThemeToggle />
+        </div>
+      </div>
+
+      {/* Video Knowledge Feed Display Preferences */}
+      <div className="rounded-2xl border border-line bg-surface p-3.5">
+        <div className="flex items-start gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-tint text-accent">
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-2">
+            <div>
+              <h2 className="text-sm font-semibold leading-snug text-text-primary">
+                Video Knowledge Feed
+              </h2>
+              <p className="text-[11px] leading-snug text-text-secondary">
+                Choose default sorting and card layout for Video Knowledge.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Sort Video Knowledge"
+                value={vkPrefs.sort}
+                onChange={(e) => {
+                  const next = saveVideoKnowledgePrefs({
+                    sort: e.target.value as VideoKnowledgeSortId,
+                  });
+                  setVkPrefs(next);
+                }}
+                className="min-h-9 min-w-0 flex-1 rounded-full border border-line bg-canvas px-3 text-xs font-medium text-text-primary focus:border-accent focus:outline-none"
+              >
+                {VIDEO_KNOWLEDGE_SORT_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+
+              <div
+                role="group"
+                aria-label="Video Knowledge layout"
+                className="flex items-center rounded-full border border-line bg-canvas p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-label="Grid view"
+                  aria-pressed={vkPrefs.layout === 'grid'}
+                  onClick={() => setVkPrefs(saveVideoKnowledgePrefs({ layout: 'grid' }))}
+                  className={`flex min-h-8 min-w-8 items-center justify-center rounded-full transition ${
+                    vkPrefs.layout === 'grid'
+                      ? 'bg-accent text-on-accent'
+                      : 'text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="List view"
+                  aria-pressed={vkPrefs.layout === 'list'}
+                  onClick={() => setVkPrefs(saveVideoKnowledgePrefs({ layout: 'list' }))}
+                  className={`flex min-h-8 min-w-8 items-center justify-center rounded-full transition ${
+                    vkPrefs.layout === 'list'
+                      ? 'bg-accent text-on-accent'
+                      : 'text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  <List className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 

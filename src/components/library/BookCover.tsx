@@ -1,4 +1,4 @@
-import { BookOpen, Film, Mic, Music } from 'lucide-react';
+import { BookOpen, Film, Lightbulb, Mic, Music } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { readOpfsFile } from '../../lib/storage/opfs-client';
 import { isLocalMediaSource, type MediaCategory, type MediaSourceRef } from '../../types/media';
@@ -53,6 +53,7 @@ const GENRE_META: Record<MediaCategory, { label: string; Icon: typeof BookOpen; 
   music: { label: 'Music', Icon: Music, defaultIndex: 1 },
   podcast_audio: { label: 'Podcast', Icon: Mic, defaultIndex: 3 },
   podcast_video: { label: 'Video', Icon: Film, defaultIndex: 5 },
+  video_knowledge: { label: 'Knowledge', Icon: Lightbulb, defaultIndex: 4 },
 };
 
 function hashSeed(input: string): number {

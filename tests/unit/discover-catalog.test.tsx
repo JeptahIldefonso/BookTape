@@ -15,6 +15,7 @@ import {
   lookupOfficialAudio,
   markOfficialAudioNotAMatch,
   normalizeMatchTitle,
+  resolveFreshOfficialMatch,
   scoreAudioCandidate,
 } from '../../src/lib/discover/official-audio-lookup';
 import {
@@ -80,7 +81,9 @@ import {
   saveProgress,
 } from '../../src/lib/storage/db';
 import { listWatchLater } from '../../src/lib/storage/discover-db';
+import { DiscoverPage } from '../../src/pages/DiscoverPage';
 import { HomePage } from '../../src/pages/HomePage';
+import { LibraryPage } from '../../src/pages/LibraryPage';
 import { SettingsPage } from '../../src/pages/SettingsPage';
 import { useLibraryStore } from '../../src/stores/library-store';
 import type { LibraryItem, TrackChapter } from '../../src/types/media';
@@ -1215,8 +1218,10 @@ describe('Online Discover & Download', () => {
     expect(screen.queryByText(/Atom RSS · Keyless Mode/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Trending Knowledge/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Long-form 20m+' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sort Video Knowledge' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'List view' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add URL' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Import Local ZIP / Audio' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Import Local ZIP / Audio' })).toHaveLength(1);
     expect(screen.getByRole('tab', { name: 'Discovery' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Downloaded' })).toBeInTheDocument();
     await waitFor(() =>
@@ -1360,7 +1365,7 @@ describe('Online Discover & Download', () => {
     // Zero auto-download before user tap
     expect(writtenFiles).toHaveLength(0);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download for Offline' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download Audio' }));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /Offline Ready · Open in Library/i })).toBeInTheDocument(),
     );
@@ -1370,6 +1375,8 @@ describe('Online Discover & Download', () => {
       (i) => i.fingerprint === buildCatalogItemFromOfficialMatch(lookupResult).fingerprintHint,
     );
     expect(matchedSaved).toBeTruthy();
+    expect(matchedSaved?.mediaCategory).toBe('video_knowledge');
+    expect(matchedSaved?.videoId).toBe('dQw4w9WgXcQ');
     expect(matchedSaved?.narrator).toContain('Matched from official feed:');
 
     cleanup();
@@ -1407,8 +1414,14 @@ describe('Online Discover & Download', () => {
 
     cleanup();
 
-    // 6. Optional Podcast Index settings config defaults keyless & saves cleanly
+    // 6. Optional Podcast Index + Video Knowledge Feed prefs in Settings persist cleanly
     render(<SettingsPage />);
+    fireEvent.change(screen.getByLabelText('Sort Video Knowledge'), {
+      target: { value: 'newest' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'List view' }));
+    expect(window.localStorage.getItem('booktape:vk:sort')).toBe('newest');
+    expect(window.localStorage.getItem('booktape:vk:layout')).toBe('list');
     expect(screen.getByText('Keyless iTunes + Archive.org Default')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Podcast Index API Key'), {
       target: { value: 'pi-key-1' },
@@ -1419,5 +1432,186 @@ describe('Online Discover & Download', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save Credentials' }));
     expect(screen.getByText('Podcast Index Enabled')).toBeInTheDocument();
     expect(getSavedPodcastIndexConfig()).toEqual({ apiKey: 'pi-key-1', apiSecret: 'pi-secret-2' });
+  });
+
+  it('lists downloaded Video Knowledge MP3s in Library, unifies YouTubeEmbedModal Find Official MP3, avoids duplicate Import button, and refreshes expired HTTP 410 enclosures', async () => {
+    // 1. Library -> Video Knowledge shows downloaded official audio items
+    const vkItem: LibraryItem = {
+      id: 'vk-saved-1',
+      sourceType: 'local_import',
+      provider: 'podcast',
+      mediaCategory: 'video_knowledge',
+      title: 'Stoicism Explained',
+      author: 'Modern Ideas',
+      narrator: 'Matched from official feed: Modern Ideas Podcast',
+      year: 2026,
+      description: '',
+      coverSource: null,
+      coverMimeType: null,
+      totalDurationSec: 900,
+      chapterCount: 1,
+      fingerprint: 'discover:official-match:dQw4w9WgXcQ',
+      videoId: 'dQw4w9WgXcQ',
+      completionState: 'not_started',
+      createdAt: 100,
+      updatedAt: 100,
+    };
+    await saveItemWithChapters(vkItem, [
+      {
+        id: 'vk-ch-1',
+        itemId: 'vk-saved-1',
+        chapterNumber: 1,
+        title: 'Stoicism Explained',
+        durationSec: 900,
+        fileSizeBytes: 2048,
+        mimeType: 'audio/mpeg',
+        source: { kind: 'local', path: 'books/vk-saved-1/ch1.mp3', mimeType: 'audio/mpeg' },
+        hasVideo: false,
+        startTimeSec: null,
+        endTimeSec: null,
+        transferState: 'verified',
+        updatedAt: 100,
+      },
+    ]);
+    await useLibraryStore.getState().loadLibrary();
+
+    render(
+      <LibraryPage
+        onOpenBook={vi.fn()}
+        onOpenDiscover={vi.fn()}
+        onOpenImport={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Video Knowledge' }));
+    expect(screen.getByText('Stoicism Explained')).toBeInTheDocument();
+    cleanup();
+
+    // 2. DiscoverPage on video_knowledge renders only ONE Import Local ZIP / Audio button
+    render(
+      <DiscoverPage
+        category="video_knowledge"
+        onOpenBook={vi.fn()}
+        onOpenImport={vi.fn()}
+        onlineOverride
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Import Local ZIP / Audio' })).toHaveLength(1),
+    );
+    cleanup();
+
+    // 3. YouTubeEmbedModal Find Official MP3 invokes unified lookupRunner (match -> Download Audio, no match -> Online Only)
+    const sampleVid = {
+      id: 'yt-vid-1A_CAkYt3GY',
+      videoId: '1A_CAkYt3GY',
+      title: 'What is Philosophy?',
+      channelId: 'UCX6b17PVsYBQ0ip5gyeme-Q',
+      channelTitle: 'CrashCourse',
+      publishedAt: '2016-02-08',
+      descriptionSnippet: 'Philosophy intro.',
+      thumbnailUrl: 'https://i.ytimg.com/vi/1A_CAkYt3GY/hqdefault.jpg',
+      embedUrl: buildOfficialYouTubeEmbedUrl('1A_CAkYt3GY'),
+      embeddable: true,
+      topics: ['philosophy_mindset'],
+      audioFriendlyScore: 85,
+      shelves: [],
+      source: 'seed' as const,
+      onlineOnly: true,
+    };
+
+    render(
+      <YouTubeEmbedModal
+        item={sampleVid}
+        onClose={vi.fn()}
+        lookupRunner={() =>
+          Promise.resolve({
+            video: sampleVid,
+            match: {
+              confidence: 0.91,
+              source: 'itunes',
+              showTitle: 'CrashCourse Audio',
+              episodeTitle: 'What is Philosophy?',
+              feedUrl: 'https://feeds.example.com/crashcourse.xml',
+              enclosureUrl: 'https://cdn.example.com/fresh.mp3',
+              mimeType: 'audio/mpeg',
+              durationSec: 600,
+              attribution: 'Matched from official feed: CrashCourse Audio',
+            },
+            onlineOnly: false,
+            deepLinks: {
+              youtubePremium: 'https://www.youtube.com/watch?v=1A_CAkYt3GY',
+              youtubeMusic: 'https://music.youtube.com/watch?v=1A_CAkYt3GY',
+            },
+          })
+        }
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Find Official MP3' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Download Audio' })).toBeInTheDocument(),
+    );
+    cleanup();
+
+    render(
+      <YouTubeEmbedModal
+        item={sampleVid}
+        onClose={vi.fn()}
+        lookupRunner={() =>
+          Promise.resolve({
+            video: sampleVid,
+            match: null,
+            onlineOnly: true,
+            deepLinks: {
+              youtubePremium: 'https://www.youtube.com/watch?v=1A_CAkYt3GY',
+              youtubeMusic: 'https://music.youtube.com/watch?v=1A_CAkYt3GY',
+            },
+          })
+        }
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Find Official MP3' }));
+    await waitFor(() =>
+      expect(screen.getByText(/Online Only — no official audio feed found/i)).toBeInTheDocument(),
+    );
+    cleanup();
+
+    // 4. resolveFreshOfficialMatch re-fetches live RSS enclosure to replace expired HTTP 410 link
+    const refreshed = await resolveFreshOfficialMatch(
+      {
+        video: sampleVid,
+        match: {
+          confidence: 0.9,
+          source: 'itunes',
+          showTitle: 'CrashCourse Audio',
+          episodeTitle: 'What is Philosophy?',
+          feedUrl: 'https://feeds.example.com/crashcourse.xml',
+          enclosureUrl: 'https://cdn.example.com/expired-410.mp3',
+          mimeType: 'audio/mpeg',
+          attribution: 'Matched from official feed: CrashCourse Audio',
+        },
+        onlineOnly: false,
+        deepLinks: {
+          youtubePremium: 'https://www.youtube.com/watch?v=1A_CAkYt3GY',
+          youtubeMusic: 'https://music.youtube.com/watch?v=1A_CAkYt3GY',
+        },
+      },
+      {
+        fetchTextFn: vi.fn((_url: string, opts?: { skipCache?: boolean }) => {
+          expect(opts?.skipCache).toBe(true);
+          return Promise.resolve(`<?xml version="1.0" encoding="UTF-8"?>
+          <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+            <channel>
+              <title>CrashCourse Audio</title>
+              <item>
+                <title>What is Philosophy?</title>
+                <itunes:duration>10:00</itunes:duration>
+                <enclosure url="https://cdn.example.com/fresh-signed-new.mp3" type="audio/mpeg" length="12000" />
+              </item>
+            </channel>
+          </rss>`);
+        }),
+      },
+    );
+    expect(refreshed.match?.enclosureUrl).toBe('https://cdn.example.com/fresh-signed-new.mp3');
   });
 });

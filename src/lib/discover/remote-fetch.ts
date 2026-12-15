@@ -488,7 +488,10 @@ export async function remoteDownloadBlob(
     });
 
     if (!result.ok || !result.filePath) {
-      throw new RemoteFetchError('HTTP_ERROR', result.error || 'Native download failed.');
+      const msg = result.error || 'Native download failed.';
+      const statusMatch = /\bHTTP\s+(\d{3})\b/i.exec(msg);
+      const status = statusMatch?.[1] ? Number.parseInt(statusMatch[1], 10) : undefined;
+      throw new RemoteFetchError('HTTP_ERROR', msg, status);
     }
 
     const filePath = result.filePath;

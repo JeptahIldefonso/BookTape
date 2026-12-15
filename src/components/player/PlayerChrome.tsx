@@ -13,6 +13,7 @@ import {
   SkipForward,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatTimestamp } from '../../lib/library/filters';
@@ -142,6 +143,9 @@ export function PlayerChrome() {
   const toggleMuteState = usePlayerStore((s) => s.toggleMuteState);
 
   const [showChapters, setShowChapters] = useState(false);
+  const [miniDragY, setMiniDragY] = useState(0);
+  const miniTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const sheetTouchStartYRef = useRef<number | null>(null);
 
   const chapter = queue[activeIndex];
   if (!activeItem || !chapter) return null;
@@ -150,9 +154,36 @@ export function PlayerChrome() {
     <>
       {!expanded ? (
         <>
-          {/* Mobile Sticky Mini-Player (Zero heavy GPU blur lag, crisp 24/7 legibility) */}
-          <div className="fixed inset-x-2 bottom-[calc(4.15rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-xl border border-line bg-surface/95 shadow-lg sm:inset-x-3 md:hidden">
-        <div className="flex items-center gap-2.5 px-2.5 py-1.5">
+          {/* Mobile Sticky Mini-Player (Swipe down or tap X to dismiss/stop) */}
+          <div
+            data-testid="mobile-mini-player"
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              if (t) miniTouchStartRef.current = { x: t.clientX, y: t.clientY };
+            }}
+            onTouchMove={(e) => {
+              const start = miniTouchStartRef.current;
+              const t = e.touches[0];
+              if (!start || !t) return;
+              const dy = t.clientY - start.y;
+              if (dy > 0) setMiniDragY(Math.min(72, dy));
+            }}
+            onTouchEnd={(e) => {
+              const start = miniTouchStartRef.current;
+              miniTouchStartRef.current = null;
+              setMiniDragY(0);
+              const t = e.changedTouches[0];
+              if (!start || !t) return;
+              const dy = t.clientY - start.y;
+              const dx = Math.abs(t.clientX - start.x);
+              if (dy >= 40 || (dx >= 72 && Math.abs(dy) < 30)) {
+                actions?.stopAndClear();
+              }
+            }}
+            style={miniDragY > 0 ? { transform: `translateY(${miniDragY}px)` } : undefined}
+            className="fixed inset-x-2 bottom-[calc(4.15rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-xl border border-line bg-surface/95 shadow-lg transition-transform sm:inset-x-3 md:hidden"
+          >
+        <div className="flex items-center gap-1.5 px-2.5 py-1.5">
           <button
             type="button"
             onClick={() => setExpanded(true)}
@@ -190,6 +221,15 @@ export function PlayerChrome() {
             ) : (
               <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() => actions?.stopAndClear()}
+            aria-label="Close player"
+            title="Close player"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
         <TransientMiniProgress />
@@ -358,6 +398,15 @@ export function PlayerChrome() {
           >
             <Maximize2 className="h-4 w-4" aria-hidden="true" />
           </button>
+          <button
+            type="button"
+            onClick={() => actions?.stopAndClear()}
+            aria-label="Close player"
+            title="Close player"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-text-secondary hover:bg-tint hover:text-text-primary"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
       </footer>
         </>
@@ -371,7 +420,21 @@ export function PlayerChrome() {
           aria-label="Now Playing"
           className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-canvas px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-5"
         >
-          <div className="mx-auto flex w-full max-w-xl items-center justify-between">
+          <div
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              if (t) sheetTouchStartYRef.current = t.clientY;
+            }}
+            onTouchEnd={(e) => {
+              const startY = sheetTouchStartYRef.current;
+              sheetTouchStartYRef.current = null;
+              const t = e.changedTouches[0];
+              if (startY !== null && t && t.clientY - startY >= 64) {
+                setExpanded(false);
+              }
+            }}
+            className="mx-auto flex w-full max-w-xl items-center justify-between gap-1"
+          >
             <button
               type="button"
               onClick={() => setExpanded(false)}
@@ -380,17 +443,28 @@ export function PlayerChrome() {
             >
               <ChevronDown className="h-6 w-6" aria-hidden="true" />
             </button>
-            <span className="truncate text-xs font-semibold uppercase tracking-wider text-text-secondary">
+            <span className="min-w-0 flex-1 truncate text-center text-xs font-semibold uppercase tracking-wider text-text-secondary">
               {activeItem.title}
             </span>
-            <button
-              type="button"
-              onClick={() => setShowChapters((s) => !s)}
-              aria-label="Toggle chapter list"
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary"
-            >
-              <ListMusic className="h-5 w-5" aria-hidden="true" />
-            </button>
+            <div className="flex items-center">
+              <button
+                type="button"
+                onClick={() => setShowChapters((s) => !s)}
+                aria-label="Toggle chapter list"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary"
+              >
+                <ListMusic className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => actions?.stopAndClear()}
+                aria-label="Close player"
+                title="Close player"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-secondary hover:bg-tint-strong hover:text-text-primary"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           <div className="mx-auto mt-3 flex w-full max-w-xl flex-1 flex-col items-center gap-3.5">

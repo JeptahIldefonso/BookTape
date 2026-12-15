@@ -36,6 +36,9 @@ function resolveChapterExtension(url: string, mimeType: string): string {
 }
 
 function resolveDiscoverCategory(item: DiscoverCatalogItem, chapters: DiscoverChapter[]): MediaCategory {
+  if (item.mode === 'video_knowledge' || item.fingerprintHint.startsWith('discover:official-match:')) {
+    return 'video_knowledge';
+  }
   if (item.mode === 'audiobooks') return 'audiobook';
   return chapters.some((c) => c.hasVideo) ? 'podcast_video' : 'podcast_audio';
 }
@@ -267,6 +270,7 @@ export async function downloadDiscoverItemOffline(
       totalDurationSec,
       chapterCount: savedChapters.length,
       fingerprint,
+      ...(item.videoId ? { videoId: item.videoId } : {}),
       completionState: 'not_started',
       createdAt: now,
       updatedAt: now,

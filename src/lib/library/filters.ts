@@ -201,7 +201,12 @@ export function filterLibraryItems(
 
   const filtered = items.filter((item) => {
     if (filter.category === 'video_knowledge') {
-      return false;
+      if (
+        item.mediaCategory !== 'video_knowledge' &&
+        !item.fingerprint.startsWith('discover:official-match:')
+      ) {
+        return false;
+      }
     }
     if (filter.category === 'music' && item.mediaCategory !== 'music') {
       return false;

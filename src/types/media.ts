@@ -2,7 +2,12 @@ export type BookSourceType = 'local_import' | 'remote_catalog';
 
 export type CatalogProviderId = 'local' | 'librivox' | 'podcast';
 
-export type MediaCategory = 'audiobook' | 'music' | 'podcast_audio' | 'podcast_video';
+export type MediaCategory =
+  | 'audiobook'
+  | 'music'
+  | 'podcast_audio'
+  | 'podcast_video'
+  | 'video_knowledge';
 
 export type CompletionState = 'not_started' | 'in_progress' | 'completed';
 
@@ -31,6 +36,7 @@ export interface LibraryItem {
   totalDurationSec: number;
   chapterCount: number;
   fingerprint: string;
+  videoId?: string;
   completionState: CompletionState;
   createdAt: number;
   updatedAt: number;

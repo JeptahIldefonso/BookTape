@@ -60,6 +60,7 @@ function categoryBadgeLabel(category: MediaCategory): string {
   if (category === 'music') return 'Music';
   if (category === 'podcast_audio') return 'Podcast';
   if (category === 'podcast_video') return 'Video';
+  if (category === 'video_knowledge') return 'Video Knowledge';
   return 'Audiobook';
 }
 
@@ -801,6 +802,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                           <option value="music">Music / Album</option>
                           <option value="podcast_audio">Audio Podcast</option>
                           <option value="podcast_video">Video Podcast</option>
+                          <option value="video_knowledge">Video Knowledge</option>
                         </select>
                       </label>
                     </div>

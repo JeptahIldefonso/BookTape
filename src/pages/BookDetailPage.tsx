@@ -124,6 +124,7 @@ export function BookDetailPage({
               <option value="music">Music</option>
               <option value="podcast_audio">Audio Podcast</option>
               <option value="podcast_video">Video Podcast</option>
+              <option value="video_knowledge">Video Knowledge</option>
             </select>
             <h1 className="text-2xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
               {item.title}

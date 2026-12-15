@@ -1,7 +1,5 @@
 import {
   CheckCircle2,
-  LayoutGrid,
-  List,
   Loader2,
   Plus,
   Search,
@@ -52,13 +50,15 @@ import {
   VIDEO_KNOWLEDGE_PAGE_SIZE,
 } from '../../lib/discover/video-knowledge-feed';
 import {
+  getVideoKnowledgePrefs,
+  VK_PREFS_EVENT,
+  type VideoKnowledgeDisplayPrefs,
+} from '../../lib/discover/video-knowledge-prefs';
+import {
   filterAndSortVideoKnowledge,
   recordVideoAffinity,
 } from '../../lib/discover/video-knowledge-ranker';
-import {
-  toggleWatchLater,
-  type FollowedPodcastRecord,
-} from '../../lib/storage/discover-db';
+import { type FollowedPodcastRecord } from '../../lib/storage/discover-db';
 import { formatDurationHuman, type CategoryFilter } from '../../lib/library/filters';
 import type { LibraryItem } from '../../types/media';
 import { GenreCoverFallback } from '../library/BookCover';
@@ -150,16 +150,6 @@ function pushContinueWatchingId(videoId: string): string[] {
   return next;
 }
 
-const VIDEO_KNOWLEDGE_SORTS: ReadonlyArray<{
-  id: VideoKnowledgeSortId;
-  label: string;
-}> = [
-  { id: 'recommended', label: 'Recommended (Algorithm)' },
-  { id: 'newest', label: 'Newest' },
-  { id: 'longest', label: 'Longest' },
-  { id: 'most_audio_friendly', label: 'Most Audio-Friendly' },
-];
-
 export function DiscoverSection({
   activeCategory,
   online,
@@ -201,9 +191,38 @@ export function DiscoverSection({
   const [vkSegment, setVkSegment] = useState<'discovery' | 'downloaded'>(() =>
     online ? 'discovery' : 'downloaded',
   );
-  const [videoSort, setVideoSort] = useState<VideoKnowledgeSortId>('recommended');
-  const [videoLayout, setVideoLayout] = useState<'grid' | 'list'>('grid');
+  const [videoSort, setVideoSort] = useState<VideoKnowledgeSortId>(
+    () => getVideoKnowledgePrefs().sort,
+  );
+  const [videoLayout, setVideoLayout] = useState<'grid' | 'list'>(
+    () => getVideoKnowledgePrefs().layout,
+  );
   const [visibleVideoCount, setVisibleVideoCount] = useState(VIDEO_KNOWLEDGE_PAGE_SIZE);
+
+  useEffect(() => {
+    const syncPrefs = () => {
+      const next = getVideoKnowledgePrefs();
+      setVideoSort(next.sort);
+      setVideoLayout(next.layout);
+    };
+    const onCustom = (e: Event) => {
+      const detail = (e as CustomEvent<VideoKnowledgeDisplayPrefs>).detail;
+      if (detail) {
+        setVideoSort(detail.sort);
+        setVideoLayout(detail.layout);
+      } else {
+        syncPrefs();
+      }
+    };
+    window.addEventListener(VK_PREFS_EVENT, onCustom);
+    window.addEventListener('storage', syncPrefs);
+    window.addEventListener('focus', syncPrefs);
+    return () => {
+      window.removeEventListener(VK_PREFS_EVENT, onCustom);
+      window.removeEventListener('storage', syncPrefs);
+      window.removeEventListener('focus', syncPrefs);
+    };
+  }, []);
   const [videoChannels, setVideoChannels] = useState<VideoChannelFeed[]>(() =>
     loadSavedVideoChannels(),
   );
@@ -544,27 +563,6 @@ export function DiscoverSection({
       void recordVideoAffinity({ channelId: record.channelId });
     }
     setKnowledgeNonce((n) => n + 1);
-  }
-
-  async function handleToggleWatchLaterVideo(vid: VideoKnowledgeItem) {
-    const saved = await toggleWatchLater(vid);
-    if (saved) {
-      void recordVideoAffinity({ topics: vid.topics, channelId: vid.channelId });
-    }
-    setKnowledgeState((prev) => {
-      if (!prev) return prev;
-      const nextWatchLaterIds = new Set(prev.watchLaterIds);
-      if (saved) nextWatchLaterIds.add(vid.videoId);
-      else nextWatchLaterIds.delete(vid.videoId);
-      const nextItems = prev.items.map((it) =>
-        it.videoId === vid.videoId ? { ...it, watchLater: saved } : it,
-      );
-      return {
-        ...prev,
-        items: nextItems,
-        watchLaterIds: nextWatchLaterIds,
-      };
-    });
   }
 
   const handleOpenVideoOnline = useCallback((vid: VideoKnowledgeItem) => {
@@ -1111,50 +1109,6 @@ export function DiscoverSection({
                 Downloaded
               </button>
             </div>
-
-            <div className="flex items-center gap-2">
-              <select
-                aria-label="Sort Video Knowledge"
-                value={videoSort}
-                onChange={(e) => setVideoSort(e.target.value as VideoKnowledgeSortId)}
-                className="min-h-10 rounded-full border border-line bg-surface px-3 text-xs font-medium text-text-primary focus:border-accent focus:outline-none md:min-h-8"
-              >
-                {VIDEO_KNOWLEDGE_SORTS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-
-              <div role="group" aria-label="View layout" className="flex items-center rounded-full border border-line bg-surface p-0.5">
-                <button
-                  type="button"
-                  aria-label="Grid view"
-                  aria-pressed={videoLayout === 'grid'}
-                  onClick={() => setVideoLayout('grid')}
-                  className={`flex min-h-10 min-w-10 items-center justify-center rounded-full transition md:min-h-7 md:min-w-7 ${
-                    videoLayout === 'grid'
-                      ? 'bg-accent text-on-accent'
-                      : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="List view"
-                  aria-pressed={videoLayout === 'list'}
-                  onClick={() => setVideoLayout('list')}
-                  className={`flex min-h-10 min-w-10 items-center justify-center rounded-full transition md:min-h-7 md:min-w-7 ${
-                    videoLayout === 'list'
-                      ? 'bg-accent text-on-accent'
-                      : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  <List className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
           </div>
 
           <p className="text-[11px] text-text-secondary/65">
@@ -1226,7 +1180,6 @@ export function DiscoverSection({
                               onFindOfficialAudio={(v) =>
                                 setLookupTarget({ videoId: v.videoId, item: v })
                               }
-                              onToggleWatchLater={(v) => void handleToggleWatchLaterVideo(v)}
                             />
                           </div>
                         ))}
@@ -1252,7 +1205,6 @@ export function DiscoverSection({
                               onFindOfficialAudio={(v) =>
                                 setLookupTarget({ videoId: v.videoId, item: v })
                               }
-                              onToggleWatchLater={(v) => void handleToggleWatchLaterVideo(v)}
                             />
                           </div>
                         ))}
@@ -1284,7 +1236,6 @@ export function DiscoverSection({
                         onFindOfficialAudio={(v) =>
                           setLookupTarget({ videoId: v.videoId, item: v })
                         }
-                        onToggleWatchLater={(v) => void handleToggleWatchLaterVideo(v)}
                       />
                     ))}
                   </div>
@@ -1299,7 +1250,6 @@ export function DiscoverSection({
                         onFindOfficialAudio={(v) =>
                           setLookupTarget({ videoId: v.videoId, item: v })
                         }
-                        onToggleWatchLater={(v) => void handleToggleWatchLaterVideo(v)}
                       />
                     ))}
                   </div>
@@ -1352,10 +1302,8 @@ export function DiscoverSection({
         item={selectedVideo}
         onClose={() => setSelectedVideo(null)}
         onSelectVideo={(next) => setSelectedVideo(next)}
-        onOpenPodcastMatch={(pod) => {
-          setSelectedVideo(null);
-          setSelectedItem(pod);
-        }}
+        onOpenSavedBook={onOpenSavedBook}
+        onMatchStateChanged={() => setKnowledgeNonce((n) => n + 1)}
       />
 
       <OfficialAudioLookupModal
