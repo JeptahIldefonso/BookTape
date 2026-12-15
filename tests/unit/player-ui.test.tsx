@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerChrome } from '../../src/components/player/PlayerChrome';
 import { PlayerProvider } from '../../src/components/player/PlayerProvider';
+import * as sourceResolver from '../../src/lib/player/source-resolver';
 import { usePlayerStore } from '../../src/stores/player-store';
 import type { LibraryItem, TrackChapter } from '../../src/types/media';
 
@@ -120,7 +121,7 @@ describe('PlayerProvider & PlayerChrome', () => {
     expect(screen.getAllByTestId('player-elapsed-time')[0]).toHaveTextContent('02:05');
   });
 
-  it('syncs Web MediaSession handlers/position/playbackState and Native Android lock-screen bridge', () => {
+  it('syncs Web MediaSession metadata, handlers, and guarded positionState when native bridge is absent', () => {
     const handlers = new Map<string, (...args: unknown[]) => void>();
     const setPositionState = vi.fn();
     const originalMediaSession = Object.getOwnPropertyDescriptor(navigator, 'mediaSession');
@@ -160,20 +161,6 @@ describe('PlayerProvider & PlayerChrome', () => {
       configurable: true,
       value: mockSession,
     });
-
-    const updateMediaPlaybackState = vi.fn();
-    const clearMediaNotification = vi.fn();
-    const win = window as Window & {
-      BookTapeNative?: {
-        updateMediaPlaybackState?: (payloadJson: string) => void;
-        clearMediaNotification?: () => void;
-      };
-      __onBookTapeNativeMediaAction?: (payloadJson: string) => void;
-    };
-    win.BookTapeNative = {
-      updateMediaPlaybackState,
-      clearMediaNotification,
-    };
 
     try {
       const { container } = render(
@@ -223,33 +210,126 @@ describe('PlayerProvider & PlayerChrome', () => {
       handlers.get('pause')?.();
       expect(pauseSpy).not.toHaveBeenCalled();
 
-      expect(updateMediaPlaybackState).toHaveBeenCalled();
-      const lastPayload = JSON.parse(
-        String(updateMediaPlaybackState.mock.calls.at(-1)?.[0] ?? '{}'),
-      ) as Record<string, unknown>;
-      expect(lastPayload).toMatchObject({
-        isPlaying: true,
-        title: 'A Scandal in Bohemia',
-        artist: 'Arthur Conan Doyle',
-        album: 'Sherlock Holmes',
-        durationMs: 300000,
+      usePlayerStore.getState().actions?.stopAndClear();
+      expect(mockSession.playbackState).toBe('none');
+      expect(mockSession.metadata).toBeNull();
+      expect(handlers.size).toBe(0);
+    } finally {
+      vi.stubGlobal('MediaMetadata', originalMediaMetadata);
+      if (originalMediaSession) {
+        Object.defineProperty(navigator, 'mediaSession', originalMediaSession);
+      } else {
+        delete (navigator as unknown as Record<string, unknown>).mediaSession;
+      }
+    }
+  });
+
+  it('hard-swaps audio source on Next/Prev, prevents Web MediaSession double-firing in APK, and clears stale audio on 404', async () => {
+    const handlers = new Map<string, (...args: unknown[]) => void>();
+    const originalMediaSession = Object.getOwnPropertyDescriptor(navigator, 'mediaSession');
+    Object.defineProperty(navigator, 'mediaSession', {
+      configurable: true,
+      value: {
+        metadata: null,
+        playbackState: 'none',
+        setActionHandler: vi.fn((action: string, cb: ((...args: unknown[]) => void) | null) => {
+          if (cb) handlers.set(action, cb);
+          else handlers.delete(action);
+        }),
+        setPositionState: vi.fn(),
+      },
+    });
+
+    const updateMediaPlaybackState = vi.fn();
+    const clearMediaNotification = vi.fn();
+    const win = window as Window & {
+      BookTapeNative?: {
+        updateMediaPlaybackState?: (payloadJson: string) => void;
+        clearMediaNotification?: () => void;
+      };
+      __onBookTapeNativeMediaAction?: (payloadJson: string) => void;
+    };
+    win.BookTapeNative = {
+      updateMediaPlaybackState,
+      clearMediaNotification,
+    };
+
+    const resolveSpy = vi
+      .spyOn(sourceResolver, 'resolveChapterMediaSource')
+      .mockImplementation((ch) => {
+        if (ch.id === 'ch-missing') {
+          return Promise.reject(new Error('File unavailable offline.'));
+        }
+        return Promise.resolve({
+          url: `blob:mock/${ch.id}`,
+          revoke: vi.fn(),
+        });
       });
 
-      // OS Lock-screen seek command updates player position seamlessly
+    try {
+      const { container } = render(
+        <PlayerProvider>
+          <PlayerChrome />
+        </PlayerProvider>,
+      );
+
+      const mediaEl = container.querySelector('video')!;
+      vi.spyOn(mediaEl, 'play').mockResolvedValue(undefined);
+      Object.defineProperty(mediaEl, 'duration', { configurable: true, value: 300 });
+      Object.defineProperty(mediaEl, 'paused', { configurable: true, value: false });
+      mediaEl.currentTime = 2;
+
+      // Play track 1 explicitly
+      await usePlayerStore.getState().actions?.playBook(sampleItem, sampleChapters, sampleChapters[0], 0);
+      await waitFor(() => {
+        expect(mediaEl.getAttribute('src')).toBe('blob:mock/ch-1');
+      });
+      // Native APK bridge clears Web MediaSession handlers so Bluetooth/lock screen never double-fires
+      expect(handlers.size).toBe(0);
+
+      // Lock-screen NEXT switches audio src AND notification metadata together
+      win.__onBookTapeNativeMediaAction?.(JSON.stringify({ action: 'next' }));
+      await waitFor(() => {
+        expect(usePlayerStore.getState().activeChapterIndex).toBe(1);
+        expect(mediaEl.getAttribute('src')).toBe('blob:mock/ch-2');
+      });
+      const nextPayload = JSON.parse(
+        String(updateMediaPlaybackState.mock.calls.at(-1)?.[0] ?? '{}'),
+      ) as Record<string, unknown>;
+      expect(nextPayload).toMatchObject({
+        isPlaying: true,
+        title: 'The Red-Headed League',
+      });
+
+      // Lock-screen PREV switches back to Track 1 cleanly
+      win.__onBookTapeNativeMediaAction?.(JSON.stringify({ action: 'prev' }));
+      await waitFor(() => {
+        expect(usePlayerStore.getState().activeChapterIndex).toBe(0);
+        expect(mediaEl.getAttribute('src')).toBe('blob:mock/ch-1');
+      });
+
+      // Lock-screen seek updates position cleanly
       win.__onBookTapeNativeMediaAction?.(
         JSON.stringify({ action: 'seekto', seekPositionMs: 90000 }),
       );
       expect(usePlayerStore.getState().currentTimeSec).toBe(90);
 
-      usePlayerStore.getState().actions?.stopAndClear();
-      expect(mockSession.playbackState).toBe('none');
-      expect(mockSession.metadata).toBeNull();
-      expect(handlers.size).toBe(0);
-      expect(clearMediaNotification).toHaveBeenCalledTimes(1);
+      // Missing chapter (404) halts old src immediately and shows inline error instead of playing old track
+      const brokenCh: TrackChapter = {
+        ...sampleChapters[1]!,
+        id: 'ch-missing',
+        title: 'Missing Chapter',
+        source: { kind: 'opfs', path: 'books/b-play-1/missing.mp3' },
+      };
+      await usePlayerStore.getState().actions?.playBook(sampleItem, [sampleChapters[0]!, brokenCh], brokenCh, 0);
+      await waitFor(() => {
+        expect(mediaEl.getAttribute('src')).toBeNull();
+        expect(usePlayerStore.getState().errorMessage).toBe('File unavailable offline.');
+      });
     } finally {
+      resolveSpy.mockRestore();
       delete win.BookTapeNative;
       delete win.__onBookTapeNativeMediaAction;
-      vi.stubGlobal('MediaMetadata', originalMediaMetadata);
       if (originalMediaSession) {
         Object.defineProperty(navigator, 'mediaSession', originalMediaSession);
       } else {

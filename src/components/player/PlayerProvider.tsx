@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import {
   clearNativePlaybackNotification,
+  hasNativePlaybackNotificationBridge,
   subscribeNativeMediaActions,
   syncNativePlaybackNotification,
 } from '../../lib/player/native-media-session';
@@ -298,17 +299,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (!media || !chapter) return;
 
       const seq = ++loadSeqRef.current;
+      // Step 1: immediately halt previous audio before any async file resolution
+      media.pause();
+
       const item = resolveItemForChapter(chapter, fallbackItem) ?? fallbackItem;
       const sourceKey = getSourceKey(chapter);
-
       const targetTimeSec = resumeSec ?? chapter.startTimeSec ?? 0;
       const initialRelSec = Math.max(0, targetTimeSec - (chapter.startTimeSec ?? 0));
-      usePlayerStore.getState().setActiveTrackState(item, queue, index);
-      usePlayerStore.getState().setTimeFromElement(initialRelSec, chapter.durationSec);
-      lastObservedTimeRef.current = targetTimeSec;
 
-      // Fast path: consecutive virtual .m4b chapters sharing the same OPFS file avoid reloading media
-      if (currentSourceRef.current?.sourceKey === sourceKey && media.src) {
+      // Fast path: consecutive virtual .m4b chapters sharing the same OPFS file
+      if (
+        chapter.endTimeSec !== null &&
+        currentSourceRef.current?.sourceKey === sourceKey &&
+        media.src
+      ) {
+        usePlayerStore.getState().setActiveTrackState(item, queue, index);
+        usePlayerStore.getState().setTimeFromElement(initialRelSec, chapter.durationSec);
+        lastObservedTimeRef.current = targetTimeSec;
         const target = resumeSec ?? chapter.startTimeSec ?? 0;
         manualSeekInFlightRef.current = true;
         media.currentTime = target;
@@ -316,18 +323,32 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (autoPlay && media.paused) {
           try {
             await media.play();
-            syncOsMediaState(true);
+            if (loadSeqRef.current === seq) {
+              syncOsMediaState(true);
+            }
           } catch (err) {
-            usePlayerStore
-              .getState()
-              .setError(err instanceof Error ? err.message : 'Unable to start playback.');
+            if (loadSeqRef.current === seq) {
+              usePlayerStore
+                .getState()
+                .setError(err instanceof Error ? err.message : 'Unable to start playback.');
+            }
           }
         }
-        void preloadNextChapter(queue, index);
+        if (loadSeqRef.current === seq) {
+          void preloadNextChapter(queue, index);
+        }
         return;
       }
 
+      // Step 2: hard-clear DOM media element before resolving new source so old audio never lingers
+      const prevSource = currentSourceRef.current;
+      currentSourceRef.current = null;
+      media.removeAttribute('src');
+      media.load();
+      usePlayerStore.getState().setPlayingState(false);
       usePlayerStore.getState().setBufferingState(true);
+
+      // Step 3: resolve / rehydrate fresh playable URL
       let resolved: ResolvedMediaSource;
       try {
         if (nextPreloadedRef.current?.sourceKey === sourceKey) {
@@ -337,28 +358,38 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           resolved = await resolveChapterMediaSource(chapter);
         }
       } catch (err) {
+        prevSource?.resolved.revoke();
         if (loadSeqRef.current === seq) {
           usePlayerStore.getState().setBufferingState(false);
+          usePlayerStore.getState().setPlayingState(false);
           usePlayerStore
             .getState()
-            .setError(err instanceof Error ? err.message : 'Unable to open offline chapter file.');
+            .setError(
+              err instanceof Error && err.message ? err.message : 'File unavailable offline.',
+            );
+          clearWebMediaSession();
+          clearNativePlaybackNotification();
         }
         return;
       }
 
       if (loadSeqRef.current !== seq) {
         resolved.revoke();
+        prevSource?.resolved.revoke();
         return;
       }
 
-      const prev = currentSourceRef.current;
+      // Step 4: commit UI track metadata + attach verified audio source atomically, then revoke previous Blob URL
       currentSourceRef.current = { sourceKey, resolved };
       pendingResumeSecRef.current = resumeSec ?? chapter.startTimeSec ?? 0;
+      lastObservedTimeRef.current = targetTimeSec;
+      usePlayerStore.getState().setActiveTrackState(item, queue, index);
+      usePlayerStore.getState().setTimeFromElement(initialRelSec, chapter.durationSec);
 
       media.src = resolved.url;
       media.load();
       media.playbackRate = usePlayerStore.getState().playbackRate;
-      prev?.resolved.revoke();
+      prevSource?.resolved.revoke();
 
       if (autoPlay) {
         try {
@@ -368,6 +399,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           }
         } catch (err) {
           if (loadSeqRef.current === seq) {
+            usePlayerStore.getState().setPlayingState(false);
             usePlayerStore
               .getState()
               .setError(err instanceof Error ? err.message : 'Unable to start playback.');
@@ -375,9 +407,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      void preloadNextChapter(queue, index);
+      if (loadSeqRef.current === seq) {
+        void preloadNextChapter(queue, index);
+      }
     },
-    [preloadNextChapter, resolveItemForChapter, syncOsMediaState],
+    [clearWebMediaSession, preloadNextChapter, resolveItemForChapter, syncOsMediaState],
   );
 
   const advanceToNextChapter = useCallback(
@@ -385,12 +419,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       markCompleted = true,
       pauseFirst = false,
       pauseForSleep = false,
+      forceAdvance = false,
     }: {
       markCompleted?: boolean;
       pauseFirst?: boolean;
       pauseForSleep?: boolean;
+      forceAdvance?: boolean;
     } = {}) => {
-      if (advancingRef.current) return;
+      if (advancingRef.current && !forceAdvance) return;
       advancingRef.current = true;
 
       try {
@@ -441,10 +477,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             nextIdx = stepped.nextIndex;
             nextShuffleSession = stepped.session;
           }
+        } else if (state.activeChapterIndex >= state.queue.length - 1) {
+          const shouldWrapMusic =
+            state.queue.length > 1 &&
+            (forceAdvance || currentItem?.mediaCategory === 'music');
+          nextIdx = shouldWrapMusic ? 0 : null;
         }
 
         const nextChapter = nextIdx !== null ? state.queue[nextIdx] : undefined;
-        if (nextChapter && nextIdx !== null && state.autoNext) {
+        if (nextChapter && nextIdx !== null && (forceAdvance || state.autoNext)) {
           if (state.shuffle && nextShuffleSession) {
             usePlayerStore.getState().setShuffleSession(nextShuffleSession);
           }
@@ -465,14 +506,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const stepToPreviousTrack = useCallback(async () => {
     const s = usePlayerStore.getState();
-    let prevIdx: number | null = s.activeChapterIndex - 1;
+    if (s.queue.length === 0) return;
+
+    let prevIdx: number | null = s.activeChapterIndex > 0 ? s.activeChapterIndex - 1 : 0;
     let nextSession = s.shuffleSession;
 
     if (s.shuffle && s.shuffleSession && s.queue.length > 1) {
       const back = stepBackShuffle(s.shuffleSession);
-      if (!back) return;
-      prevIdx = back.prevIndex;
-      nextSession = back.session;
+      if (back) {
+        prevIdx = back.prevIndex;
+        nextSession = back.session;
+      }
+    } else if (s.activeChapterIndex <= 0) {
+      prevIdx =
+        s.queue.length > 1 && s.activeItem?.mediaCategory === 'music'
+          ? s.queue.length - 1
+          : 0;
     }
 
     const prevCh = prevIdx !== null ? s.queue[prevIdx] : undefined;
@@ -494,6 +543,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!chapter || !media) return;
     const item = resolveItemForChapter(chapter, state.activeItem);
     if (!item) return;
+
+    // On Capacitor Android APK, BookTapeMediaService owns MediaSessionCompat to avoid double-firing Next/Prev
+    if (hasNativePlaybackNotificationBridge()) {
+      clearWebMediaSession();
+      if (syncState) {
+        syncOsMediaState();
+      }
+      return;
+    }
 
     if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       const artwork: MediaImage[] = coverUrlRef.current
@@ -568,19 +626,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         seekRelative(details.seekOffset && details.seekOffset > 0 ? details.seekOffset : 30),
       );
       setHandler('previoustrack', () => {
-        const bounds = getChapterBounds(chapter, media.duration);
-        if (media.currentTime - bounds.offset > 5) {
-          manualSeekInFlightRef.current = true;
-          lastObservedTimeRef.current = bounds.offset;
-          media.currentTime = bounds.offset;
-          usePlayerStore.getState().setTimeFromElement(0, bounds.span);
-          syncOsMediaState();
-          return;
-        }
-        void stepToPreviousTrack();
+        void usePlayerStore.getState().actions?.prevChapter();
       });
       setHandler('nexttrack', () => {
-        void advanceToNextChapter({ markCompleted: false });
+        void usePlayerStore.getState().actions?.nextChapter();
       });
       setHandler('seekto', (details) => {
         if (details.seekTime !== undefined) {
@@ -600,10 +649,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       syncOsMediaState();
     }
   }, [
-    advanceToNextChapter,
     clearWebMediaSession,
     resolveItemForChapter,
-    stepToPreviousTrack,
     syncOsMediaState,
   ]);
 
@@ -677,7 +724,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           usePlayerStore.getState().setShuffle(false);
           shuffleActive = false;
         }
-        if (shuffleActive && chapters.length === 1 && item.mediaCategory === 'music') {
+        if (chapters.length === 1 && item.mediaCategory === 'music') {
           const allSongs = collectAllMusicQueue(chapters[0]);
           if (allSongs.length > 1) {
             playQueue = allSongs;
@@ -689,13 +736,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (startChapter) {
           const found = playQueue.findIndex((c) => c.id === startChapter.id);
           targetIndex = found >= 0 ? found : 0;
-          if (targetResume === null) {
+          if (targetResume === null && item.mediaCategory !== 'music') {
             targetResume =
               saved && saved.chapterId === startChapter.id
                 ? saved.positionSec
                 : startChapter.startTimeSec;
           }
-        } else if (saved) {
+        } else if (saved && item.mediaCategory !== 'music') {
           const found = playQueue.findIndex((c) => c.id === saved.chapterId);
           targetIndex = found >= 0 ? found : 0;
           if (targetResume === null) targetResume = saved.positionSec;
@@ -816,7 +863,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           ? Math.max(0, media.currentTime - bounds.offset)
           : state.currentTimeSec;
         const nearlyFinished = bounds.span > 0 && relPos / bounds.span >= 0.9;
-        await advanceToNextChapter({ markCompleted: nearlyFinished });
+        await advanceToNextChapter({ markCompleted: nearlyFinished, forceAdvance: true });
       },
 
       prevChapter: async () => {
@@ -830,6 +877,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           lastObservedTimeRef.current = bounds.offset;
           media.currentTime = bounds.offset;
           state.setTimeFromElement(0, bounds.span);
+          syncOsMediaState();
           return;
         }
         await stepToPreviousTrack();
@@ -918,7 +966,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       } else if (action === 'pause') {
         if (media && !media.paused) {
-          media.pause();
+          void actions?.togglePlayPause();
         }
       } else if (action === 'next') {
         void actions?.nextChapter();

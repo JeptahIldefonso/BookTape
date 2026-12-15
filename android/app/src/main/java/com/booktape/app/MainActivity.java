@@ -40,6 +40,9 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -295,6 +298,177 @@ public class MainActivity extends BridgeActivity {
             if (getBridge() != null && getBridge().getWebView() != null) {
                 getBridge().getWebView().evaluateJavascript(js, null);
             }
+        });
+    }
+
+    private File ensureDeviceMediaCacheDir() {
+        File dir = new File(getFilesDir(), "booktape_media_cache");
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    private static String inferExtensionFromNameOrMime(String fileName, String mimeType) {
+        if (fileName != null) {
+            String ext = getExtensionLower(fileName);
+            if (!ext.isEmpty() && MEDIA_EXTENSIONS.containsKey(ext)) {
+                return ext;
+            }
+        }
+        if (mimeType != null) {
+            String lower = mimeType.toLowerCase(Locale.ROOT);
+            if (lower.contains("flac")) return ".flac";
+            if (lower.contains("wav")) return ".wav";
+            if (lower.contains("aac")) return ".aac";
+            if (lower.contains("mp4") || lower.contains("m4a")) return ".m4a";
+            if (lower.contains("ogg") || lower.contains("opus")) return ".ogg";
+            if (lower.contains("webm")) return ".webm";
+        }
+        return ".mp3";
+    }
+
+    private static String shortHashHex(String input) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(input.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 8 && i < digest.length; i++) {
+                sb.append(String.format(Locale.ROOT, "%02x", digest[i] & 0xff));
+            }
+            return sb.toString();
+        } catch (Exception err) {
+            return String.valueOf(Math.abs(input.hashCode()));
+        }
+    }
+
+    private void trimDeviceMediaCache(File cacheDir, File keepFile) {
+        File[] files = cacheDir.listFiles();
+        if (files == null || files.length <= 16) return;
+        Arrays.sort(files, Comparator.comparingLong(File::lastModified));
+        long total = 0;
+        for (File f : files) total += f.length();
+        int remaining = files.length;
+        for (File f : files) {
+            if (remaining <= 16 && total <= 220L * 1024 * 1024) break;
+            if (f.equals(keepFile) || f.getName().endsWith(".part")) continue;
+            long len = f.length();
+            if (f.delete()) {
+                total -= len;
+                remaining -= 1;
+            }
+        }
+    }
+
+    private void executeMaterializeDeviceMedia(
+        String requestId,
+        String rawUrlOrUri,
+        String suggestedFileName
+    ) {
+        httpExecutor.execute(() -> {
+            JSONObject payload = new JSONObject();
+            try {
+                payload.put("requestId", requestId);
+                if (rawUrlOrUri == null || rawUrlOrUri.trim().isEmpty()) {
+                    throw new IllegalArgumentException("File unavailable offline.");
+                }
+                String trimmed = rawUrlOrUri.trim();
+
+                if (trimmed.contains("/_capacitor_file_/")) {
+                    int idx = trimmed.indexOf("/_capacitor_file_/");
+                    String localPath = Uri.decode(trimmed.substring(idx + "/_capacitor_file_".length()));
+                    File file = new File(localPath);
+                    if (file.exists() && file.canRead() && file.length() > 0) {
+                        payload.put("ok", true);
+                        payload.put("filePath", file.getAbsolutePath());
+                        payload.put("mimeType", MEDIA_EXTENSIONS.getOrDefault(getExtensionLower(file.getName()), "audio/mpeg"));
+                        emitWindowJsonCallback("__onBookTapeDeviceMediaResolved", payload);
+                        return;
+                    }
+                }
+
+                String contentUriStr = null;
+                if (trimmed.startsWith("content://")) {
+                    contentUriStr = trimmed;
+                } else if (trimmed.contains("/_capacitor_content_/")) {
+                    int idx = trimmed.indexOf("/_capacitor_content_/");
+                    String rem = trimmed.substring(idx + "/_capacitor_content_".length());
+                    if (rem.startsWith("content%3A") || rem.startsWith("content%253A")) {
+                        rem = Uri.decode(rem);
+                        if (rem.startsWith("content%3A")) {
+                            rem = Uri.decode(rem);
+                        }
+                    }
+                    contentUriStr = rem.startsWith("content://")
+                        ? rem
+                        : "content://" + rem.replaceFirst("^/+", "");
+                }
+
+                if (contentUriStr == null) {
+                    throw new IllegalArgumentException("File unavailable offline.");
+                }
+
+                Uri uri = Uri.parse(contentUriStr);
+                ContentResolver resolver = getContentResolver();
+                String mimeType = resolver.getType(uri);
+                if (mimeType == null || mimeType.trim().isEmpty()) {
+                    mimeType = "audio/mpeg";
+                }
+                String ext = inferExtensionFromNameOrMime(suggestedFileName, mimeType);
+                File cacheDir = ensureDeviceMediaCacheDir();
+                File targetFile = new File(cacheDir, "dev_" + shortHashHex(contentUriStr) + ext);
+                if (targetFile.exists() && targetFile.length() > 0) {
+                    //noinspection ResultOfMethodCallIgnored
+                    targetFile.setLastModified(System.currentTimeMillis());
+                    payload.put("ok", true);
+                    payload.put("filePath", targetFile.getAbsolutePath());
+                    payload.put("mimeType", mimeType);
+                    emitWindowJsonCallback("__onBookTapeDeviceMediaResolved", payload);
+                    return;
+                }
+
+                File partFile = new File(cacheDir, targetFile.getName() + ".part");
+                try (
+                    InputStream in = resolver.openInputStream(uri);
+                    FileOutputStream out = new FileOutputStream(partFile)
+                ) {
+                    if (in == null) {
+                        throw new IllegalStateException("File unavailable offline.");
+                    }
+                    byte[] buf = new byte[32768];
+                    int read;
+                    while ((read = in.read(buf)) != -1) {
+                        out.write(buf, 0, read);
+                    }
+                    out.flush();
+                }
+
+                if (!partFile.renameTo(targetFile)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    partFile.delete();
+                    throw new IllegalStateException("File unavailable offline.");
+                }
+                trimDeviceMediaCache(cacheDir, targetFile);
+
+                payload.put("ok", true);
+                payload.put("filePath", targetFile.getAbsolutePath());
+                payload.put("mimeType", mimeType);
+            } catch (Exception err) {
+                try {
+                    payload.put("requestId", requestId);
+                    payload.put("ok", false);
+                    payload.put(
+                        "error",
+                        err.getMessage() != null && !err.getMessage().isEmpty()
+                            ? err.getMessage()
+                            : "File unavailable offline."
+                    );
+                } catch (Exception ignored) {
+                    // Ignore JSON error
+                }
+            }
+            emitWindowJsonCallback("__onBookTapeDeviceMediaResolved", payload);
         });
     }
 
@@ -1043,6 +1217,15 @@ public class MainActivity extends BridgeActivity {
                     // Ignore stop failure
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void materializeDeviceMedia(
+            final String requestId,
+            final String urlOrUri,
+            final String fileName
+        ) {
+            executeMaterializeDeviceMedia(requestId, urlOrUri, fileName);
         }
     }
 }

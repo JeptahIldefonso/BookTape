@@ -95,6 +95,74 @@ describe('native Android scanner & Capacitor media playback', () => {
     expect(revokeObjectUrl).toHaveBeenCalledWith('blob:test/audio/flac/4');
   });
 
+  it('recovers via BookTapeNative.materializeDeviceMedia when _capacitor_content_ returns 404', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/_capacitor_content_/')) {
+        return Promise.resolve(new Response(null, { status: 404 }));
+      }
+      return Promise.resolve(
+        new Response(new Uint8Array([9, 8, 7, 6]), {
+          status: 200,
+          headers: { 'Content-Type': 'audio/mpeg' },
+        }),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const win = window as Window & {
+      BookTapeNative?: {
+        materializeDeviceMedia?: (reqId: string, urlOrUri: string, fileName: string) => void;
+      };
+      __onBookTapeDeviceMediaResolved?: (json: string) => void;
+    };
+    win.BookTapeNative = {
+      materializeDeviceMedia: vi.fn((reqId: string) => {
+        setTimeout(() => {
+          win.__onBookTapeDeviceMediaResolved?.(
+            JSON.stringify({
+              requestId: reqId,
+              ok: true,
+              filePath: '/data/user/0/com.booktape.app/files/booktape_media_cache/dev_1234.mp3',
+              mimeType: 'audio/mpeg',
+            }),
+          );
+        }, 0);
+      }),
+    };
+
+    const createObjectUrl = vi.fn((blob: Blob) => `blob:recovered/${blob.type}/${blob.size}`);
+    const chapter: TrackChapter = {
+      id: 'ch-native-404',
+      itemId: 'item-native-1',
+      chapterNumber: 1,
+      title: 'Previous Track',
+      durationSec: 180,
+      fileSizeBytes: 4_000_000,
+      mimeType: 'audio/mpeg',
+      source: {
+        kind: 'remote',
+        url: 'https://localhost/_capacitor_content_/media/external/audio/media/99',
+      },
+      hasVideo: false,
+      startTimeSec: null,
+      endTimeSec: null,
+      transferState: 'verified',
+      updatedAt: Date.now(),
+    };
+
+    try {
+      const resolved = await resolveChapterMediaSource(chapter, {
+        createObjectUrl,
+        revokeObjectUrl: vi.fn(),
+      });
+      expect(win.BookTapeNative.materializeDeviceMedia).toHaveBeenCalled();
+      expect(resolved.url).toBe('blob:recovered/audio/mpeg/4');
+    } finally {
+      delete win.__onBookTapeDeviceMediaResolved;
+    }
+  });
+
   it('imports 205 scanned songs independently, keeps .zip books separate, and deduplicates re-scans', async () => {
     const entries: NativeScannedEntry[] = Array.from({ length: 205 }, (_, idx) => ({
       uri: `content://media/external/audio/media/${idx + 1}`,
