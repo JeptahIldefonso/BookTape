@@ -1,6 +1,8 @@
 package com.booktape.app;
 
 import android.Manifest;
+import android.app.PendingIntent;
+import android.app.RecoverableSecurityException;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
@@ -23,6 +25,7 @@ import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
@@ -41,10 +44,12 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -96,9 +101,13 @@ public class MainActivity extends BridgeActivity {
     private ActivityResultLauncher<Intent> folderPickerLauncher;
     private ActivityResultLauncher<String> audioPermissionLauncher;
     private ActivityResultLauncher<String> notificationPermissionLauncher;
+    private ActivityResultLauncher<IntentSenderRequest> deleteMediaLauncher;
+    private ActivityResultLauncher<String> deleteWritePermissionLauncher;
     private String pendingAudioScope = "all";
     private boolean askedNotificationPermission = false;
     private String pendingNotificationPayloadJson = null;
+    private String pendingDeleteRequestId = null;
+    private final List<Uri> pendingLegacyDeleteUris = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -175,6 +184,47 @@ public class MainActivity extends BridgeActivity {
                 if (Boolean.TRUE.equals(granted) && queued != null) {
                     startOrUpdateMediaService(queued);
                 }
+            }
+        );
+
+        deleteMediaLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartIntentSenderForResult(),
+            result -> {
+                String reqId = pendingDeleteRequestId;
+                pendingDeleteRequestId = null;
+                pendingLegacyDeleteUris.clear();
+                if (reqId == null) return;
+                if (result.getResultCode() == RESULT_OK) {
+                    emitDeleteResult(reqId, true, false, null);
+                } else {
+                    emitDeleteResult(
+                        reqId,
+                        false,
+                        true,
+                        "Permission to delete this file from phone storage was denied."
+                    );
+                }
+            }
+        );
+
+        deleteWritePermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(),
+            granted -> {
+                String reqId = pendingDeleteRequestId;
+                List<Uri> uris = new ArrayList<>(pendingLegacyDeleteUris);
+                pendingDeleteRequestId = null;
+                pendingLegacyDeleteUris.clear();
+                if (reqId == null) return;
+                if (!Boolean.TRUE.equals(granted)) {
+                    emitDeleteResult(
+                        reqId,
+                        false,
+                        true,
+                        "Storage write permission denied. Allow storage access to delete this file."
+                    );
+                    return;
+                }
+                executeDeleteUrisDirect(reqId, uris);
             }
         );
 
@@ -288,6 +338,207 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {
             // Ignore serialization failure during teardown
         }
+    }
+
+    private void emitDeleteResult(String requestId, boolean ok, boolean cancelled, String message) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("requestId", requestId);
+            payload.put("ok", ok);
+            payload.put("cancelled", cancelled);
+            if (message != null) {
+                payload.put("message", message);
+            }
+            emitWindowJsonCallback("__onBookTapeNativeDelete", payload);
+        } catch (Exception ignored) {
+            // Ignore serialization failure during teardown
+        }
+    }
+
+    private static String extractRawContentUriOrNull(String rawUrlOrUri) {
+        if (rawUrlOrUri == null) return null;
+        String trimmed = rawUrlOrUri.trim();
+        if (trimmed.startsWith("content://")) {
+            return trimmed;
+        }
+        if (trimmed.contains("/_capacitor_content_/")) {
+            int idx = trimmed.indexOf("/_capacitor_content_/");
+            String rem = trimmed.substring(idx + "/_capacitor_content_".length());
+            if (rem.startsWith("content%3A") || rem.startsWith("content%253A")) {
+                rem = Uri.decode(rem);
+                if (rem.startsWith("content%3A")) {
+                    rem = Uri.decode(rem);
+                }
+            }
+            return rem.startsWith("content://")
+                ? rem
+                : "content://" + rem.replaceFirst("^/+", "");
+        }
+        return null;
+    }
+
+    private void executeDeleteDeviceMedia(String requestId, String urisJson) {
+        httpExecutor.execute(() -> {
+            try {
+                JSONArray arr = new JSONArray(urisJson == null ? "[]" : urisJson);
+                List<Uri> mediaStoreUris = new ArrayList<>();
+                List<Uri> documentUris = new ArrayList<>();
+                List<File> appFiles = new ArrayList<>();
+
+                for (int i = 0; i < arr.length(); i++) {
+                    String raw = arr.optString(i, "").trim();
+                    if (raw.isEmpty()) continue;
+
+                    if (raw.contains("/_capacitor_file_/")) {
+                        int idx = raw.indexOf("/_capacitor_file_/");
+                        String localPath = Uri.decode(raw.substring(idx + "/_capacitor_file_".length()));
+                        appFiles.add(new File(localPath));
+                        continue;
+                    }
+                    if (raw.startsWith("/")) {
+                        appFiles.add(new File(raw));
+                        continue;
+                    }
+
+                    String contentStr = extractRawContentUriOrNull(raw);
+                    if (contentStr == null) continue;
+                    Uri parsed = Uri.parse(contentStr);
+                    if (DocumentsContract.isDocumentUri(this, parsed)) {
+                        documentUris.add(parsed);
+                    } else {
+                        mediaStoreUris.add(parsed);
+                    }
+                }
+
+                for (File f : appFiles) {
+                    if (f.exists() && !f.delete()) {
+                        emitDeleteResult(
+                            requestId,
+                            false,
+                            false,
+                            "Unable to delete local audio file from phone storage."
+                        );
+                        return;
+                    }
+                }
+
+                ContentResolver resolver = getContentResolver();
+                for (Uri docUri : documentUris) {
+                    try {
+                        boolean deleted = DocumentsContract.deleteDocument(resolver, docUri);
+                        if (!deleted) {
+                            emitDeleteResult(
+                                requestId,
+                                false,
+                                false,
+                                "Android scoped storage blocked deleting this folder file. Delete it in your Files app."
+                            );
+                            return;
+                        }
+                    } catch (SecurityException secErr) {
+                        emitDeleteResult(
+                            requestId,
+                            false,
+                            false,
+                            "Android scoped storage blocked deleting this folder file. Grant write access or remove it in Files."
+                        );
+                        return;
+                    }
+                }
+
+                if (mediaStoreUris.isEmpty()) {
+                    emitDeleteResult(requestId, true, false, null);
+                    return;
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    PendingIntent pi = MediaStore.createDeleteRequest(resolver, mediaStoreUris);
+                    runOnUiThread(() -> {
+                        pendingDeleteRequestId = requestId;
+                        pendingLegacyDeleteUris.clear();
+                        pendingLegacyDeleteUris.addAll(mediaStoreUris);
+                        deleteMediaLauncher.launch(
+                            new IntentSenderRequest.Builder(pi.getIntentSender()).build()
+                        );
+                    });
+                    return;
+                }
+
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    if (
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        runOnUiThread(() -> {
+                            pendingDeleteRequestId = requestId;
+                            pendingLegacyDeleteUris.clear();
+                            pendingLegacyDeleteUris.addAll(mediaStoreUris);
+                            deleteWritePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+                        });
+                        return;
+                    }
+                }
+
+                executeDeleteUrisDirect(requestId, mediaStoreUris);
+            } catch (Exception err) {
+                emitDeleteResult(
+                    requestId,
+                    false,
+                    false,
+                    err.getMessage() != null
+                        ? err.getMessage()
+                        : "Unable to delete audio file from phone storage."
+                );
+            }
+        });
+    }
+
+    private void executeDeleteUrisDirect(String requestId, List<Uri> mediaStoreUris) {
+        httpExecutor.execute(() -> {
+            ContentResolver resolver = getContentResolver();
+            for (int idx = 0; idx < mediaStoreUris.size(); idx++) {
+                Uri uri = mediaStoreUris.get(idx);
+                try {
+                    int rows = resolver.delete(uri, null, null);
+                    if (rows <= 0) {
+                        emitDeleteResult(
+                            requestId,
+                            false,
+                            false,
+                            "Phone storage did not allow deleting this file."
+                        );
+                        return;
+                    }
+                } catch (SecurityException sec) {
+                    if (
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                        sec instanceof RecoverableSecurityException
+                    ) {
+                        RecoverableSecurityException rse = (RecoverableSecurityException) sec;
+                        List<Uri> remaining = new ArrayList<>(mediaStoreUris.subList(idx, mediaStoreUris.size()));
+                        runOnUiThread(() -> {
+                            pendingDeleteRequestId = requestId;
+                            pendingLegacyDeleteUris.clear();
+                            pendingLegacyDeleteUris.addAll(remaining);
+                            deleteMediaLauncher.launch(
+                                new IntentSenderRequest.Builder(
+                                    rse.getUserAction().getActionIntent().getIntentSender()
+                                ).build()
+                            );
+                        });
+                        return;
+                    }
+                    emitDeleteResult(
+                        requestId,
+                        false,
+                        false,
+                        "Storage permission required to delete this audio file."
+                    );
+                    return;
+                }
+            }
+            emitDeleteResult(requestId, true, false, null);
+        });
     }
 
     private void emitWindowJsonCallback(String globalFnName, JSONObject payload) {
@@ -936,6 +1187,8 @@ public class MainActivity extends BridgeActivity {
                     }
 
                     String scope = folderScope == null ? "all" : folderScope.toLowerCase(Locale.ROOT);
+                    Set<Long> seenMediaIds = new HashSet<>();
+                    Set<String> seenFileKeys = new HashSet<>();
                     while (cursor.moveToNext()) {
                         long id = cursor.getLong(0);
                         String displayName = cursor.getString(1);
@@ -950,6 +1203,9 @@ public class MainActivity extends BridgeActivity {
                         String relOrDataPath = cursor.getString(10);
 
                         if (displayName == null) continue;
+                        if (!seenMediaIds.add(id)) continue;
+                        String fileKey = displayName.trim().toLowerCase(Locale.ROOT) + ":" + sizeBytes;
+                        if (!seenFileKeys.add(fileKey)) continue;
                         String lowerPath = relOrDataPath == null
                             ? ""
                             : relOrDataPath.replace('\\', '/').toLowerCase(Locale.ROOT);
@@ -1227,6 +1483,16 @@ public class MainActivity extends BridgeActivity {
             final String fileName
         ) {
             executeMaterializeDeviceMedia(requestId, urlOrUri, fileName);
+        }
+
+        @JavascriptInterface
+        public boolean hasNativeDeleteBridge() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void deleteDeviceMedia(final String requestId, final String urisJson) {
+            executeDeleteDeviceMedia(requestId, urisJson);
         }
     }
 }

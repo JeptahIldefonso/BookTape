@@ -1,7 +1,6 @@
 import {
   Globe,
   LayoutGrid,
-  LibraryBig,
   ListMusic,
   PanelRight,
   Plus,
@@ -11,19 +10,13 @@ import {
   X,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { CategoryFilter, ProgressFilter } from '../../lib/library/filters';
+import type { CategoryFilter } from '../../lib/library/filters';
 import { peekNextShuffleIndex } from '../../lib/player/shuffle';
 import { usePlayerStore } from '../../stores/player-store';
 import type { LibraryItem, Playlist } from '../../types/media';
 import { BookCover } from '../library/BookCover';
 
-export type NavTab = 'home' | 'discover' | 'search' | 'library' | 'playlists' | 'settings';
-
-export interface LibraryPreset {
-  category?: CategoryFilter;
-  progress?: ProgressFilter;
-  nonce: number;
-}
+export type NavTab = 'home' | 'discover' | 'search' | 'playlists' | 'settings';
 
 const GLOBAL_CATEGORY_CHIPS: ReadonlyArray<{ id: CategoryFilter; label: string }> = [
   { id: 'all', label: 'All' },
@@ -39,7 +32,6 @@ interface AppShellProps {
   onSearchChange?: (query: string) => void;
   onSelectCategory?: (category: CategoryFilter) => void;
   onSelectTab: (tab: NavTab) => void;
-  onSelectLibraryPreset?: (preset: Omit<LibraryPreset, 'nonce'>) => void;
   onOpenImport: () => void;
   onOpenBook?: (itemId: string) => void;
   items?: LibraryItem[];
@@ -51,7 +43,6 @@ interface AppShellProps {
 const DESKTOP_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string; icon: typeof LayoutGrid }> = [
   { id: 'home', label: 'Home', icon: LayoutGrid },
   { id: 'discover', label: 'Discover', icon: Globe },
-  { id: 'library', label: 'Library', icon: LibraryBig },
   { id: 'playlists', label: 'Playlists', icon: ListMusic },
   { id: 'settings', label: 'Settings', icon: SlidersHorizontal },
 ];
@@ -391,20 +382,6 @@ export function AppShell({
         >
           <Search className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
           <span className="truncate">Search</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onSelectTab('library')}
-          aria-current={activeTab === 'library' ? 'page' : undefined}
-          className={`flex min-h-11 min-w-0 flex-1 max-w-[5.25rem] flex-col items-center justify-center gap-0.5 px-1 py-1 text-[10px] font-medium transition-colors sm:text-[11px] ${
-            activeTab === 'library'
-              ? 'text-text-primary'
-              : 'text-text-secondary hover:text-text-primary'
-          }`}
-        >
-          <LibraryBig className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-          <span className="truncate">Library</span>
         </button>
 
         <button

@@ -1,7 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test.describe('Slice 3 Library Filtering, Playlists & Detail E2E', () => {
-  test('filters by status/author/year, creates playlist, and opens book detail without overflow', async ({
+async function expectNoHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(() => {
+    return document.documentElement.scrollWidth > document.documentElement.clientWidth;
+  });
+  expect(overflow).toBe(false);
+}
+
+test.describe('Music, Playlists & Detail E2E', () => {
+  test('filters via global tabs, opens detail, shows all music, and creates, fills, and opens a playlist without overflow', async ({
     page,
   }) => {
     await page.goto('/');
@@ -103,6 +110,39 @@ test.describe('Slice 3 Library Filtering, Playlists & Detail E2E', () => {
             transferState: 'verified',
             updatedAt: 2500,
           });
+          tx.objectStore('items').put({
+            id: 'e2e-music-1',
+            sourceType: 'local_import',
+            mediaCategory: 'music',
+            title: 'Midnight Album',
+            author: 'Synth Artist',
+            narrator: null,
+            year: 2021,
+            description: '',
+            coverSource: null,
+            coverMimeType: null,
+            totalDurationSec: 240,
+            chapterCount: 1,
+            fingerprint: 'fp-e2e-3',
+            completionState: 'not_started',
+            createdAt: 1200,
+            updatedAt: 2200,
+          });
+          tx.objectStore('chapters').put({
+            id: 'e2e-song-1',
+            itemId: 'e2e-music-1',
+            chapterNumber: 1,
+            title: 'Midnight City',
+            durationSec: 240,
+            fileSizeBytes: 1024,
+            mimeType: 'audio/mpeg',
+            source: { kind: 'opfs', path: 'books/e2e-music-1/ch1.mp3' },
+            hasVideo: false,
+            startTimeSec: null,
+            endTimeSec: null,
+            transferState: 'verified',
+            updatedAt: 2200,
+          });
           tx.oncomplete = () => {
             db.close();
             resolve();
@@ -116,34 +156,57 @@ test.describe('Slice 3 Library Filtering, Playlists & Detail E2E', () => {
     await page.reload();
     await expect(page.locator('main').getByText('The Time Machine').first()).toBeVisible();
 
-    await page.locator('button:visible', { hasText: /^Library$/i }).first().click();
-    await expect(page.getByRole('heading', { name: /Your Library/i })).toBeVisible();
-
-    await page.locator('main').getByRole('button', { name: 'Audiobooks', exact: true }).click();
-    await expect(page.locator('main').getByText('The Time Machine')).toBeVisible();
+    await page.getByRole('tab', { name: 'Audiobooks' }).click();
+    await expect(page.locator('main').getByText('The Time Machine').first()).toBeVisible();
     await expect(page.locator('main').getByText('Tech Video Show')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'All Offline', exact: true }).click();
-    await page.getByLabel('Filter by release year').selectOption('2025');
+    await page.getByRole('tab', { name: 'All' }).click();
+    if (test.info().project.name === 'mobile') {
+      await page.locator('button:visible', { hasText: /^Search$/i }).first().click();
+    } else {
+      await page.getByLabel('Global desktop search').click();
+    }
+    await page.locator('main').getByRole('button', { name: '2025', exact: true }).click();
     await expect(page.locator('main').getByText('Tech Video Show')).toBeVisible();
+    await expect(page.locator('main').getByText('The Time Machine')).toHaveCount(0);
 
-    await page.getByLabel('Filter by release year').selectOption('all');
+    await page.locator('button:visible', { hasText: /^Home$/i }).first().click();
     await page.locator('main').getByText('The Time Machine').first().click();
     await expect(page.getByText('Chapter 1: Time Traveler')).toBeVisible();
-
     await page.getByRole('button', { name: 'Back' }).click();
-    if (test.info().project.name === 'mobile') {
-      await page.getByRole('button', { name: 'Playlists', exact: true }).click();
-    } else {
-      await page.locator('aside button:visible', { hasText: /^Playlists$/i }).first().click();
-    }
-    await page.getByPlaceholder(/New playlist name/i).fill('Morning Walk');
+
+    // Current Music flow: Home -> Music tab -> Imported Music / Show All Music -> Playlists -> Create Playlist
+    await page.getByRole('tab', { name: 'Music' }).click();
+    await expect(page.locator('main').getByRole('heading', { name: 'Imported Music' })).toBeVisible();
+    await page.getByRole('button', { name: /Show All Music \(1\)/i }).click();
+    await expect(page.getByRole('region', { name: 'All Music' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play All Music' })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await page.getByRole('button', { name: 'Back to Music' }).click();
+
+    await expect(page.locator('main').getByRole('heading', { name: 'Playlists' })).toBeVisible();
     await page.getByRole('button', { name: /Create Playlist/i }).click();
+    await page.getByLabel('New playlist name').fill('Morning Walk');
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(page.locator('main').getByRole('heading', { name: 'Morning Walk' })).toBeVisible();
 
-    const overflow = await page.evaluate(() => {
-      return document.documentElement.scrollWidth > document.documentElement.clientWidth;
-    });
-    expect(overflow).toBe(false);
+    // Add a track to the newly opened playlist and verify it lands in the track list
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByPlaceholder('Filter library tracks…').fill('Midnight City');
+    await page.getByRole('button', { name: '+ Add', exact: true }).click();
+    await page.getByRole('button', { name: 'Done Adding' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Remove Midnight City from playlist' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play Morning Walk' })).toBeVisible();
+
+    // Re-open the playlist from Home -> Music -> Playlists card
+    await page.locator('button:visible', { hasText: /^Home$/i }).first().click();
+    await page.getByRole('tab', { name: 'Music' }).click();
+    await expect(page.locator('main').getByText('Morning Walk')).toBeVisible();
+    await page.locator('main').getByText('Morning Walk', { exact: true }).click();
+    await expect(page.locator('main').getByRole('heading', { name: 'Morning Walk' })).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
   });
 });

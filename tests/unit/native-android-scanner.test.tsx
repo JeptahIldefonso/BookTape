@@ -315,5 +315,38 @@ describe('native Android scanner & Capacitor media playback', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /Open Music Library/i }));
     expect(onOpenMusic).toHaveBeenCalledTimes(1);
+
+    // Repeat scan with identical track URI or matching (fileName + sizeBytes) creates zero duplicates
+    const dupEntries: NativeScannedEntry[] = [
+      {
+        uri: 'content://media/music/200',
+        fileName: 'Song200.mp3',
+        relativePath: 'Music/Song200.mp3',
+        sizeBytes: 4_200_000,
+        mimeType: 'audio/mpeg',
+        isZip: false,
+        title: 'Song 200',
+        artist: 'Band',
+        durationSec: 195,
+      },
+      {
+        uri: 'content://media/external/audio/media/999-copy',
+        fileName: 'Song200.mp3',
+        relativePath: 'Download/Song200.mp3',
+        sizeBytes: 4_200_000,
+        mimeType: 'audio/mpeg',
+        isZip: false,
+        title: 'Song 200',
+        artist: 'Band',
+        durationSec: 195,
+      },
+    ];
+    const dupRes = await importNativeScannedTracks(dupEntries, {
+      sourceKind: 'device',
+      convertFileSrcFn: (p) => `https://localhost/${p}`,
+    });
+    expect(dupRes.added).toHaveLength(0);
+    expect(dupRes.skippedCount).toBe(2);
+    expect(await listItems()).toHaveLength(2);
   });
 });

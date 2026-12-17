@@ -1,7 +1,7 @@
 import type { LibraryItem, PlaybackProgress, TrackChapter } from '../../types/media';
 
 export type CategoryFilter = 'all' | 'music' | 'podcasts' | 'audiobook' | 'video_knowledge';
-export type ProgressFilter = 'all' | 'continue' | 'in_progress' | 'completed' | 'not_started';
+export type ProgressFilter = 'all' | 'in_progress' | 'completed' | 'not_started';
 
 export interface LibraryFilterState {
   category: CategoryFilter;
@@ -193,7 +193,6 @@ export function computeItemFraction(
 
 export function filterLibraryItems(
   items: ReadonlyArray<LibraryItem>,
-  progressByItem: ReadonlyMap<string, PlaybackProgress>,
   chaptersByItem: ReadonlyMap<string, ReadonlyArray<TrackChapter>>,
   filter: LibraryFilterState,
 ): LibraryItem[] {
@@ -222,10 +221,7 @@ export function filterLibraryItems(
       return false;
     }
 
-    if (filter.progress === 'continue') {
-      const prog = progressByItem.get(item.id);
-      if (!prog || item.completionState === 'completed') return false;
-    } else if (filter.progress !== 'all' && item.completionState !== filter.progress) {
+    if (filter.progress !== 'all' && item.completionState !== filter.progress) {
       return false;
     }
 
@@ -252,14 +248,6 @@ export function filterLibraryItems(
 
     return true;
   });
-
-  if (filter.progress === 'continue') {
-    return filtered.sort((a, b) => {
-      const aTime = progressByItem.get(a.id)?.updatedAt ?? 0;
-      const bTime = progressByItem.get(b.id)?.updatedAt ?? 0;
-      return bTime - aTime;
-    });
-  }
 
   return filtered;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ImportModal } from './components/import/ImportModal';
-import { AppShell, type LibraryPreset, type NavTab } from './components/layout/AppShell';
+import { AppShell, type NavTab } from './components/layout/AppShell';
 import { PlayerChrome } from './components/player/PlayerChrome';
 import { PlayerProvider } from './components/player/PlayerProvider';
 import { PwaUpdateToast } from './components/pwa/PwaUpdateToast';
@@ -20,7 +20,6 @@ import { exportBookZipInWorker } from './lib/storage/opfs-client';
 import { BookDetailPage } from './pages/BookDetailPage';
 import { DiscoverPage } from './pages/DiscoverPage';
 import { HomePage } from './pages/HomePage';
-import { LibraryPage } from './pages/LibraryPage';
 import { PlaylistsPage } from './pages/PlaylistsPage';
 import { SearchPage } from './pages/SearchPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -51,11 +50,7 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
-  const [libraryPreset, setLibraryPreset] = useState<LibraryPreset>({
-    category: 'all',
-    progress: 'all',
-    nonce: 0,
-  });
+  const [allMusicOpen, setAllMusicOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [readyExportFile, setReadyExportFile] = useState<File | null>(null);
@@ -83,6 +78,7 @@ export function App() {
   function handleSelectTab(tab: NavTab) {
     setSelectedBookId(null);
     setSelectedPlaylistId(null);
+    setAllMusicOpen(false);
     if (tab === 'discover') {
       setGlobalCategory('video_knowledge');
     }
@@ -91,7 +87,9 @@ export function App() {
 
   function handleSelectGlobalCategory(category: CategoryFilter) {
     setGlobalCategory(category);
-    setLibraryPreset((prev) => ({ ...prev, category }));
+    if (category !== 'music' && category !== 'all') {
+      setAllMusicOpen(false);
+    }
     if (selectedBookId) {
       setSelectedBookId(null);
     }
@@ -105,12 +103,6 @@ export function App() {
     if (nextQuery.trim().length > 0 && globalCategory !== 'all') {
       setGlobalCategory('all');
     }
-  }
-
-  function handleSelectLibraryPreset(preset: Omit<LibraryPreset, 'nonce'>) {
-    setSelectedBookId(null);
-    setLibraryPreset((prev) => ({ ...preset, nonce: prev.nonce + 1 }));
-    setActiveTab('library');
   }
 
   function handlePlayBookById(itemId: string) {
@@ -220,7 +212,6 @@ export function App() {
         onSearchChange={handleGlobalSearchChange}
         onSelectCategory={handleSelectGlobalCategory}
         onSelectTab={handleSelectTab}
-        onSelectLibraryPreset={handleSelectLibraryPreset}
         onOpenImport={() => setImportOpen(true)}
         onOpenBook={(id) => setSelectedBookId(id)}
         items={items}
@@ -286,18 +277,6 @@ export function App() {
             onOpenBook={setSelectedBookId}
             onPlayBook={handlePlayBookById}
           />
-        ) : activeTab === 'library' ? (
-          <LibraryPage
-            key={libraryPreset.nonce}
-            initialCategory={globalCategory}
-            initialProgress={libraryPreset.progress}
-            onOpenBook={setSelectedBookId}
-            onOpenImport={() => setImportOpen(true)}
-            onOpenDiscover={() => handleSelectTab('discover')}
-            onOpenPlaylists={() => handleSelectTab('playlists')}
-            onPlayBook={handlePlayBookById}
-            onShuffleMusic={handleShuffleMusic}
-          />
         ) : activeTab === 'playlists' ? (
           <PlaylistsPage
             key={selectedPlaylistId ?? 'playlists'}
@@ -309,18 +288,17 @@ export function App() {
           <SettingsPage
             onOpenImport={() => setImportOpen(true)}
             onOpenMusic={() => {
+              setSelectedBookId(null);
               setGlobalCategory('music');
-              setLibraryPreset((prev) => ({
-                category: 'music',
-                progress: 'all',
-                nonce: prev.nonce + 1,
-              }));
-              setActiveTab('library');
+              setAllMusicOpen(true);
+              setActiveTab('home');
             }}
           />
         ) : (
           <HomePage
             category={globalCategory}
+            allMusicOpen={allMusicOpen}
+            onSetAllMusicOpen={setAllMusicOpen}
             onOpenBook={setSelectedBookId}
             onOpenImport={() => setImportOpen(true)}
             onPlayBook={handlePlayBookById}
@@ -331,12 +309,6 @@ export function App() {
               setActiveTab('playlists');
             }}
             onPlayPlaylist={handlePlayPlaylistChapter}
-            onShowAllLibrary={(progress, categoryOverride) =>
-              handleSelectLibraryPreset({
-                category: categoryOverride ?? globalCategory,
-                progress,
-              })
-            }
             onShuffleMusic={handleShuffleMusic}
           />
         )}
@@ -355,7 +327,12 @@ export function App() {
               if (imported.length === 1 && imported[0]) {
                 setSelectedBookId(imported[0].id);
               } else if (imported.length > 1) {
-                setActiveTab('library');
+                const hasMusic = imported.some((it) => it.mediaCategory === 'music');
+                if (hasMusic) {
+                  setGlobalCategory('music');
+                  setAllMusicOpen(true);
+                }
+                setActiveTab('home');
               }
             } else {
               setSelectedBookId(imported.id);

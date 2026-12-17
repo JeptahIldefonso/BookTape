@@ -43,8 +43,7 @@ test.describe('Slice 0 App Shell Smoke', () => {
       await page.mouse.move(600, 100);
     }
 
-    await page.locator('button:visible', { hasText: /^Library$/i }).first().click();
-    await expect(page.getByRole('heading', { name: /Your Library/i })).toBeVisible();
+    await expect(page.locator('button:visible', { hasText: /^Library$/i })).toHaveCount(0);
 
     if (test.info().project.name === 'mobile') {
       await page.locator('button:visible', { hasText: /^Search$/i }).first().click();

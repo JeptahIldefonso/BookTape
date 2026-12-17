@@ -45,7 +45,7 @@ export function SearchPage({
   const authors = getAvailableAuthors(items);
   const years = getAvailableYears(items);
 
-  const results = filterLibraryItems(items, progressByItem, chaptersByItem, {
+  const results = filterLibraryItems(items, chaptersByItem, {
     category,
     progress: 'all',
     author: 'all',
@@ -56,7 +56,7 @@ export function SearchPage({
   const allCategoryResults =
     category === 'all'
       ? results
-      : filterLibraryItems(items, progressByItem, chaptersByItem, {
+      : filterLibraryItems(items, chaptersByItem, {
           category: 'all',
           progress: 'all',
           author: 'all',

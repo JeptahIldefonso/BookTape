@@ -39,11 +39,8 @@ describe('BookTape AppShell & PWA Update Toast', () => {
     if (firstSearch) fireEvent.click(firstSearch);
     expect(screen.getByRole('heading', { name: /Search/i })).toBeInTheDocument();
 
-    const libraryBtns = screen.getAllByRole('button', { name: /^Library$/i });
-    const firstLibrary = libraryBtns[0];
-    expect(firstLibrary).toBeDefined();
-    if (firstLibrary) fireEvent.click(firstLibrary);
-    expect(screen.getByRole('heading', { name: /Your Library/i })).toBeInTheDocument();
+    // Library tab/route has been completely removed
+    expect(screen.queryByRole('button', { name: /^Library$/i })).not.toBeInTheDocument();
   });
 
   it('keeps sidebar desktop-only without mobile drawer triggers, and opens Settings with ThemeToggle', () => {

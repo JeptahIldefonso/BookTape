@@ -12,7 +12,6 @@ import {
 } from '../../src/lib/storage/db';
 import { BookDetailPage } from '../../src/pages/BookDetailPage';
 import { HomePage } from '../../src/pages/HomePage';
-import { LibraryPage } from '../../src/pages/LibraryPage';
 import { PlaylistsPage } from '../../src/pages/PlaylistsPage';
 import { SearchPage } from '../../src/pages/SearchPage';
 import { useLibraryStore } from '../../src/stores/library-store';
@@ -90,7 +89,7 @@ async function seedTestLibrary() {
   await saveItemWithChapters(show1, [ep1]);
 }
 
-describe('LibraryPage and PlaylistsPage', () => {
+describe('HomePage, SearchPage, BookDetailPage and PlaylistsPage', () => {
   beforeEach(async () => {
     await resetDatabaseForTests();
     useLibraryStore.setState({
@@ -108,25 +107,29 @@ describe('LibraryPage and PlaylistsPage', () => {
     cleanup();
   });
 
-  it('filters offline library items by category and author', () => {
-    render(<LibraryPage onOpenBook={() => {}} onOpenImport={() => {}} onOpenPlaylists={() => {}} />);
+  it('removes Continue Listening shelf across All, Audiobooks, and Video Knowledge while keeping Search author filter working', () => {
+    render(
+      <HomePage
+        category="audiobook"
+        onOpenBook={() => {}}
+        onOpenImport={() => {}}
+        onlineOverride={false}
+      />,
+    );
+    expect(screen.queryByRole('heading', { name: 'Continue Listening' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recents' })).toBeInTheDocument();
+    expect(screen.getAllByText('Dracula').length).toBeGreaterThan(0);
 
-    expect(screen.getByText('Dracula')).toBeInTheDocument();
-    expect(screen.getByText('Design Talk Live')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Audiobooks' }));
-    expect(screen.getByText('Dracula')).toBeInTheDocument();
-    expect(screen.queryByText('Design Talk Live')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'All Offline' }));
-    fireEvent.change(screen.getByLabelText('Filter by author'), {
-      target: { value: 'Studio Host' },
-    });
+    cleanup();
+    render(
+      <SearchPage
+        category="all"
+        query="Studio Host"
+        onQueryChange={() => {}}
+        onOpenBook={() => {}}
+      />,
+    );
     expect(screen.queryByText('Dracula')).not.toBeInTheDocument();
-    expect(screen.getByText('Design Talk Live')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Switch to list view' }));
-    expect(screen.getByRole('button', { name: 'Switch to grid view' })).toBeInTheDocument();
     expect(screen.getByText('Design Talk Live')).toBeInTheDocument();
   });
 
@@ -452,25 +455,94 @@ describe('LibraryPage and PlaylistsPage', () => {
     });
   });
 
-  it('shows offline-only empty state with Discover and Import actions when no offline items exist', async () => {
-    await resetDatabaseForTests();
-    await useLibraryStore.getState().loadLibrary();
-    const onOpenDiscover = vi.fn();
-    const onOpenImport = vi.fn();
-
-    render(
-      <LibraryPage
-        onOpenBook={() => {}}
-        onOpenDiscover={onOpenDiscover}
-        onOpenImport={onOpenImport}
-      />,
+  it('protects scanned Android device files by requiring physical delete permission before removing app entry', async () => {
+    await saveItemWithChapters(
+      {
+        id: 'scanned-music-1',
+        sourceType: 'local_import',
+        mediaCategory: 'music',
+        title: 'Phone Song',
+        author: 'Local Artist',
+        narrator: null,
+        year: 2026,
+        description: '',
+        coverSource: null,
+        coverMimeType: null,
+        totalDurationSec: 180,
+        chapterCount: 1,
+        fingerprint: 'fp-phone-song',
+        completionState: 'not_started',
+        createdAt: 100,
+        updatedAt: 100,
+      },
+      [
+        {
+          id: 'scanned-ch-1',
+          itemId: 'scanned-music-1',
+          chapterNumber: 1,
+          title: 'Phone Song',
+          durationSec: 180,
+          fileSizeBytes: 2048,
+          mimeType: 'audio/mpeg',
+          source: {
+            kind: 'remote',
+            url: 'https://localhost/_capacitor_content_/media/external/audio/media/99',
+          },
+          nativeUri: 'content://media/external/audio/media/99',
+          hasVideo: false,
+          startTimeSec: null,
+          endTimeSec: null,
+          transferState: 'verified',
+          updatedAt: 100,
+        },
+      ],
     );
+    await useLibraryStore.getState().loadLibrary();
 
-    expect(screen.getByText('No offline downloads yet')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Discover' }));
-    expect(onOpenDiscover).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
-    expect(onOpenImport).toHaveBeenCalledTimes(1);
+    const onBack = vi.fn();
+    render(<BookDetailPage itemId="scanned-music-1" onBack={onBack} />);
+
+    // Music detail header hides category dropdown behind Track options (⋮)
+    expect(screen.queryByLabelText('Media category')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Track options' }));
+    expect(screen.getByLabelText('Media category')).toBeInTheDocument();
+
+    // Tapping Delete without native delete bridge shows clear message and keeps item intact
+    fireEvent.click(screen.getByRole('button', { name: 'Delete book' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(/native Android storage delete access/i),
+    );
+    expect(useLibraryStore.getState().items.some((i) => i.id === 'scanned-music-1')).toBe(true);
+    expect(onBack).not.toHaveBeenCalled();
+
+    // When native Android delete bridge succeeds, physical delete removes app entry cleanly
+    const win = window as Window & {
+      BookTapeNative?: {
+        hasNativeDeleteBridge?: () => boolean;
+        deleteDeviceMedia?: (reqId: string, urisJson: string) => void;
+      };
+      __onBookTapeNativeDelete?: (json: string) => void;
+    };
+    win.BookTapeNative = {
+      hasNativeDeleteBridge: () => true,
+      deleteDeviceMedia: vi.fn((reqId: string) => {
+        setTimeout(() => {
+          win.__onBookTapeNativeDelete?.(JSON.stringify({ requestId: reqId, ok: true }));
+        }, 0);
+      }),
+    };
+
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete book' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
+      await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+      expect(useLibraryStore.getState().items.some((i) => i.id === 'scanned-music-1')).toBe(false);
+    } finally {
+      delete win.BookTapeNative;
+      delete win.__onBookTapeNativeDelete;
+    }
   });
 
   it('shows Shuffle, Imported Music (max 4 + Show All Music), and Playlists while removing Done badges, progress bars, Export ZIP, and audiobook shelves', async () => {
@@ -525,14 +597,12 @@ describe('LibraryPage and PlaylistsPage', () => {
     await useLibraryStore.getState().loadLibrary();
 
     const onShuffleMusic = vi.fn();
-    const onShowAllLibrary = vi.fn();
     const { container } = render(
       <HomePage
         category="music"
         onOpenBook={() => {}}
         onOpenImport={() => {}}
         onOpenPlaylists={() => {}}
-        onShowAllLibrary={onShowAllLibrary}
         onShuffleMusic={onShuffleMusic}
       />,
     );
@@ -565,20 +635,23 @@ describe('LibraryPage and PlaylistsPage', () => {
 
     const showAllMusicBtn = screen.getByRole('button', { name: /Show All Music \(6\)/i });
     fireEvent.click(showAllMusicBtn);
-    expect(onShowAllLibrary).toHaveBeenCalledWith('all', 'music');
+    // Show All Music opens Spotify-style vertical AllMusicView inline inside Music/Home
+    expect(screen.getByRole('region', { name: 'All Music' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Play All Music' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sort: Recent' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Music' }));
 
-    fireEvent.click(shuffleButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Shuffle' }));
     expect(onShuffleMusic).toHaveBeenCalledTimes(1);
 
     cleanup();
-    // Verify All tab also renders Shuffle + Imported Music row and excludes music from Continue/Recents/Unfinished/Completed
+    // Verify All tab also renders Shuffle + Imported Music row and excludes music from Recents/Completed
     render(
       <HomePage
         category="all"
         onOpenBook={() => {}}
         onOpenImport={() => {}}
         onOpenPlaylists={() => {}}
-        onShowAllLibrary={onShowAllLibrary}
         onShuffleMusic={onShuffleMusic}
       />,
     );

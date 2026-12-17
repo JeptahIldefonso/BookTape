@@ -1,7 +1,11 @@
 import { Capacitor } from '@capacitor/core';
 import { useLibraryStore } from '../../stores/library-store';
 import type { LibraryItem, MediaCategory, TrackChapter } from '../../types/media';
-import { listItems, saveItemsWithChaptersBatch } from '../storage/db';
+import {
+  listChaptersByItem,
+  listItems,
+  saveItemsWithChaptersBatch,
+} from '../storage/db';
 import { createSafeId } from '../storage/id';
 import {
   computeImportFingerprint,
@@ -184,7 +188,25 @@ export async function importNativeScannedTracks(
   }
 
   const existingItems = await listItems();
+  const existingChapters = (
+    await Promise.all(existingItems.map((it) => listChaptersByItem(it.id)))
+  ).flat();
+
   const seenFingerprints = new Set(existingItems.map((it) => it.fingerprint));
+  const seenSourceUris = new Set<string>();
+  const seenNameSizeKeys = new Set<string>();
+
+  for (const ch of existingChapters) {
+    if (ch.nativeUri) seenSourceUris.add(ch.nativeUri.trim());
+    if (ch.source.kind === 'remote') seenSourceUris.add(ch.source.url.trim());
+    if (ch.originalFileName) {
+      seenNameSizeKeys.add(`${ch.originalFileName.trim().toLowerCase()}:${ch.fileSizeBytes}`);
+    }
+    if (ch.title.trim() && ch.fileSizeBytes > 0) {
+      seenNameSizeKeys.add(`${stripFileExtension(ch.title.trim()).toLowerCase()}:${ch.fileSizeBytes}`);
+    }
+  }
+
   const computedFingerprints = await Promise.all(
     mediaEntries.map((entry) =>
       computeImportFingerprint([{ name: entry.fileName, size: entry.sizeBytes }]),
@@ -199,11 +221,31 @@ export async function importNativeScannedTracks(
     const fingerprint = computedFingerprints[i];
     if (!entry || !fingerprint) continue;
 
-    if (seenFingerprints.has(fingerprint)) {
+    const cleanRawUri = entry.uri.trim();
+    const convertedUri = convertSrc(entry.uri).trim();
+    const fileNameSizeKey = `${entry.fileName.trim().toLowerCase()}:${entry.sizeBytes}`;
+    const relPathSizeKey = `${(entry.relativePath || entry.fileName).trim().toLowerCase()}:${entry.sizeBytes}`;
+    const baseTitleSizeKey = `${stripFileExtension(entry.fileName.trim()).toLowerCase()}:${entry.sizeBytes}`;
+
+    if (
+      seenFingerprints.has(fingerprint) ||
+      seenSourceUris.has(cleanRawUri) ||
+      seenSourceUris.has(convertedUri) ||
+      seenNameSizeKeys.has(fileNameSizeKey) ||
+      seenNameSizeKeys.has(relPathSizeKey) ||
+      (entry.sizeBytes > 0 && seenNameSizeKeys.has(baseTitleSizeKey))
+    ) {
       skippedCount++;
       continue;
     }
     seenFingerprints.add(fingerprint);
+    seenSourceUris.add(cleanRawUri);
+    seenSourceUris.add(convertedUri);
+    seenNameSizeKeys.add(fileNameSizeKey);
+    seenNameSizeKeys.add(relPathSizeKey);
+    if (entry.sizeBytes > 0) {
+      seenNameSizeKeys.add(baseTitleSizeKey);
+    }
 
     const mimeLower = entry.mimeType.toLowerCase();
     const hasVideo = mimeLower.startsWith('video/');
@@ -277,6 +319,8 @@ export async function importNativeScannedTracks(
       fileSizeBytes: Math.max(0, entry.sizeBytes),
       mimeType: entry.mimeType || 'audio/mpeg',
       source: { kind: 'remote', url: trackUrl },
+      nativeUri: entry.uri,
+      originalFileName: entry.fileName,
       hasVideo,
       startTimeSec: null,
       endTimeSec: null,
@@ -289,8 +333,8 @@ export async function importNativeScannedTracks(
 
   if (recordsToSave.length > 0) {
     await saveItemsWithChaptersBatch(recordsToSave);
-    await useLibraryStore.getState().loadLibrary();
   }
+  await useLibraryStore.getState().loadLibrary();
 
   return {
     added: recordsToSave.map((r) => r.item),

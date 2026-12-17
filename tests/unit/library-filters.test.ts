@@ -107,25 +107,10 @@ const chaptersByItem = new Map<string, TrackChapter[]>([
   ],
 ]);
 
-const progressByItem = new Map<string, PlaybackProgress>([
-  [
-    'b1',
-    {
-      itemId: 'b1',
-      chapterId: 'c1',
-      chapterNumber: 1,
-      positionSec: 400,
-      playbackRate: 1,
-      completedChapterIds: [],
-      updatedAt: 999,
-    },
-  ],
-]);
-
 describe('library filters & time formatting', () => {
   it('filters by completionState, author, year, mediaCategory, and chapter search', () => {
     expect(
-      filterLibraryItems(items, progressByItem, chaptersByItem, {
+      filterLibraryItems(items, chaptersByItem, {
         category: 'music',
         progress: 'all',
         author: 'all',
@@ -135,7 +120,7 @@ describe('library filters & time formatting', () => {
     ).toEqual(['m1']);
 
     expect(
-      filterLibraryItems(items, progressByItem, chaptersByItem, {
+      filterLibraryItems(items, chaptersByItem, {
         category: 'podcasts',
         progress: 'all',
         author: 'all',
@@ -145,7 +130,7 @@ describe('library filters & time formatting', () => {
     ).toEqual(['p1']);
 
     expect(
-      filterLibraryItems(items, progressByItem, chaptersByItem, {
+      filterLibraryItems(items, chaptersByItem, {
         category: 'all',
         progress: 'completed',
         author: 'Mary Shelley',
@@ -155,9 +140,9 @@ describe('library filters & time formatting', () => {
     ).toEqual(['b2']);
 
     expect(
-      filterLibraryItems(items, progressByItem, chaptersByItem, {
+      filterLibraryItems(items, chaptersByItem, {
         category: 'all',
-        progress: 'continue',
+        progress: 'in_progress',
         author: 'all',
         year: 'all',
         query: '',
@@ -165,7 +150,7 @@ describe('library filters & time formatting', () => {
     ).toEqual(['b1']);
 
     expect(
-      filterLibraryItems(items, progressByItem, chaptersByItem, {
+      filterLibraryItems(items, chaptersByItem, {
         category: 'all',
         progress: 'all',
         author: 'all',

@@ -83,7 +83,6 @@ import {
 import { listWatchLater } from '../../src/lib/storage/discover-db';
 import { DiscoverPage } from '../../src/pages/DiscoverPage';
 import { HomePage } from '../../src/pages/HomePage';
-import { LibraryPage } from '../../src/pages/LibraryPage';
 import { SettingsPage } from '../../src/pages/SettingsPage';
 import { useLibraryStore } from '../../src/stores/library-store';
 import type { LibraryItem, TrackChapter } from '../../src/types/media';
@@ -594,10 +593,11 @@ describe('Online Discover & Download', () => {
       />,
     );
 
-    const continueHeading = screen.getByRole('heading', { name: 'Continue Listening' });
+    expect(screen.queryByRole('heading', { name: 'Continue Listening' })).not.toBeInTheDocument();
+    const recentsHeading = screen.getByRole('heading', { name: 'Recents' });
     const discoverSection = screen.getByLabelText('Discover Online');
     expect(
-      continueHeading.compareDocumentPosition(discoverSection) & Node.DOCUMENT_POSITION_FOLLOWING,
+      recentsHeading.compareDocumentPosition(discoverSection) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
     // Switching offline hides Discover shelves and shows offline banner
@@ -1476,14 +1476,16 @@ describe('Online Discover & Download', () => {
     await useLibraryStore.getState().loadLibrary();
 
     render(
-      <LibraryPage
+      <HomePage
+        category="video_knowledge"
         onOpenBook={vi.fn()}
-        onOpenDiscover={vi.fn()}
         onOpenImport={vi.fn()}
+        onlineOverride={false}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Video Knowledge' }));
-    expect(screen.getByText('Stoicism Explained')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Recents' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Continue Listening' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('Stoicism Explained').length).toBeGreaterThan(0);
     cleanup();
 
     // 2. DiscoverPage on video_knowledge renders only ONE Import Local ZIP / Audio button

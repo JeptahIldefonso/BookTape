@@ -6,12 +6,15 @@ import {
   Download,
   Film,
   ListPlus,
+  MoreVertical,
   Play,
   RotateCcw,
+  Shuffle,
   Trash2,
   Volume2,
 } from 'lucide-react';
 import { useState } from 'react';
+import { deleteBookAndPhysicalFiles } from '../lib/import/device-delete';
 import { BookCover } from '../components/library/BookCover';
 import {
   computeBookProgressSummary,
@@ -46,7 +49,6 @@ export function BookDetailPage({
   const setCompletionState = useLibraryStore((s) => s.setCompletionState);
   const toggleChapterCompleted = useLibraryStore((s) => s.toggleChapterCompleted);
   const setMediaCategory = useLibraryStore((s) => s.setMediaCategory);
-  const removeItem = useLibraryStore((s) => s.removeItem);
   const addChapterToPlaylist = useLibraryStore((s) => s.addChapterToPlaylist);
 
   const activeChapterId = usePlayerStore((s) =>
@@ -59,6 +61,9 @@ export function BookDetailPage({
 
   const [playlistPickerChapterId, setPlaylistPickerChapterId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [musicMenuOpen, setMusicMenuOpen] = useState(false);
 
   if (!item) {
     return (
@@ -86,9 +91,240 @@ export function BookDetailPage({
   const unitPlural = isMusic ? 'tracks' : 'chapters';
 
   async function handleDelete() {
-    if (!item) return;
-    await removeItem(item.id);
-    onBack();
+    if (!item || deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteBookAndPhysicalFiles(item, chapters);
+      onBack();
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : 'Unable to delete file from device storage.',
+      );
+      setConfirmDelete(false);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  if (isMusic) {
+    const firstChapter = chapters[0];
+    return (
+      <section className="space-y-4">
+        {/* Compact Spotify-Style Music Header */}
+        <div className="rounded-2xl bg-gradient-to-b from-tint-strong/70 via-surface/50 to-transparent p-3.5 sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-text-secondary transition-colors hover:bg-tint hover:text-text-primary"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Back</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMusicMenuOpen((v) => !v)}
+              aria-label="Track options"
+              aria-expanded={musicMenuOpen}
+              className="flex h-9 w-9 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-tint hover:text-text-primary"
+            >
+              <MoreVertical className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          {musicMenuOpen ? (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-xs">
+              <span className="text-text-secondary">Category</span>
+              <select
+                aria-label="Media category"
+                value={item.mediaCategory}
+                onChange={(e) => {
+                  void setMediaCategory(item.id, e.target.value as MediaCategory);
+                  setMusicMenuOpen(false);
+                }}
+                className="min-h-8 rounded-full border border-line bg-canvas px-3 text-xs font-semibold text-text-primary focus:border-accent focus:outline-none"
+              >
+                <option value="music">Music</option>
+                <option value="audiobook">Audiobook</option>
+                <option value="podcast_audio">Audio Podcast</option>
+                <option value="podcast_video">Video Podcast</option>
+                <option value="video_knowledge">Video Knowledge</option>
+              </select>
+            </div>
+          ) : null}
+
+          <div className="flex items-center gap-3.5 sm:gap-4">
+            <BookCover
+              coverSource={item.coverSource}
+              coverMimeType={item.coverMimeType}
+              mediaCategory={item.mediaCategory}
+              title={item.title}
+              className="h-20 w-20 shrink-0 rounded-lg shadow-lg sm:h-24 sm:w-24"
+            />
+            <div className="min-w-0 flex-1 space-y-1">
+              <h1 className="line-clamp-2 text-lg font-bold tracking-tight text-text-primary sm:text-2xl">
+                {item.title}
+              </h1>
+              <p className="truncate text-xs text-text-secondary sm:text-sm">
+                <span className="font-medium text-text-primary">{item.author}</span>
+                {item.year ? ` · ${item.year}` : ''}
+                {item.totalDurationSec > 0 ? ` · ${formatDurationHuman(item.totalDurationSec)}` : ''}
+              </p>
+            </div>
+          </div>
+
+          {/* Clean Play / Shuffle / Playlist / Delete Action Bar */}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onPlayBook?.(item)}
+              aria-label="Play"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-on-accent shadow-md transition hover:scale-105 hover:bg-accent-hover"
+            >
+              <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
+            </button>
+
+            {chapters.length > 1 ? (
+              <button
+                type="button"
+                onClick={() => void usePlayerStore.getState().actions?.playShuffled(item, chapters)}
+                aria-label="Shuffle"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-tint px-3.5 text-xs font-semibold text-text-primary transition-colors hover:bg-tint-strong"
+              >
+                <Shuffle className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                <span>Shuffle</span>
+              </button>
+            ) : null}
+
+            {playlists.length > 0 && firstChapter ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setPlaylistPickerChapterId((curr) =>
+                    curr === firstChapter.id ? null : firstChapter.id,
+                  )
+                }
+                aria-label={`Add ${item.title} to playlist`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-tint px-3.5 text-xs font-semibold text-text-primary transition-colors hover:bg-tint-strong"
+              >
+                <ListPlus className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                <span>Add to playlist</span>
+              </button>
+            ) : null}
+
+            {!confirmDelete ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteError(null);
+                  setConfirmDelete(true);
+                }}
+                aria-label="Delete book"
+                title="Delete from device"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-tint px-3 text-xs font-medium text-text-secondary transition-colors hover:bg-tint-strong hover:text-danger-icon"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Delete</span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => void handleDelete()}
+                  className="h-9 rounded-full bg-red-600 px-3.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                >
+                  {deleting ? 'Deleting…' : 'Confirm Delete'}
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setConfirmDelete(false)}
+                  className="h-9 rounded-full border border-line bg-canvas px-3 text-xs font-medium text-text-primary hover:bg-tint"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+
+          {playlistPickerChapterId && firstChapter ? (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {playlists.map((pl) => (
+                <button
+                  key={pl.id}
+                  type="button"
+                  onClick={() => {
+                    void addChapterToPlaylist(pl.id, firstChapter.id);
+                    setPlaylistPickerChapterId(null);
+                  }}
+                  className="h-8 rounded-full bg-surface px-3 text-xs font-medium text-text-primary hover:bg-accent hover:text-on-accent"
+                >
+                  + {pl.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        {deleteError ? (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-2 rounded-xl border border-warn-border bg-warn-bg px-3.5 py-2.5 text-xs text-warn-text"
+          >
+            <span>{deleteError}</span>
+            <button
+              type="button"
+              onClick={() => setDeleteError(null)}
+              className="shrink-0 font-semibold underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        ) : null}
+
+        {/* Clean Simple Track Row(s) */}
+        <div className="space-y-0.5">
+          {chapters.map((chapter) => {
+            const isPlayingThis = activeChapterId === chapter.id;
+            return (
+              <button
+                key={chapter.id}
+                type="button"
+                onClick={() => onPlayBook?.(item, chapter)}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors ${
+                  isPlayingThis ? 'bg-accent/10' : 'hover:bg-tint'
+                }`}
+              >
+                <span
+                  className={`w-6 shrink-0 text-center text-xs tabular-nums ${
+                    isPlayingThis ? 'font-bold text-accent' : 'text-text-secondary'
+                  }`}
+                >
+                  {isPlayingThis && isPlayingNow ? (
+                    <Volume2 className="mx-auto h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  ) : (
+                    chapter.chapterNumber
+                  )}
+                </span>
+                <span
+                  className={`min-w-0 flex-1 truncate text-sm font-medium ${
+                    isPlayingThis ? 'text-accent' : 'text-text-primary'
+                  }`}
+                >
+                  {chapter.title}
+                </span>
+                <span className="shrink-0 text-xs tabular-nums text-text-secondary">
+                  {formatTimestamp(chapter.durationSec)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    );
   }
 
   return (
@@ -192,7 +428,10 @@ export function BookDetailPage({
           {!confirmDelete ? (
             <button
               type="button"
-              onClick={() => setConfirmDelete(true)}
+              onClick={() => {
+                setDeleteError(null);
+                setConfirmDelete(true);
+              }}
               aria-label="Delete book"
               title="Delete"
               className="flex h-9 w-9 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-tint hover:text-danger-icon"
@@ -202,13 +441,23 @@ export function BookDetailPage({
           ) : (
             <button
               type="button"
+              disabled={deleting}
               onClick={() => void handleDelete()}
-              className="h-8 rounded-full bg-red-600 px-3.5 text-xs font-semibold text-white hover:bg-red-500"
+              className="h-8 rounded-full bg-red-600 px-3.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
             >
-              Confirm Delete
+              {deleting ? 'Deleting…' : 'Confirm Delete'}
             </button>
           )}
         </div>
+
+        {deleteError ? (
+          <div
+            role="alert"
+            className="mt-3 rounded-xl border border-warn-border bg-warn-bg px-3.5 py-2.5 text-xs text-warn-text"
+          >
+            {deleteError}
+          </div>
+        ) : null}
 
         {!isMusic && chapters.length > 0 ? (
           <div

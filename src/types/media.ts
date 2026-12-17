@@ -51,6 +51,8 @@ export interface TrackChapter {
   fileSizeBytes: number;
   mimeType: string;
   source: MediaSourceRef;
+  nativeUri?: string;
+  originalFileName?: string;
   hasVideo: boolean;
   startTimeSec: number | null;
   endTimeSec: number | null;
