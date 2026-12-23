@@ -1,9 +1,8 @@
-import { ArrowRight, ListMusic, Play, Plus, Shuffle, Upload, WifiOff } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { Play, Upload, WifiOff } from 'lucide-react';
+import { useState } from 'react';
 import { DiscoverSection } from '../components/discover/DiscoverSection';
 import { BookCard } from '../components/library/BookCard';
 import { BookCover } from '../components/library/BookCover';
-import { AllMusicView } from '../components/music/AllMusicView';
 import type { CatalogProvider } from '../lib/discover/types';
 import {
   filterLibraryItems,
@@ -12,19 +11,12 @@ import {
 } from '../lib/library/filters';
 import { useOnlineStatus } from '../lib/network/use-online-status';
 import { useLibraryStore } from '../stores/library-store';
-import type { LibraryItem, TrackChapter } from '../types/media';
 
 interface HomePageProps {
   category?: CategoryFilter;
-  allMusicOpen?: boolean;
-  onSetAllMusicOpen?: (open: boolean) => void;
   onOpenBook: (itemId: string) => void;
   onOpenImport: () => void;
   onPlayBook?: (itemId: string) => void;
-  onOpenPlaylists?: () => void;
-  onOpenPlaylistDetail?: (playlistId: string) => void;
-  onPlayPlaylist?: (item: LibraryItem, chapter: TrackChapter, queueChapters: TrackChapter[]) => void;
-  onShuffleMusic?: () => void;
   discoverProviders?: {
     audiobooks?: CatalogProvider;
     podcasts?: CatalogProvider;
@@ -34,15 +26,9 @@ interface HomePageProps {
 
 export function HomePage({
   category = 'all',
-  allMusicOpen: controlledAllMusicOpen,
-  onSetAllMusicOpen,
   onOpenBook,
   onOpenImport,
   onPlayBook,
-  onOpenPlaylists,
-  onOpenPlaylistDetail,
-  onPlayPlaylist,
-  onShuffleMusic,
   discoverProviders,
   onlineOverride,
 }: HomePageProps) {
@@ -51,17 +37,9 @@ export function HomePage({
   const items = useLibraryStore((s) => s.items);
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
   const progressByItem = useLibraryStore((s) => s.progressByItem);
-  const playlists = useLibraryStore((s) => s.playlists);
-  const createPlaylist = useLibraryStore((s) => s.createPlaylist);
-  const [creatingPlaylist, setCreatingPlaylist] = useState(false);
-  const [newPlaylistName, setNewPlaylistName] = useState('');
-  const [localAllMusicOpen, setLocalAllMusicOpen] = useState(false);
   const [expandedShelf, setExpandedShelf] = useState<'recents' | 'unfinished' | 'completed' | null>(
     null,
   );
-
-  const isAllMusicOpen = controlledAllMusicOpen ?? localAllMusicOpen;
-  const setAllMusicOpen = onSetAllMusicOpen ?? setLocalAllMusicOpen;
 
   const visibleItems = filterLibraryItems(items, chaptersByItem, {
     category,
@@ -87,35 +65,7 @@ export function HomePage({
     query: '',
   });
 
-  const musicTrackCount = items
-    .filter((i) => i.mediaCategory === 'music')
-    .reduce((sum, i) => sum + (chaptersByItem.get(i.id)?.length ?? 0), 0);
-
-  const itemLookup = new Map(items.map((i) => [i.id, i]));
-  const chapterLookup = new Map<string, { item: LibraryItem; chapter: TrackChapter }>();
-  for (const libItem of items) {
-    for (const ch of chaptersByItem.get(libItem.id) ?? []) {
-      chapterLookup.set(ch.id, { item: libItem, chapter: ch });
-    }
-  }
-
-  const musicItems = visibleItems.filter((i) => i.mediaCategory === 'music');
-  const nonMusicVisibleItems = visibleItems.filter((i) => i.mediaCategory !== 'music');
-  const nonMusicUnfinishedItems = unfinishedItems.filter((i) => i.mediaCategory !== 'music');
-  const nonMusicCompletedItems = completedItems.filter((i) => i.mediaCategory !== 'music');
-
-  if (isAllMusicOpen && (category === 'music' || category === 'all')) {
-    return (
-      <AllMusicView
-        onBack={() => setAllMusicOpen(false)}
-        onOpenBook={onOpenBook}
-        onOpenImport={onOpenImport}
-        onShuffleMusic={onShuffleMusic}
-      />
-    );
-  }
-
-  const quickGridItems = (category === 'all' ? nonMusicVisibleItems : visibleItems).slice(0, 8);
+  const quickGridItems = visibleItems.slice(0, 8);
   const showSpotlight =
     (category === 'audiobook' || category === 'podcasts') && visibleItems.length > 0;
 
@@ -155,7 +105,7 @@ export function HomePage({
             already on your phone.
           </p>
         </section>
-      ) : visibleItems.length === 0 && (!isOnline || category === 'music') ? (
+      ) : visibleItems.length === 0 && !isOnline ? (
         <section className="rounded-2xl border border-line bg-surface p-5 text-sm text-text-secondary">
           <p>
             No{' '}
@@ -163,19 +113,21 @@ export function HomePage({
               ? 'podcasts'
               : category === 'audiobook'
                 ? 'audiobooks'
-                : category}{' '}
+                : category === 'video_knowledge'
+                  ? 'video knowledge'
+                  : 'media'}{' '}
             imported yet.
           </p>
         </section>
       ) : visibleItems.length > 0 ? (
         <>
-          {/* Quick Picks Grid: 2x4 Mobile, 4x2 Desktop (non-music only) */}
-          {category !== 'music' && quickGridItems.length > 0 ? (
+          {/* Quick Picks Grid: 2x4 Mobile, 4x2 Desktop */}
+          {quickGridItems.length > 0 ? (
             <section aria-label="Quick picks" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
               {quickGridItems.map((item) => (
                 <div
                   key={item.id}
-                  className="group flex h-14 items-center overflow-hidden rounded-md bg-tint transition-colors hover:bg-tint-strong"
+                  className="editorial-card group flex h-14 items-center overflow-hidden rounded-[10px] transition-colors duration-150 hover:bg-surface-hover"
                 >
                   <button
                     type="button"
@@ -198,68 +150,13 @@ export function HomePage({
                       type="button"
                       onClick={() => onPlayBook(item.id)}
                       aria-label={`Play ${item.title}`}
-                      className="mr-2 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-md transition hover:scale-105 group-hover:flex"
+                      className="mr-2 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors duration-150 hover:bg-accent-hover group-hover:flex"
                     >
                       <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
                     </button>
                   ) : null}
                 </div>
               ))}
-            </section>
-          ) : null}
-
-          {(category === 'music' || category === 'all') && musicTrackCount >= 1 && onShuffleMusic ? (
-            <div className="flex items-center">
-              <button
-                type="button"
-                onClick={onShuffleMusic}
-                aria-label="Shuffle"
-                className="inline-flex h-10 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-on-accent shadow-sm transition hover:scale-[1.02] hover:bg-accent-hover"
-              >
-                <Shuffle className="h-4 w-4" aria-hidden="true" />
-                <span>Shuffle</span>
-              </button>
-            </div>
-          ) : null}
-
-          {(category === 'music' || category === 'all') && musicItems.length > 0 ? (
-            <section className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xl font-bold tracking-tight">Imported Music</h2>
-              </div>
-              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-5 md:overflow-visible">
-                {musicItems.slice(0, 4).map((item) => (
-                  <div key={item.id} className="w-34 shrink-0 md:w-auto">
-                    <BookCard
-                      item={item}
-                      chapters={chaptersByItem.get(item.id) ?? []}
-                      progress={progressByItem.get(item.id)}
-                      onOpen={onOpenBook}
-                      onPlay={onPlayBook}
-                    />
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setAllMusicOpen(true)}
-                  className="flex w-34 shrink-0 flex-col justify-between rounded-lg border border-line/70 bg-surface p-2 text-left transition-colors hover:bg-surface-hover md:w-auto"
-                >
-                  <div className="flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-md bg-gradient-to-br from-accent/20 via-tint-strong to-tint p-3 text-center">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-on-accent shadow-sm">
-                      <ArrowRight className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                    <span className="text-xs font-semibold leading-tight text-text-primary">
-                      Show All Music ({musicItems.length})
-                    </span>
-                  </div>
-                  <div className="mt-2">
-                    <p className="truncate text-xs font-semibold text-text-primary">All tracks</p>
-                    <p className="truncate text-[11px] text-text-secondary">
-                      Open music list
-                    </p>
-                  </div>
-                </button>
-              </div>
             </section>
           ) : null}
 
@@ -275,7 +172,7 @@ export function HomePage({
                   return (
                     <div
                       key={item.id}
-                      className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface p-4 transition-colors hover:bg-surface-hover"
+                      className="editorial-card flex flex-col justify-between gap-3 p-4 transition-colors duration-150 hover:bg-surface-hover"
                     >
                       <div className="flex items-start gap-3.5">
                         <button
@@ -288,7 +185,7 @@ export function HomePage({
                             coverMimeType={item.coverMimeType}
                             mediaCategory={item.mediaCategory}
                             title={item.title}
-                            className="h-18 w-18 rounded-lg shadow-sm"
+                            className="h-18 w-18 rounded-[8px]"
                           />
                         </button>
                         <div className="min-w-0 flex-1">
@@ -342,178 +239,11 @@ export function HomePage({
             </section>
           ) : null}
 
-          {category === 'music' || (category === 'all' && playlists.length > 0) ? (
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xl font-bold tracking-tight">
-                  {category === 'music' ? 'Playlists' : 'Your playlists'}
-                </h2>
-                <div className="flex items-center gap-2">
-                  {category === 'music' ? (
-                    <button
-                      type="button"
-                      onClick={() => setCreatingPlaylist((prev) => !prev)}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-semibold text-on-accent transition hover:bg-accent-hover"
-                    >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Create Playlist</span>
-                    </button>
-                  ) : null}
-                  {playlists.length > 0 && onOpenPlaylists ? (
-                    <button
-                      type="button"
-                      onClick={onOpenPlaylists}
-                      className="text-xs font-semibold text-text-secondary hover:text-text-primary hover:underline"
-                    >
-                      Show all
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-              {creatingPlaylist ? (
-                <form
-                  onSubmit={(e: FormEvent) => {
-                    e.preventDefault();
-                    const trimmed = newPlaylistName.trim();
-                    if (!trimmed) return;
-                    void createPlaylist(trimmed).then((created) => {
-                      setNewPlaylistName('');
-                      setCreatingPlaylist(false);
-                      onOpenPlaylistDetail?.(created.id);
-                    });
-                  }}
-                  className="flex items-center gap-2 rounded-xl border border-line bg-surface p-2.5"
-                >
-                  <input
-                    type="text"
-                    value={newPlaylistName}
-                    onChange={(e) => setNewPlaylistName(e.target.value)}
-                    placeholder="Playlist name (e.g. Late Night)"
-                    aria-label="New playlist name"
-                    className="min-h-10 min-w-0 flex-1 rounded-full border border-line bg-canvas px-3.5 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="min-h-10 shrink-0 rounded-full bg-accent px-4 text-xs font-semibold text-on-accent hover:bg-accent-hover"
-                  >
-                    Create
-                  </button>
-                </form>
-              ) : null}
-              {playlists.length === 0 ? (
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3.5">
-                  <p className="text-xs text-text-secondary">
-                    No playlists yet. Create one to organize your offline tracks.
-                  </p>
-                </div>
-              ) : (
-              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
-                {playlists.slice(0, 8).map((pl) => {
-                  const plTracks = pl.chapterIds
-                    .map((cid) => chapterLookup.get(cid))
-                    .filter((v): v is { item: LibraryItem; chapter: TrackChapter } => Boolean(v));
-                  const collageItems: LibraryItem[] = [];
-                  const seenIds = new Set<string>();
-                  for (const tr of plTracks) {
-                    const resolvedItem = itemLookup.get(tr.item.id);
-                    if (resolvedItem && !seenIds.has(resolvedItem.id)) {
-                      seenIds.add(resolvedItem.id);
-                      collageItems.push(resolvedItem);
-                      if (collageItems.length === 4) break;
-                    }
-                  }
-                  const first = plTracks[0];
-                  const openDetail = () => {
-                    if (onOpenPlaylistDetail) {
-                      onOpenPlaylistDetail(pl.id);
-                    } else {
-                      onOpenPlaylists?.();
-                    }
-                  };
-
-                  return (
-                    <article
-                      key={pl.id}
-                      className="group relative flex w-34 shrink-0 flex-col rounded-lg bg-transparent p-2 transition-colors hover:bg-tint md:w-auto"
-                    >
-                      <div className="relative">
-                        <button
-                          type="button"
-                          onClick={openDetail}
-                          className="block aspect-square w-full overflow-hidden rounded-md bg-surface shadow-md focus:outline-none"
-                        >
-                          {collageItems.length >= 2 ? (
-                            <div className="grid h-full w-full grid-cols-2 grid-rows-2">
-                              {[0, 1, 2, 3].map((slot) => {
-                                const cItem = collageItems[slot % collageItems.length];
-                                return cItem ? (
-                                  <BookCover
-                                    key={`${cItem.id}-${slot}`}
-                                    coverSource={cItem.coverSource}
-                                    coverMimeType={cItem.coverMimeType}
-                                    mediaCategory={cItem.mediaCategory}
-                                    title={cItem.title}
-                                    className="h-full w-full rounded-none"
-                                  />
-                                ) : null;
-                              })}
-                            </div>
-                          ) : collageItems[0] ? (
-                            <BookCover
-                              coverSource={collageItems[0].coverSource}
-                              coverMimeType={collageItems[0].coverMimeType}
-                              mediaCategory={collageItems[0].mediaCategory}
-                              title={collageItems[0].title}
-                              className="h-full w-full rounded-none"
-                            />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#FFCEE6] to-[#F9A8D4] text-[#831843]">
-                              <ListMusic className="h-9 w-9" aria-hidden="true" />
-                            </div>
-                          )}
-                        </button>
-                        {first && onPlayPlaylist ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onPlayPlaylist(
-                                first.item,
-                                first.chapter,
-                                plTracks.map((t) => t.chapter),
-                              )
-                            }
-                            aria-label={`Play ${pl.name}`}
-                            className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-accent text-on-accent shadow-lg transition hover:scale-105 hover:bg-accent-hover md:translate-y-1 md:opacity-0 md:group-hover:translate-y-0 md:group-hover:opacity-100 md:focus:translate-y-0 md:focus:opacity-100"
-                          >
-                            <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
-                          </button>
-                        ) : null}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={openDetail}
-                        className="mt-2 text-left"
-                      >
-                        <p className="line-clamp-1 text-sm font-semibold text-text-primary">
-                          {pl.name}
-                        </p>
-                        <p className="truncate text-xs text-text-secondary">
-                          Playlist · {plTracks.length} {plTracks.length === 1 ? 'track' : 'tracks'}
-                        </p>
-                      </button>
-                    </article>
-                  );
-                })}
-              </div>
-              )}
-            </section>
-          ) : null}
-
-          {category !== 'music' && nonMusicVisibleItems.length > 0 ? (
+          {visibleItems.length > 0 ? (
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xl font-bold tracking-tight">Recents</h2>
-                {nonMusicVisibleItems.length > 10 ? (
+                {visibleItems.length > 10 ? (
                   <button
                     type="button"
                     onClick={() =>
@@ -526,29 +256,28 @@ export function HomePage({
                 ) : null}
               </div>
               <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
-                {(expandedShelf === 'recents'
-                  ? nonMusicVisibleItems
-                  : nonMusicVisibleItems.slice(0, 10)
-                ).map((item) => (
-                  <div key={item.id} className="w-34 shrink-0 md:w-auto">
-                    <BookCard
-                      item={item}
-                      chapters={chaptersByItem.get(item.id) ?? []}
-                      progress={progressByItem.get(item.id)}
-                      onOpen={onOpenBook}
-                      onPlay={onPlayBook}
-                    />
-                  </div>
-                ))}
+                {(expandedShelf === 'recents' ? visibleItems : visibleItems.slice(0, 10)).map(
+                  (item) => (
+                    <div key={item.id} className="w-34 shrink-0 md:w-auto">
+                      <BookCard
+                        item={item}
+                        chapters={chaptersByItem.get(item.id) ?? []}
+                        progress={progressByItem.get(item.id)}
+                        onOpen={onOpenBook}
+                        onPlay={onPlayBook}
+                      />
+                    </div>
+                  ),
+                )}
               </div>
             </section>
           ) : null}
 
-          {category !== 'music' && nonMusicUnfinishedItems.length > 0 ? (
+          {unfinishedItems.length > 0 ? (
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xl font-bold tracking-tight">Unfinished</h2>
-                {nonMusicUnfinishedItems.length > 10 ? (
+                {unfinishedItems.length > 10 ? (
                   <button
                     type="button"
                     onClick={() =>
@@ -562,8 +291,8 @@ export function HomePage({
               </div>
               <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
                 {(expandedShelf === 'unfinished'
-                  ? nonMusicUnfinishedItems
-                  : nonMusicUnfinishedItems.slice(0, 10)
+                  ? unfinishedItems
+                  : unfinishedItems.slice(0, 10)
                 ).map((item) => (
                   <div key={item.id} className="w-34 shrink-0 md:w-auto">
                     <BookCard
@@ -579,11 +308,11 @@ export function HomePage({
             </section>
           ) : null}
 
-          {category !== 'music' && nonMusicCompletedItems.length > 0 ? (
+          {completedItems.length > 0 ? (
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xl font-bold tracking-tight">Completed</h2>
-                {nonMusicCompletedItems.length > 10 ? (
+                {completedItems.length > 10 ? (
                   <button
                     type="button"
                     onClick={() =>
@@ -597,8 +326,8 @@ export function HomePage({
               </div>
               <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-[repeat(auto-fill,minmax(142px,1fr))] md:overflow-visible">
                 {(expandedShelf === 'completed'
-                  ? nonMusicCompletedItems
-                  : nonMusicCompletedItems.slice(0, 10)
+                  ? completedItems
+                  : completedItems.slice(0, 10)
                 ).map((item) => (
                   <div key={item.id} className="w-34 shrink-0 md:w-auto">
                     <BookCard

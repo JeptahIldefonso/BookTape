@@ -20,7 +20,6 @@ interface SearchPageProps {
 
 const CATEGORY_LABELS: Record<CategoryFilter, string> = {
   all: 'All Media',
-  music: 'Music',
   podcasts: 'Podcasts',
   audiobook: 'Audiobooks',
   video_knowledge: 'Video Knowledge',
@@ -81,14 +80,14 @@ export function SearchPage({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search books, authors, chapters…"
             aria-label="Search library"
-            className="h-10 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-sm text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
+            className="h-11 w-full rounded-[6px] border border-line-interactive bg-surface pl-11 pr-4 text-sm text-text-primary placeholder:text-text-muted focus:border-text-primary focus:outline-none"
           />
         </div>
       </div>
 
       {!query && (authors.length > 0 || years.length > 0) ? (
         <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
+          <p className="text-xs font-medium text-text-muted">
             Quick Filter Suggestions
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -97,7 +96,7 @@ export function SearchPage({
                 key={author}
                 type="button"
                 onClick={() => setQuery(author)}
-                className="h-8 rounded-full border border-line bg-surface px-3.5 text-xs font-medium text-text-primary hover:bg-surface-hover"
+                className="min-h-11 rounded-full border border-line-interactive bg-surface px-3.5 text-xs font-medium text-text-primary transition-colors duration-150 hover:bg-surface-hover md:min-h-9"
               >
                 {author}
               </button>
@@ -107,7 +106,7 @@ export function SearchPage({
                 key={yr}
                 type="button"
                 onClick={() => setQuery(String(yr))}
-                className="h-8 rounded-full border border-line bg-surface px-3.5 text-xs font-medium tabular-nums text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+                className="min-h-11 rounded-full border border-line-interactive bg-surface px-3.5 font-mono text-xs font-medium tabular-nums text-text-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-text-primary md:min-h-9"
               >
                 {yr}
               </button>

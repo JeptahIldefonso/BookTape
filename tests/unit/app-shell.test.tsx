@@ -16,19 +16,21 @@ describe('BookTape AppShell & PWA Update Toast', () => {
     });
   });
 
-  it('renders global All/Music/Audiobooks/Video Knowledge bar without top title and switches tabs cleanly', () => {
+  it('renders global All/Audiobooks/Video Knowledge bar without Music, Podcasts, or top title and switches tabs cleanly', () => {
     render(<App />);
 
-    // Global top filter bar has All, Music, Audiobooks, Video Knowledge and NO Podcasts / NO top "BookTape" heading
+    // Global top filter bar has All, Audiobooks, Video Knowledge and NO Music / NO Podcasts / NO top "BookTape" heading
     expect(screen.getByRole('tab', { name: 'All' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Music' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Music' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Podcasts' })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Audiobooks' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Video Knowledge' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'BookTape' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Playlists$/i })).not.toBeInTheDocument();
 
-    // Theme toggle is NOT on top bar by default — lives inside Settings
-    expect(screen.queryByRole('button', { name: 'Switch to light mode' })).not.toBeInTheDocument();
+    // Theme toggle lives as a minimal circular button in the desktop top header (not in the mobile filter bar)
+    const desktopHeader = screen.getByLabelText('Desktop top header');
+    expect(desktopHeader.querySelector('button[aria-label="Switch to light mode"]')).toBeTruthy();
 
     expect(screen.getAllByRole('button', { name: /Import/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: /Discover/i }).length).toBeGreaterThan(0);
@@ -70,7 +72,7 @@ describe('BookTape AppShell & PWA Update Toast', () => {
     if (firstSettings) fireEvent.click(firstSettings);
 
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Switch to light mode' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Switch to light mode' }).length).toBeGreaterThan(0);
   });
 
   it('shows non-disruptive PWA update toast and triggers update only when confirmed', () => {

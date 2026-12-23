@@ -26,7 +26,7 @@ export function PwaUpdateToast() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-3 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] z-50 flex max-w-sm items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-text-primary shadow-2xl md:inset-x-auto md:bottom-24 md:right-6"
+      className="editorial-overlay fixed inset-x-3 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] z-50 flex max-w-sm items-center gap-3 px-4 py-3 text-sm text-text-primary md:inset-x-auto md:bottom-24 md:right-6"
     >
       <RefreshCw className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
       <p className="flex-1">

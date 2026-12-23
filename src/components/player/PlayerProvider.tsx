@@ -5,15 +5,6 @@ import {
   subscribeNativeMediaActions,
   syncNativePlaybackNotification,
 } from '../../lib/player/native-media-session';
-import {
-  advanceShuffle,
-  createShuffleSession,
-  cryptoRandomInt,
-  jumpShuffleToIndex,
-  peekNextShuffleIndex,
-  persistShuffle,
-  stepBackShuffle,
-} from '../../lib/player/shuffle';
 import { shouldSleepPause } from '../../lib/player/sleep-timer';
 import {
   resolveChapterMediaSource,
@@ -97,9 +88,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const expanded = usePlayerStore((s) => s.expanded);
   const activeItem = usePlayerStore((s) => s.activeItem);
   const activeChapter = usePlayerStore((s) => s.queue[s.activeChapterIndex] ?? null);
-  const hasNextChapter = usePlayerStore((s) =>
-    s.shuffle ? s.queue.length > 1 : s.activeChapterIndex < s.queue.length - 1,
-  );
+  const hasNextChapter = usePlayerStore((s) => s.activeChapterIndex < s.queue.length - 1);
   const autoNext = usePlayerStore((s) => s.autoNext);
   const storeDuration = usePlayerStore((s) => s.durationSec);
 
@@ -161,29 +150,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [resolveItemForChapter],
   );
 
-  const collectAllMusicQueue = useCallback((anchorChapter?: TrackChapter): TrackChapter[] => {
-    const lib = useLibraryStore.getState();
-    const collected: TrackChapter[] = anchorChapter ? [anchorChapter] : [];
-    const seen = new Set<string>(anchorChapter ? [anchorChapter.id] : []);
-    for (const libItem of lib.items) {
-      if (libItem.mediaCategory !== 'music') continue;
-      for (const ch of lib.chaptersByItem.get(libItem.id) ?? []) {
-        if (!seen.has(ch.id)) {
-          seen.add(ch.id);
-          collected.push(ch);
-        }
-      }
-    }
-    return collected;
-  }, []);
-
   const preloadNextChapter = useCallback(async (queue: TrackChapter[], index: number) => {
-    const state = usePlayerStore.getState();
-    const nextIdx =
-      state.shuffle && state.queue.length > 1
-        ? peekNextShuffleIndex(state.shuffleSession)
-        : index + 1;
-    const nextChapter = nextIdx !== null ? queue[nextIdx] : undefined;
+    const nextChapter = queue[index + 1];
     if (!nextChapter) return;
     const nextKey = getSourceKey(nextChapter);
     if (currentSourceRef.current?.sourceKey === nextKey) return;
@@ -440,7 +408,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           ? resolveItemForChapter(current, state.activeItem)
           : state.activeItem;
 
-        if (current && markCompleted && currentItem?.mediaCategory !== 'music') {
+        if (current && markCompleted) {
           await persistCurrentProgress(true, current.id);
         } else if (current) {
           await persistCurrentProgress(true);
@@ -450,7 +418,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           markCompleted &&
           current &&
           currentItem &&
-          currentItem.mediaCategory !== 'music' &&
           current.chapterNumber >= currentItem.chapterCount &&
           currentItem.completionState !== 'completed'
         ) {
@@ -464,31 +431,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        let nextIdx: number | null = state.activeChapterIndex + 1;
-        let nextShuffleSession = state.shuffleSession;
-
-        if (state.shuffle && state.queue.length > 1) {
-          const baseSession =
-            state.shuffleSession && state.shuffleSession.queueLength === state.queue.length
-              ? state.shuffleSession
-              : createShuffleSession(state.queue.length, state.activeChapterIndex);
-          const stepped = advanceShuffle(baseSession);
-          if (stepped) {
-            nextIdx = stepped.nextIndex;
-            nextShuffleSession = stepped.session;
-          }
-        } else if (state.activeChapterIndex >= state.queue.length - 1) {
-          const shouldWrapMusic =
-            state.queue.length > 1 &&
-            (forceAdvance || currentItem?.mediaCategory === 'music');
-          nextIdx = shouldWrapMusic ? 0 : null;
-        }
+        const nextIdx: number | null =
+          state.activeChapterIndex < state.queue.length - 1
+            ? state.activeChapterIndex + 1
+            : null;
 
         const nextChapter = nextIdx !== null ? state.queue[nextIdx] : undefined;
         if (nextChapter && nextIdx !== null && (forceAdvance || state.autoNext)) {
-          if (state.shuffle && nextShuffleSession) {
-            usePlayerStore.getState().setShuffleSession(nextShuffleSession);
-          }
           const nextItem = resolveItemForChapter(nextChapter, currentItem) ?? currentItem;
           if (nextItem) {
             await loadChapterAtIndex(nextItem, state.queue, nextIdx, null, true);
@@ -508,27 +457,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const s = usePlayerStore.getState();
     if (s.queue.length === 0) return;
 
-    let prevIdx: number | null = s.activeChapterIndex > 0 ? s.activeChapterIndex - 1 : 0;
-    let nextSession = s.shuffleSession;
-
-    if (s.shuffle && s.shuffleSession && s.queue.length > 1) {
-      const back = stepBackShuffle(s.shuffleSession);
-      if (back) {
-        prevIdx = back.prevIndex;
-        nextSession = back.session;
-      }
-    } else if (s.activeChapterIndex <= 0) {
-      prevIdx =
-        s.queue.length > 1 && s.activeItem?.mediaCategory === 'music'
-          ? s.queue.length - 1
-          : 0;
-    }
-
-    const prevCh = prevIdx !== null ? s.queue[prevIdx] : undefined;
-    if (prevCh && prevIdx !== null) {
-      if (s.shuffle) {
-        s.setShuffleSession(nextSession);
-      }
+    const prevIdx = s.activeChapterIndex > 0 ? s.activeChapterIndex - 1 : 0;
+    const prevCh = s.queue[prevIdx];
+    if (prevCh) {
       const prevItem = resolveItemForChapter(prevCh, s.activeItem) ?? s.activeItem;
       if (prevItem) {
         await loadChapterAtIndex(prevItem, s.queue, prevIdx, null, true);
@@ -714,96 +645,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           usePlayerStore.getState().setPlaybackRateState(saved.playbackRate);
         }
 
-        let playQueue = chapters;
-        let shuffleActive = usePlayerStore.getState().shuffle;
-        if (
-          shuffleActive &&
-          item.mediaCategory === 'audiobook' &&
-          usePlayerStore.getState().activeItem?.id !== item.id
-        ) {
-          usePlayerStore.getState().setShuffle(false);
-          shuffleActive = false;
-        }
-        if (chapters.length === 1 && item.mediaCategory === 'music') {
-          const allSongs = collectAllMusicQueue(chapters[0]);
-          if (allSongs.length > 1) {
-            playQueue = allSongs;
-          }
-        }
-
+        const playQueue = chapters;
         let targetIndex = 0;
         let targetResume = resumeSec ?? null;
         if (startChapter) {
           const found = playQueue.findIndex((c) => c.id === startChapter.id);
           targetIndex = found >= 0 ? found : 0;
-          if (targetResume === null && item.mediaCategory !== 'music') {
+          if (targetResume === null) {
             targetResume =
               saved && saved.chapterId === startChapter.id
                 ? saved.positionSec
                 : startChapter.startTimeSec;
           }
-        } else if (saved && item.mediaCategory !== 'music') {
+        } else if (saved) {
           const found = playQueue.findIndex((c) => c.id === saved.chapterId);
           targetIndex = found >= 0 ? found : 0;
           if (targetResume === null) targetResume = saved.positionSec;
         }
 
-        if (shuffleActive && playQueue.length > 1) {
-          usePlayerStore
-            .getState()
-            .setShuffleSession(createShuffleSession(playQueue.length, targetIndex));
-        } else {
-          usePlayerStore.getState().setShuffleSession(null);
-        }
-
         await loadChapterAtIndex(item, playQueue, targetIndex, targetResume, true);
-      },
-
-      playShuffled: async (item, chapters) => {
-        if (chapters.length === 0) return;
-        const nav = navigator as NavigatorWithAudioSession;
-        if (nav.audioSession) {
-          nav.audioSession.type = 'playback';
-        }
-        autoCompletedItemRef.current.delete(item.id);
-
-        const startIndex = cryptoRandomInt(chapters.length);
-        const startChapter = chapters[startIndex];
-        const firstItem =
-          (startChapter ? resolveItemForChapter(startChapter, item) : null) ?? item;
-
-        persistShuffle(true);
-        usePlayerStore.setState({
-          shuffle: true,
-          shuffleSession: createShuffleSession(chapters.length, startIndex),
-        });
-        await loadChapterAtIndex(firstItem, chapters, startIndex, null, true);
-      },
-
-      toggleShuffle: (enabled) => {
-        const state = usePlayerStore.getState();
-        const nextEnabled = enabled ?? !state.shuffle;
-        let activeQueue = state.queue;
-        let activeIdx = state.activeChapterIndex;
-
-        if (
-          nextEnabled &&
-          state.activeItem?.mediaCategory === 'music' &&
-          state.queue.length === 1 &&
-          state.queue[0]
-        ) {
-          const expandedSongs = collectAllMusicQueue(state.queue[0]);
-          if (expandedSongs.length > 1) {
-            activeQueue = expandedSongs;
-            activeIdx = 0;
-            state.setActiveTrackState(state.activeItem, activeQueue, 0);
-          }
-        }
-
-        state.setShuffle(nextEnabled);
-        if (activeQueue.length > 1) {
-          void preloadNextChapter(activeQueue, activeIdx);
-        }
       },
 
       togglePlayPause: async () => {
@@ -887,13 +747,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const state = usePlayerStore.getState();
         const target = state.queue[index];
         if (!target) return;
-        if (state.shuffle && state.queue.length > 1) {
-          const base =
-            state.shuffleSession && state.shuffleSession.queueLength === state.queue.length
-              ? state.shuffleSession
-              : createShuffleSession(state.queue.length, state.activeChapterIndex);
-          state.setShuffleSession(jumpShuffleToIndex(base, index));
-        }
         const item = resolveItemForChapter(target, state.activeItem) ?? state.activeItem;
         if (item) {
           await loadChapterAtIndex(item, state.queue, index, null, true);
@@ -949,7 +802,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [
     advanceToNextChapter,
     clearWebMediaSession,
-    collectAllMusicQueue,
     loadChapterAtIndex,
     preloadNextChapter,
     registerMediaSessionHandlers,
@@ -1051,12 +903,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    // Auto-mark book/podcast completed at >= 98% of the item's actual final chapter (never Music)
+    // Auto-mark book/podcast completed at >= 98% of the item's actual final chapter
     const item = chapter ? resolveItemForChapter(chapter, state.activeItem) : state.activeItem;
     if (
       chapter &&
       item &&
-      item.mediaCategory !== 'music' &&
       chapter.chapterNumber >= item.chapterCount &&
       bounds.span > 0 &&
       relTime / bounds.span >= 0.98 &&
@@ -1113,9 +964,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   function handleEnded() {
     const state = usePlayerStore.getState();
-    const hasNext =
-      state.autoNext &&
-      (state.shuffle ? state.queue.length > 1 : state.activeChapterIndex < state.queue.length - 1);
+    const hasNext = state.autoNext && state.activeChapterIndex < state.queue.length - 1;
     const pauseForSleep = shouldSleepPause({
       mode: state.sleepMode,
       sleepEndsAtMs: state.sleepEndsAtMs,
@@ -1180,7 +1029,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }}
         className={
           showInlineVideo
-            ? 'fixed left-1/2 top-16 z-40 aspect-video w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 rounded-xl bg-black object-contain shadow-2xl'
+            ? 'editorial-overlay fixed left-1/2 top-16 z-40 aspect-video w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 bg-canvas object-contain'
             : 'pointer-events-none fixed -left-px -top-px h-px w-px opacity-0'
         }
       />

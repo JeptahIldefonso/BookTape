@@ -129,8 +129,8 @@ describe('streaming ZIP scan & OPFS commit', () => {
     expect(files.has('books/book-zip-1/cover.jpg')).toBe(true);
   });
 
-  it('splits folder/loose music files individually while keeping audiobook ZIP chapters grouped cleanly', async () => {
-    // 10 MPEG-1 Layer III frames (~0.26s, < 15 min => Music)
+  it('splits folder/loose audio files individually as audiobooks while keeping audiobook ZIP chapters grouped cleanly', async () => {
+    // 10 MPEG-1 Layer III frames (~0.26s)
     const mp3Bytes = new Uint8Array(417 * 10);
     for (let i = 0; i < 10; i += 1) {
       const o = i * 417;
@@ -140,29 +140,35 @@ describe('streaming ZIP scan & OPFS commit', () => {
       mp3Bytes[o + 3] = 0x00;
     }
 
-    const song1 = new File([mp3Bytes], 'Steve Lacy - Dark Red.mp3', { type: 'audio/mpeg' });
-    const song2 = new File([mp3Bytes], 'Silent Sanctuary - Langit. Luha..mp3', { type: 'audio/mpeg' });
+    const clip1 = new File([mp3Bytes], 'Marcus Aurelius - Meditations Part 1.mp3', {
+      type: 'audio/mpeg',
+    });
+    const clip2 = new File([mp3Bytes], 'Seneca - Letters on Ethics.mp3', { type: 'audio/mpeg' });
     const bookZip = await makeTestAudiobookZip();
 
-    // Standalone multi-song selection should recommend 'split' into separate Music items
-    const scannedSongsOnly = await scanInputFiles([song1, song2], {
+    // Standalone multi-file audio selection recommends 'split' into separate Audiobook items
+    const scannedClipsOnly = await scanInputFiles([clip1, clip2], {
       existingFingerprints: new Map(),
-      relativePaths: ['Music/Steve Lacy - Dark Red.mp3', 'Music/Silent Sanctuary - Langit. Luha..mp3'],
+      relativePaths: [
+        'Audio/Marcus Aurelius - Meditations Part 1.mp3',
+        'Audio/Seneca - Letters on Ethics.mp3',
+      ],
       skipCoverResize: true,
     });
-    expect(scannedSongsOnly.report.recommendedMode).toBe('split');
-    expect(scannedSongsOnly.report.groups).toHaveLength(2);
-    expect(scannedSongsOnly.report.groups.map((g) => g.title)).toEqual([
-      'Dark Red',
-      'Langit. Luha.',
+    expect(scannedClipsOnly.report.recommendedMode).toBe('split');
+    expect(scannedClipsOnly.report.groups).toHaveLength(2);
+    expect(scannedClipsOnly.report.groups.every((g) => g.mediaCategory === 'audiobook')).toBe(true);
+    expect(scannedClipsOnly.report.groups.map((g) => g.title)).toEqual([
+      'Meditations Part 1',
+      'Letters on Ethics',
     ]);
-    expect(scannedSongsOnly.report.groups.map((g) => g.author)).toEqual([
-      'Steve Lacy',
-      'Silent Sanctuary',
+    expect(scannedClipsOnly.report.groups.map((g) => g.author)).toEqual([
+      'Marcus Aurelius',
+      'Seneca',
     ]);
 
-    // Mixed selection (audiobook ZIP + loose songs) keeps ZIP chapters together while splitting songs
-    const scannedMixed = await scanInputFiles([bookZip, song1, song2], {
+    // Mixed selection (audiobook ZIP + loose audio files) keeps ZIP chapters together while splitting loose files
+    const scannedMixed = await scanInputFiles([bookZip, clip1, clip2], {
       existingFingerprints: new Map(),
       skipCoverResize: true,
     });
@@ -187,6 +193,7 @@ describe('streaming ZIP scan & OPFS commit', () => {
     });
 
     expect(committedBatch).toHaveLength(3);
+    expect(committedBatch.every((r) => r.item.mediaCategory === 'audiobook')).toBe(true);
     expect(committedBatch.find((r) => r.chapters.length === 3)?.item.title).toBe('MyBook');
     expect(committedBatch.filter((r) => r.chapters.length === 1)).toHaveLength(2);
   });

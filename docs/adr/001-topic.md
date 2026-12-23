@@ -11,7 +11,7 @@ In v1, **Books on Port** needs a fast, reliable, Spotify-familiar experience for
 
 1. **100% Client-First Static PWA (No `/admin` or Backend Server in v1):** Built with `Vite + React 19 + TypeScript + Tailwind CSS v4 + Zustand` and `vite-plugin-pwa` (`registerType: 'prompt'`).
 2. **Dedicated Web Worker + OPFS `SyncAccessHandle`:** All `.zip` streaming (`@zip.js/zip.js` `BlobReader` / `ZipWriter`) and OPFS writes/reads run in a Dedicated Web Worker using `createSyncAccessHandle()` (avoiding main-thread OOM crashes and iOS 17–18 `createWritable()` failures).
-3. **Structured Client State in IndexedDB (`idb`):** Stores `LibraryItem`, `TrackChapter`, `Playlist`, and `PlaybackProgress`, leaving OPFS strictly for binary files (with real file extensions + stored `mimeType`).
+3. **Structured Client State in IndexedDB (`idb`):** Stores `LibraryItem`, `TrackChapter`, and `PlaybackProgress`, leaving OPFS strictly for binary files (with real file extensions + stored `mimeType`).
 4. **Reserved Extension Slot for v2:** `LibraryItem.sourceType` (`BookSourceType`), `TrackChapter.source` (`MediaSourceRef`: `'opfs' | 'remote'`), and `MediaSourceResolver` preserve an additive seam for a future hosted catalog (e.g., Hono + Cloudflare R2 `$0`-egress + D1/SQLite) without rewriting the player or offline storage.
 
 ## Consequences & Tradeoffs

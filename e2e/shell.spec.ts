@@ -14,11 +14,18 @@ test.describe('Slice 0 App Shell Smoke', () => {
     await expect(page).toHaveTitle('BookTape');
     await expect(page.getByRole('heading', { name: 'BookTape' })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'All' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Music' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Music' })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'Podcasts' })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'Audiobooks' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Video Knowledge' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Switch to light mode' })).toHaveCount(0);
+    await expect(page.locator('button:visible', { hasText: /^Playlists$/i })).toHaveCount(0);
+    if (test.info().project.name === 'mobile') {
+      await expect(page.getByRole('button', { name: 'Switch to light mode' })).toHaveCount(0);
+    } else {
+      await expect(
+        page.locator('header[aria-label="Desktop top header"] button[aria-label="Switch to light mode"]'),
+      ).toBeVisible();
+    }
 
     const overflow = await page.evaluate(() => {
       return document.documentElement.scrollWidth > document.documentElement.clientWidth;
@@ -59,14 +66,14 @@ test.describe('Slice 0 App Shell Smoke', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.locator('button[aria-label="Switch to light mode"]:visible').first().click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(244, 243, 239)');
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(244, 242, 236)');
     await expect(page.getByRole('heading', { name: 'Appearance' })).toHaveCSS(
       'color',
-      'rgb(17, 24, 39)',
+      'rgb(23, 23, 22)',
     );
     await expect(page.getByRole('tab', { name: 'All' })).toHaveCSS(
       'background-color',
-      'rgb(11, 29, 72)',
+      'rgb(23, 23, 22)',
     );
 
     const lightOverflow = await page.evaluate(() => {

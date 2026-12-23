@@ -9,7 +9,7 @@
 1. **Phone-Friendly Import & Zero-Drop Verification:**
    `Tap Import -> Pick .zip or Multi-Select Audio/Video in iOS/Android Files (or Drag-Drop on Desktop) -> Preview Detected Chapters, Cover, Author & Year (See Skipped/Unsupported Warnings) -> Confirm Transfer -> Atomic Write to OPFS`
 2. **Spotify-Like Listening & Device Control:**
-   `Continue Listening or Filter (Author / Year / Completed / Unfinished / Playlist) -> Play Audio or Video Podcast -> Lock Phone or Switch Tabs -> Auto-Next Chapter & Exact Resume Memory`
+   `Continue Listening or Filter (Author / Year / Completed / Unfinished) -> Play Audio or Video Podcast -> Lock Phone or Switch Tabs -> Auto-Next Chapter & Exact Resume Memory`
 3. **Clean Export & Backup:**
    `Select Book or Chapter -> Export Single Audio File (iOS Share Sheet / Download) or Export Full Book as .zip (with cover + book.json progress backup)`
 
@@ -18,7 +18,7 @@
 | Category | Formats Supported in v1 | Behavior & Notes |
 | :--- | :--- | :--- |
 | **Archives** | `.zip` | Stream-unpacked in Web Worker; filters `__MACOSX/` & `._*`, extracts cover `.jpg`/`.png`, sorts chapters by ID3 track/disc → natural filename order |
-| **Audiobook Audio** | `.mp3` (CBR recommended), `.m4a`, `.aac`, `.m4b` | One file per chapter supported out of the box; single-file `.m4b` files also extract embedded QuickTime/Nero chapter markers via `music-metadata` (`{ includeChapters: true }`) when present |
+| **Audiobook Audio** | `.mp3` (CBR recommended), `.m4a`, `.aac`, `.m4b` | One file per chapter supported out of the box; single-file `.m4b` files also extract embedded QuickTime/Nero chapter markers via `music-metadata` (`{ includeChapters: true }`, audiobook tag parsing only) when present |
 | **Video Podcasts** | `.mp4`, `.m4v`, `.webm` | Played in persistent `<video playsInline>` inside Now Playing (with optional Picture-in-Picture and continuous playback when collapsed to mini-player) |
 | **Flagged Unsupported** | `.ogg`, `.aax`/`.aa` (DRM), corrupted files | Explicitly surfaced in **Import Preview** with a clear reason (`.ogg` lacks reliable pre-18.4 iOS & Files support; DRM `.aax` cannot be decoded in browsers)—never silently dropped |
 
@@ -30,10 +30,9 @@
   - **Completed:** Auto-marked at final chapter end (e.g., `>= 98%` of final chapter) or manually toggled ("Mark Complete / Reset").
   - **Not Started:** Imported books with `0` seconds played.
 - **Browse & Filter Dimensions:**
-  - **By Media Type:** `All` · `Audiobooks` · `Podcasts / Video`
+  - **By Media Type:** `All` · `Audiobooks` · `Video Knowledge` *(Zero Music scope)*
   - **By Author / Creator:** Grouped author directory + filter chips
   - **By Year:** Extracted from ID3/MP4 release tag or editable during Import Preview
-  - **Custom Playlists:** User-created playlists mixing chapters, books, or podcast episodes with custom order and auto-next queue
 
 ## 5. Explicit Non-Goals for v1 (Zero Contradictions)
 

@@ -27,7 +27,7 @@ import {
   saveFollowedPodcast,
 } from '../../lib/storage/discover-db';
 import type { LibraryItem } from '../../types/media';
-import { GenreCoverFallback } from '../library/BookCover';
+import { CategoryCoverFallback } from '../library/BookCover';
 
 interface DiscoverDetailModalProps {
   item: DiscoverCatalogItem | null;
@@ -307,7 +307,7 @@ export function DiscoverDetailModal({
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <GenreCoverFallback
+                <CategoryCoverFallback
                   mediaCategory={fallbackCategory}
                   title={loadedItem.title}
                 />
@@ -503,7 +503,7 @@ export function DiscoverDetailModal({
               <div className="flex items-center gap-2.5 rounded-xl border border-line bg-canvas p-4 text-xs text-text-secondary">
                 <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
                 <span>
-                  Fetching {loadedItem.mode === 'audiobooks' ? 'chapter tracks' : 'podcast RSS feed'}…
+                  Fetching {loadedItem.mode === 'audiobooks' ? 'chapters' : 'podcast RSS feed'}…
                 </span>
               </div>
             ) : loadError ? (

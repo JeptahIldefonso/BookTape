@@ -19,7 +19,7 @@ npm run test:e2e    # Playwright browser, mobile viewport & offline E2E suite
 | **Duplicate, Zip-Bomb & Cover Parser** | Rejects over-limit `uncompressedSize` ZIP entries; extracts ID3/MP4 `title`, `author`, `year`, `durationSec > 0` (`duration: false` fast-path + fallback), `.m4b` chapters, `image/jpeg` cover resize; detects `fingerprint` |
 | **Atomic OPFS Transfer** | Writes via `.part` inside Worker `SyncAccessHandle`; aborts/quota errors clean `.part` without leaving partial chapters marked `ready` |
 | **Typed Blob Playback & Scrubber** | `source.path` includes file extension; `READ_OPFS_FILE` re-tags `mimeType` without `#t=` fragments and revokes prior `ObjectURL`; Zustand transient scrubber avoids shell re-renders |
-| **Smart Library Filters** | Filtering by `author`, `year`, `completed`, `in_progress`, `not_started`, `mediaCategory`, and custom `Playlist` returns exact subsets |
+| **Smart Library Filters** | Filtering by `author`, `year`, `completed`, `in_progress`, `not_started`, and `mediaCategory` (`audiobook`, `podcast_audio`, `podcast_video`, `video_knowledge`) returns exact subsets |
 | **Player & Sleep Timer** | `timeupdate` evaluates `sleepEndsAt` without `setTimeout`; native `pause`/`ended` events sync UI state; reload restores exact timestamp |
 | **Round-Trip Export & Offline E2E** | Import fixture `.zip` -> `context.setOffline(true)` -> reload PWA -> play chapter -> export `.zip` & verify re-import |
 

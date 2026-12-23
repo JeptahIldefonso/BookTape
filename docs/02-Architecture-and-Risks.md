@@ -7,7 +7,7 @@ flowchart TB
     User["Phone or Desktop Browser (Installable Static PWA)"]
     UI["React UI: Import Preview, Library Filters, Spotify Player"]
     Player["Persistent Media Element (audio/video playsInline + MediaSession)"]
-    IDB["IndexedDB via idb (LibraryItems, Chapters, Playlists, Progress)"]
+    IDB["IndexedDB via idb (LibraryItems, Chapters, Progress)"]
     Worker["Dedicated Web Worker (zip.js + music-metadata + OffscreenCanvas)"]
     OPFS["OPFS via SyncAccessHandle (books/itemId/chapterId.ext)"]
     SW["Workbox Service Worker (App Shell Offline Cache, prompt updates)"]
@@ -44,7 +44,7 @@ Phones do not expose a Windows-style file explorer or reliable drag-and-drop:
 | Risk Area | Verified Constraint | Mandatory Mitigation in Code |
 | :--- | :--- | :--- |
 | **Large `.zip` RAM & Zip-Bombs** | Reading a 400 MB `.zip` via `file.arrayBuffer()` or `Uint8ArrayWriter` crashes mobile tabs (OOM); untrusted deflate payloads can expand 1,000x. | Use `@zip.js/zip.js` `BlobReader` inside a **Dedicated Web Worker** with a per-entry `uncompressedSize` ceiling, streaming entries sequentially into OPFS. |
-| **Slow VBR MP3 Header Scans** | `music-metadata` `duration: true` scans entire large VBR MP3s and stalls imports. | Pass `parseBlob()` with `duration: false` first; fall back to `duration: true` only when header duration is missing. |
+| **Slow VBR MP3 Header Scans** | `music-metadata` (audiobook ID3/M4B parsing only) `duration: true` scans entire large VBR MP3s and stalls imports. | Pass `parseBlob()` with `duration: false` first; fall back to `duration: true` only when header duration is missing. |
 | **Safari Cover WebP → PNG Trap** | `OffscreenCanvas.convertToBlob({ type: 'image/webp' })` silently outputs giant uncompressed PNGs on Safari/iOS. | Resize covers to `512x512` **`image/jpeg`** (`0.82` quality), verify returned `blob.type`, and guard with `typeof OffscreenCanvas !== 'undefined'`. |
 | **60 FPS Scrubber Re-Renders** | Storing `currentTime` in top-level React Context re-renders the UI shell 4–60x/sec during playback. | Keep player state in **Zustand** and update scrubber bar & timer text imperatively via `store.subscribe()` DOM refs. |
 | **OPFS Compatibility Cliff** | `FileSystemFileHandle.createWritable()` fails on iOS 17–18 (only added in Safari 26). | Write & read OPFS strictly inside a Dedicated Web Worker using `createSyncAccessHandle()` (supported across Chrome 102+, Firefox 111+, and Safari 15.2+). |

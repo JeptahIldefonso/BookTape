@@ -13,7 +13,7 @@ import {
   stripFileExtension,
 } from './classifier';
 
-export type NativeAudioScope = 'all' | 'music' | 'downloads' | 'audio';
+export type NativeAudioScope = 'all' | 'downloads' | 'audio';
 
 export interface NativeScannedEntry {
   uri: string;
@@ -272,17 +272,6 @@ export async function importNativeScannedTracks(
         tracks: [{ hasVideo, detectedDurationSec: durationSec, originalPath: hintPath }],
         inferredTitle: entry.album ? `${entry.album} ${cleanTitle}` : cleanTitle,
       });
-      // MediaStore device audio scan items without book/podcast keywords default to music if duration was not embedded
-      if (
-        options.sourceKind === 'device' &&
-        durationSec === 0 &&
-        mediaCategory === 'audiobook' &&
-        !/\b(audiobook|librivox|chapter|narrated|unabridged|podcast|episode)\b/i.test(
-          `${cleanTitle} ${hintPath}`,
-        )
-      ) {
-        mediaCategory = 'music';
-      }
     }
 
     const itemId = createSafeId();
@@ -299,7 +288,7 @@ export async function importNativeScannedTracks(
       author: cleanAuthor,
       narrator: null,
       year: safeYear,
-      description: entry.album ? `Album: ${entry.album}` : '',
+      description: entry.album ? `Collection: ${entry.album}` : '',
       coverSource: coverUrl ? { kind: 'remote', url: coverUrl } : null,
       coverMimeType: coverUrl ? 'image/jpeg' : null,
       totalDurationSec: durationSec,

@@ -7,7 +7,7 @@
 ```typescript
 export type BookSourceType = 'local_import' | 'remote_catalog'; // 'remote_catalog' reserved for v2
 
-export type MediaCategory = 'audiobook' | 'podcast_audio' | 'podcast_video';
+export type MediaCategory = 'audiobook' | 'podcast_audio' | 'podcast_video' | 'video_knowledge';
 
 export type CompletionState = 'not_started' | 'in_progress' | 'completed';
 
@@ -49,15 +49,6 @@ export interface TrackChapter {
   startTimeSec: number | null;         // Non-null only for virtual markers inside a single .m4b
   endTimeSec: number | null;
   transferState: TransferState;
-  updatedAt: number;
-}
-
-export interface Playlist {
-  id: string;
-  name: string;
-  description: string;
-  chapterIds: string[];         // Ordered chapter/episode IDs
-  createdAt: number;
   updatedAt: number;
 }
 
@@ -112,7 +103,6 @@ export interface ImportScanReport {
 | :--- | :--- | :--- |
 | **`items`** | `id` | `author`, `year`, `mediaCategory`, `completionState`, `fingerprint`, `updatedAt` |
 | **`chapters`** | `id` | `itemId`, `[itemId+chapterNumber]` |
-| **`playlists`** | `id` | `updatedAt` |
 | **`progress`** | `itemId` | `updatedAt` |
 
 ## 3. Dedicated Web Worker OPFS Contract (`src/workers/media-worker.ts`)

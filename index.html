@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#121212" />
+    <meta name="theme-color" content="#0E0E0D" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="icon" type="image/png" href="/icons/icon-192.png" />
@@ -11,19 +11,20 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
     <title>BookTape</title>
     <script>
       (() => {
         try {
-          const theme = localStorage.getItem('books-on-port-theme') === 'light' ? 'light' : 'dark';
+          const saved = localStorage.getItem('theme') ?? localStorage.getItem('books-on-port-theme');
+          const theme = saved === 'light' ? 'light' : 'dark';
           const root = document.documentElement;
           root.dataset.theme = theme;
           root.classList.toggle('dark', theme === 'dark');
           const meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', theme === 'light' ? '#F4F3EF' : '#121212');
+          if (meta) meta.setAttribute('content', theme === 'light' ? '#F4F2EC' : '#0E0E0D');
         } catch {}
       })();
     </script>

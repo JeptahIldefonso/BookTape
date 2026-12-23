@@ -43,10 +43,10 @@ import { useThemeStore } from '../stores/theme-store';
 
 interface SettingsPageProps {
   onOpenImport?: () => void;
-  onOpenMusic?: () => void;
+  onOpenAudiobooks?: () => void;
 }
 
-export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = {}) {
+export function SettingsPage({ onOpenImport, onOpenAudiobooks }: SettingsPageProps = {}) {
   const theme = useThemeStore((s) => s.theme);
   const items = useLibraryStore((s) => s.items);
   const swCached = usePwaStore((s) => s.swCached);
@@ -98,9 +98,9 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
       setLastAddedCount(added.length);
       const parts: string[] = [];
       if (added.length > 0) {
-        parts.push(`Added ${added.length} ${added.length === 1 ? 'track' : 'tracks'}`);
+        parts.push(`Added ${added.length} ${added.length === 1 ? 'item' : 'items'}`);
       } else {
-        parts.push('No new loose tracks added');
+        parts.push('No new audio files added');
       }
       if (skippedCount > 0) {
         parts.push(`${skippedCount} already in library`);
@@ -224,7 +224,7 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
         </div>
       </div>
 
-      {/* Phone Music & Audio Scanner */}
+      {/* Phone Audio Scanner */}
       <div className="rounded-2xl border border-line bg-surface p-3.5">
         <div className="flex items-start gap-2.5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-tint text-accent">
@@ -233,11 +233,11 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
           <div className="min-w-0 flex-1 space-y-2">
             <div>
               <h2 className="text-sm font-semibold leading-snug text-text-primary">
-                Phone Music &amp; Audio Scanner
+                Phone Audio Scanner
               </h2>
               <p className="mt-0.5 text-[11px] leading-snug text-text-secondary">
                 {hasNativeBridge
-                  ? 'Scan Android storage or pick a music folder for MP3, M4A, FLAC, WAV, OGG, AAC & Opus tracks.'
+                  ? 'Scan Android storage or pick a folder for MP3, M4A, M4B, FLAC, WAV, AAC & spoken-word audio.'
                   : 'Scan local audio folders inside the Android APK, or pick files/folders from Import.'}
               </p>
             </div>
@@ -252,7 +252,6 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
                   className="min-h-11 w-full rounded-xl border border-line bg-canvas px-3 text-xs text-text-primary sm:w-auto"
                 >
                   <option value="all">All Audio Folders</option>
-                  <option value="music">Music Folder Only</option>
                   <option value="downloads">Downloads Folder Only</option>
                   <option value="audio">Audio / Podcasts / Recordings</option>
                 </select>
@@ -298,13 +297,13 @@ export function SettingsPage({ onOpenImport, onOpenMusic }: SettingsPageProps = 
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-xs text-text-primary"
               >
                 <span>{scanSummary}</span>
-                {lastAddedCount > 0 && onOpenMusic ? (
+                {lastAddedCount > 0 && onOpenAudiobooks ? (
                   <button
                     type="button"
-                    onClick={onOpenMusic}
+                    onClick={onOpenAudiobooks}
                     className="font-semibold text-accent underline underline-offset-2"
                   >
-                    Open Music Library
+                    Open Audiobooks
                   </button>
                 ) : null}
               </div>

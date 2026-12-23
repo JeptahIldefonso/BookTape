@@ -211,7 +211,6 @@ function buildDeepLinks(videoId: string, title: string): OfficialAudioLookupResu
   const q = encodeURIComponent(title);
   return {
     youtubePremium: `https://www.youtube.com/watch?v=${videoId}`,
-    youtubeMusic: `https://music.youtube.com/watch?v=${videoId}`,
     applePodcasts: `https://podcasts.apple.com/search?term=${q}`,
     spotify: `https://open.spotify.com/search/${q}`,
   };

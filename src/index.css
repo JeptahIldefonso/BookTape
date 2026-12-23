@@ -1,76 +1,141 @@
 @import "tailwindcss";
 
-@theme {
-  --color-canvas: #121212;
-  --color-surface: #181818;
-  --color-surface-hover: #282828;
-  --color-dock: #141416;
-  --color-bar: #000000;
-  --color-line: rgba(255, 255, 255, 0.12);
-  --color-tint: rgba(255, 255, 255, 0.08);
-  --color-tint-strong: rgba(255, 255, 255, 0.14);
-  --color-accent: #FFF8E7;
-  --color-accent-hover: #F2E7CA;
-  --color-on-accent: #111827;
-  --color-contrast: #FFFFFF;
-  --color-on-contrast: #000000;
-  --color-overlay: rgba(0, 0, 0, 0.8);
-  --color-badge: rgba(0, 0, 0, 0.78);
-  --color-on-badge: #FFFFFF;
-  --color-text-primary: #FFFFFF;
-  --color-text-secondary: #B3B3B3;
-  --color-warn-bg: rgba(245, 158, 11, 0.12);
-  --color-warn-border: rgba(245, 158, 11, 0.35);
-  --color-warn-text: #FDE68A;
-  --color-warn-muted: rgba(254, 240, 138, 0.85);
-  --color-warn-icon: #FBBF24;
-  --color-danger-bg: rgba(239, 68, 68, 0.12);
-  --color-danger-border: rgba(239, 68, 68, 0.35);
-  --color-danger-text: #FECACA;
-  --color-danger-icon: #F87171;
-  --atmosphere-gradient:
-    radial-gradient(ellipse 80% 45% at 15% 0%, rgba(255, 130, 195, 0.11), transparent 62%),
-    radial-gradient(ellipse 70% 40% at 85% 5%, rgba(255, 248, 231, 0.07), transparent 60%);
-  --font-sans: "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-display: "Newsreader", Georgia, Cambria, "Times New Roman", serif;
+/*
+ * Editorial Compass & Cotton Paper
+ * Default theme: Dark (Lamp-Black archival stock)
+ * Toggle theme: Light (Warm Cotton Paper)
+ */
+:root,
+html[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-canvas: #0E0E0D;
+  --bg-surface: #171715;
+  --bg-subtle: #22221F;
+
+  --ink-primary: #F0EDE6;
+  --ink-secondary: #ABA79E;
+  --ink-muted: #8E8A80;
+
+  --border-hairline: rgba(240, 237, 230, 0.14);
+  --border-interactive: #726F67;
+  --focus-ring: #F0EDE6;
+
+  --cta-bg: #F0EDE6;
+  --cta-ink: #0E0E0D;
+  --cta-hover: #DFDBD1;
+
+  --status-error: #E57A73;
+  --status-error-bg: #2C1918;
+  --status-success: #74B589;
+  --status-success-bg: #17271D;
+  --status-warning: #D9A754;
+  --status-warning-bg: #2A2213;
+  --status-info: #7FA6CC;
+  --status-info-bg: #16222E;
+
+  --card-shadow: none;
+  --card-border: 1px solid var(--border-hairline);
+  --overlay-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.55);
+  --overlay-border: 0;
+  --scrim-bg: rgba(14, 14, 13, 0.82);
+  --badge-bg: rgba(14, 14, 13, 0.88);
+  --badge-ink: #F0EDE6;
+  --scrollbar-thumb: rgba(240, 237, 230, 0.18);
+  --scrollbar-thumb-hover: rgba(240, 237, 230, 0.32);
 }
 
 html[data-theme='light'] {
   color-scheme: light;
-  --color-canvas: #F4F3EF;
-  --color-surface: #FFFFFF;
-  --color-surface-hover: #EAE8E1;
-  --color-dock: #FFFFFF;
-  --color-bar: #FFFFFF;
-  --color-line: rgba(15, 23, 42, 0.11);
-  --color-tint: rgba(15, 23, 42, 0.05);
-  --color-tint-strong: rgba(15, 23, 42, 0.09);
-  --color-accent: #0B1D48;
-  --color-accent-hover: #142F6E;
-  --color-on-accent: #FFFFFF;
-  --color-contrast: #0F172A;
-  --color-on-contrast: #FFFFFF;
-  --color-overlay: rgba(15, 23, 42, 0.45);
-  --color-badge: rgba(15, 23, 42, 0.85);
-  --color-on-badge: #FFFFFF;
-  --color-text-primary: #111827;
-  --color-text-secondary: #525B68;
-  --color-warn-bg: #FEF3C7;
-  --color-warn-border: rgba(180, 83, 9, 0.32);
-  --color-warn-text: #78350F;
-  --color-warn-muted: #92400E;
-  --color-warn-icon: #B45309;
-  --color-danger-bg: #FEE2E2;
-  --color-danger-border: rgba(185, 28, 28, 0.3);
-  --color-danger-text: #7F1D1D;
-  --color-danger-icon: #B91C1C;
-  --atmosphere-gradient:
-    radial-gradient(ellipse 80% 45% at 15% 0%, rgba(236, 72, 153, 0.08), transparent 62%),
-    radial-gradient(ellipse 70% 40% at 85% 5%, rgba(11, 29, 72, 0.06), transparent 60%);
+
+  --bg-canvas: #F4F2EC;
+  --bg-surface: #FAF9F5;
+  --bg-subtle: #ECE9E0;
+
+  --ink-primary: #171716;
+  --ink-secondary: #53514B;
+  --ink-muted: #6A675F;
+
+  --border-hairline: rgba(23, 23, 22, 0.12);
+  --border-interactive: #7E7B73;
+  --focus-ring: #171716;
+
+  --cta-bg: #171716;
+  --cta-ink: #F4F2EC;
+  --cta-hover: #2E2D2A;
+
+  --status-error: #9E2A2B;
+  --status-error-bg: #F4E6E5;
+  --status-success: #2D5A3D;
+  --status-success-bg: #E6EFE9;
+  --status-warning: #7A4F0F;
+  --status-warning-bg: #F5EDE0;
+  --status-info: #2B4C6F;
+  --status-info-bg: #E6EEF5;
+
+  --card-shadow: 0 12px 32px -12px rgba(23, 23, 22, 0.08);
+  --card-border: 0;
+  --overlay-shadow: 0 12px 32px -12px rgba(23, 23, 22, 0.14);
+  --overlay-border: 0;
+  --scrim-bg: rgba(23, 23, 22, 0.42);
+  --badge-bg: rgba(23, 23, 22, 0.88);
+  --badge-ink: #F4F2EC;
+  --scrollbar-thumb: rgba(23, 23, 22, 0.18);
+  --scrollbar-thumb-hover: rgba(23, 23, 22, 0.34);
 }
 
-html[data-theme='dark'] {
-  color-scheme: dark;
+@theme {
+  /* Semantic alias bindings so Tailwind utilities switch live with data-theme */
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-hover: var(--bg-subtle);
+  --color-dock: var(--bg-surface);
+  --color-bar: var(--bg-surface);
+
+  --color-line: var(--border-hairline);
+  --color-line-interactive: var(--border-interactive);
+  --color-tint: var(--bg-subtle);
+  --color-tint-strong: var(--bg-subtle);
+
+  --color-accent: var(--cta-bg);
+  --color-accent-hover: var(--cta-hover);
+  --color-on-accent: var(--cta-ink);
+
+  --color-contrast: var(--cta-bg);
+  --color-on-contrast: var(--cta-ink);
+
+  --color-overlay: var(--scrim-bg);
+  --color-badge: var(--badge-bg);
+  --color-on-badge: var(--badge-ink);
+
+  --color-text-primary: var(--ink-primary);
+  --color-text-secondary: var(--ink-secondary);
+  --color-text-muted: var(--ink-muted);
+
+  --color-warn-bg: var(--status-warning-bg);
+  --color-warn-border: var(--border-hairline);
+  --color-warn-text: var(--status-warning);
+  --color-warn-muted: var(--status-warning);
+  --color-warn-icon: var(--status-warning);
+
+  --color-danger-bg: var(--status-error-bg);
+  --color-danger-border: var(--border-hairline);
+  --color-danger-text: var(--status-error);
+  --color-danger-icon: var(--status-error);
+
+  --color-success-bg: var(--status-success-bg);
+  --color-success-text: var(--status-success);
+
+  --color-info-bg: var(--status-info-bg);
+  --color-info-text: var(--status-info);
+
+  --font-display: "Instrument Serif", "Times New Roman", serif;
+  --font-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-card: 12px;
+  --radius-input: 6px;
+  --radius-pill: 9999px;
 }
 
 @layer base {
@@ -78,26 +143,78 @@ html[data-theme='dark'] {
   body,
   #root {
     height: 100%;
-    background-color: var(--color-canvas);
-    color: var(--color-text-primary);
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
     font-family: var(--font-sans);
+    caret-color: var(--ink-primary);
+  }
+
+  body {
+    font-size: 1rem;
+    line-height: 1.6;
   }
 
   h1,
   h2 {
     font-family: var(--font-display);
-    letter-spacing: -0.015em;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+  }
+
+  ::selection {
+    background-color: var(--cta-bg);
+    color: var(--cta-ink);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
+  }
+
+  /* Subtle themed scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
   }
 }
 
-.bg-atmosphere {
-  background-image: var(--atmosphere-gradient);
-  background-repeat: no-repeat;
+/* Single-declaration elevation rules per theme */
+.editorial-card {
+  background-color: var(--bg-surface);
+  border: var(--card-border);
+  box-shadow: var(--card-shadow);
+  border-radius: 12px;
+}
+
+.editorial-overlay {
+  background-color: var(--bg-surface);
+  border: var(--overlay-border);
+  box-shadow: var(--overlay-shadow);
+  border-radius: 14px;
+}
+
+.editorial-media-frame {
+  border: 1px solid var(--border-hairline);
 }
 
 .no-scrollbar {

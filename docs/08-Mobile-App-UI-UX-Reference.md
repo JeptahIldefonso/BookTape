@@ -1,6 +1,6 @@
 # 08 — Mobile App UI/UX Frontend Reference (`< 768px`)
 
-> **Scope:** Concrete, code-ready UI/UX reference for the **Mobile PWA (`< 768px`, Android/iOS portrait touch screens)** in **Books on Port**, derived from the 9 Spotify mobile layouts below and mapped directly to `src/` React components and Tailwind CSS v4 tokens.
+> **Scope:** Concrete, code-ready UI/UX reference for the **Mobile PWA (`< 768px`, Android/iOS portrait touch screens)** in **BookTape**, adapted strictly to our **Audiobook-first + Video Knowledge** domain (**Zero Music**). Historical layout screenshots in `docs/assets/mobile-app-reference/` are retained solely as visual spacing/proportion references.
 >
 > **Companion Specs:** [04 — UX & Design Spec](04-UX-and-Design-Spec.md) · [07 — PC Desktop UI/UX Reference](07-PC-Desktop-UI-UX-Reference.md) · [00 — Project Dashboard](00-Dashboard.md)
 
@@ -12,7 +12,7 @@ On phones (`< 768px`), **zero sidebar or slide-out drawer exists**. The vertical
 
 ```text
 +------------------------------------------+
-|  (All)  (Music)  (Podcasts)  (Audiobooks)|  <- Global Top Filter Bar ONLY (sticky top-0, no app title)
+|  (All)  (Audiobooks)  (Video Knowledge)  |  <- Global Top Filter Bar ONLY (sticky top-0, no app title)
 +------------------------------------------+
 |  +-----------------+  +---------------+  |
 |  | [Art] Quick 1   |  | [Art] Quick 2 |  |
@@ -34,7 +34,7 @@ On phones (`< 768px`), **zero sidebar or slide-out drawer exists**. The vertical
 ### Mandatory Frontend Rules (`CLAUDE.md` + Mobile WebKit)
 
 1. **No Mobile Sidebar (`hidden md:flex` only):** Left sidebar renders exclusively on `md+`. Mobile puts all navigation in the 5-icon transparent bottom bar (`Home`, `Search`, `Library`, `Import`, `Settings`).
-2. **Global Top Bar Only:** `All | Music | Podcasts | Audiobooks` sits at the very top (`sticky top-0 z-20 bg-base/80 backdrop-blur-xl py-2.5 px-4`). No `"Books on Port"` header label and no Light/Dark toggle on the top bar (Dark/Light lives inside `Settings`).
+2. **Global Top Bar Only:** `All | Audiobooks | Video Knowledge` sits at the very top (`sticky top-0 z-20 bg-base/80 backdrop-blur-xl py-2.5 px-4`). No `"BookTape"` header label and no Light/Dark toggle on the top bar (Dark/Light lives inside `Settings`).
 3. **Transparent Gradient Bottom Bar:** Edge-to-edge `fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-base via-base/80 to-transparent pt-5 pb-[max(0.5rem,env(safe-area-inset-bottom))]` so scrolling cards visibly fade softly beneath the icons.
 4. **Compact Non-Intrusive Touch Controls:**
    - Filter pills & inline chips use crisp single-line `h-8 px-3.5 rounded-full text-xs font-medium whitespace-nowrap` inside `-mx-1 overflow-x-auto px-1` horizontal rails (prevents clunky stacked multi-line button blobs).

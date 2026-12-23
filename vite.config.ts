@@ -22,7 +22,7 @@ export default defineConfig({
         id: '/',
         name: process.env.VITE_APP_NAME || 'BookTape',
         short_name: 'BookTape',
-        description: 'Offline-first audiobook, music, and video podcast player',
+        description: 'Offline-first audiobook, video knowledge, and spoken-word podcast player',
         theme_color: '#121212',
         background_color: '#121212',
         display: 'standalone',

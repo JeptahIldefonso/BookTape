@@ -4,9 +4,15 @@ import type {
   LibraryItem,
   MediaCategory,
   PlaybackProgress,
-  Playlist,
   TrackChapter,
 } from '../../types/media';
+
+function normalizeLegacyItem(item: LibraryItem): LibraryItem {
+  if ((item.mediaCategory as string) === 'music') {
+    return { ...item, mediaCategory: 'audiobook' };
+  }
+  return item;
+}
 
 const DB_NAME = 'books-on-port-db';
 const DB_VERSION = 1;
@@ -30,13 +36,6 @@ interface BooksOnPortDB extends DBSchema {
     indexes: {
       itemId: string;
       by_item_chapter: [string, number];
-    };
-  };
-  playlists: {
-    key: string;
-    value: Playlist;
-    indexes: {
-      updatedAt: number;
     };
   };
   progress: {
@@ -68,10 +67,6 @@ export function getDb(): Promise<IDBPDatabase<BooksOnPortDB>> {
           chapterStore.createIndex('itemId', 'itemId');
           chapterStore.createIndex('by_item_chapter', ['itemId', 'chapterNumber']);
         }
-        if (!db.objectStoreNames.contains('playlists')) {
-          const playlistStore = db.createObjectStore('playlists', { keyPath: 'id' });
-          playlistStore.createIndex('updatedAt', 'updatedAt');
-        }
         if (!db.objectStoreNames.contains('progress')) {
           const progressStore = db.createObjectStore('progress', { keyPath: 'itemId' });
           progressStore.createIndex('updatedAt', 'updatedAt');
@@ -94,17 +89,19 @@ export async function resetDatabaseForTests(): Promise<void> {
 export async function listItems(): Promise<LibraryItem[]> {
   const db = await getDb();
   const items = await db.getAll('items');
-  return items.sort((a, b) => b.updatedAt - a.updatedAt);
+  return items.map(normalizeLegacyItem).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export async function getItem(itemId: string): Promise<LibraryItem | undefined> {
   const db = await getDb();
-  return db.get('items', itemId);
+  const item = await db.get('items', itemId);
+  return item ? normalizeLegacyItem(item) : undefined;
 }
 
 export async function findItemByFingerprint(fingerprint: string): Promise<LibraryItem | undefined> {
   const db = await getDb();
-  return db.getFromIndex('items', 'fingerprint', fingerprint);
+  const item = await db.getFromIndex('items', 'fingerprint', fingerprint);
+  return item ? normalizeLegacyItem(item) : undefined;
 }
 
 export async function listChaptersByItem(itemId: string): Promise<TrackChapter[]> {
@@ -158,32 +155,16 @@ export async function updateItem(item: LibraryItem): Promise<void> {
 
 export async function deleteItem(itemId: string): Promise<void> {
   const db = await getDb();
-  const tx = db.transaction(['items', 'chapters', 'progress', 'playlists'], 'readwrite');
+  const tx = db.transaction(['items', 'chapters', 'progress'], 'readwrite');
 
   const chapterStore = tx.objectStore('chapters');
   const itemChapters = await chapterStore.index('itemId').getAllKeys(itemId);
-  const removedChapterSet = new Set(itemChapters);
 
   await tx.objectStore('items').delete(itemId);
   for (const chapterKey of itemChapters) {
     await chapterStore.delete(chapterKey);
   }
   await tx.objectStore('progress').delete(itemId);
-
-  if (removedChapterSet.size > 0) {
-    const playlistStore = tx.objectStore('playlists');
-    const allPlaylists = await playlistStore.getAll();
-    for (const playlist of allPlaylists) {
-      const filtered = playlist.chapterIds.filter((id) => !removedChapterSet.has(id));
-      if (filtered.length !== playlist.chapterIds.length) {
-        await playlistStore.put({
-          ...playlist,
-          chapterIds: filtered,
-          updatedAt: Date.now(),
-        });
-      }
-    }
-  }
 
   await tx.done;
 }
@@ -207,20 +188,4 @@ export async function saveProgress(progress: PlaybackProgress): Promise<void> {
 export async function deleteProgress(itemId: string): Promise<void> {
   const db = await getDb();
   await db.delete('progress', itemId);
-}
-
-export async function listPlaylists(): Promise<Playlist[]> {
-  const db = await getDb();
-  const all = await db.getAll('playlists');
-  return all.sort((a, b) => b.updatedAt - a.updatedAt);
-}
-
-export async function savePlaylist(playlist: Playlist): Promise<void> {
-  const db = await getDb();
-  await db.put('playlists', playlist);
-}
-
-export async function deletePlaylist(playlistId: string): Promise<void> {
-  const db = await getDb();
-  await db.delete('playlists', playlistId);
 }

@@ -1,10 +1,4 @@
 import { create } from 'zustand';
-import {
-  createShuffleSession,
-  persistShuffle,
-  readStoredShuffle,
-  type ShuffleSession,
-} from '../lib/player/shuffle';
 import { computeSleepEndsAt, type SleepTimerMode } from '../lib/player/sleep-timer';
 import type { LibraryItem, TrackChapter } from '../types/media';
 
@@ -15,8 +9,6 @@ export interface PlayerMediaActions {
     startChapter?: TrackChapter,
     resumeSec?: number,
   ) => Promise<void>;
-  playShuffled: (item: LibraryItem, chapters: TrackChapter[]) => Promise<void>;
-  toggleShuffle: (enabled?: boolean) => void;
   togglePlayPause: () => Promise<void>;
   seekTo: (seconds: number) => void;
   seekBy: (deltaSeconds: number) => void;
@@ -33,8 +25,6 @@ interface PlayerState {
   activeItem: LibraryItem | null;
   queue: TrackChapter[];
   activeChapterIndex: number;
-  shuffle: boolean;
-  shuffleSession: ShuffleSession | null;
   isPlaying: boolean;
   isBuffering: boolean;
   errorMessage: string | null;
@@ -51,8 +41,6 @@ interface PlayerState {
   setActions: (actions: PlayerMediaActions | null) => void;
   setExpanded: (expanded: boolean) => void;
   setAutoNext: (autoNext: boolean) => void;
-  setShuffle: (enabled: boolean) => void;
-  setShuffleSession: (session: ShuffleSession | null) => void;
   setSleepMode: (mode: SleepTimerMode) => void;
   setPlaybackRateState: (rate: number) => void;
   setVolumeState: (volume: number) => void;
@@ -73,8 +61,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   activeItem: null,
   queue: [],
   activeChapterIndex: 0,
-  shuffle: readStoredShuffle(),
-  shuffleSession: null,
   isPlaying: false,
   isBuffering: false,
   errorMessage: null,
@@ -92,16 +78,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setActions: (actions) => set({ actions }),
   setExpanded: (expanded) => set({ expanded }),
   setAutoNext: (autoNext) => set({ autoNext }),
-  setShuffle: (enabled) => {
-    persistShuffle(enabled);
-    const { queue, activeChapterIndex } = get();
-    set({
-      shuffle: enabled,
-      shuffleSession:
-        enabled && queue.length > 0 ? createShuffleSession(queue.length, activeChapterIndex) : null,
-    });
-  },
-  setShuffleSession: (shuffleSession) => set({ shuffleSession }),
   setSleepMode: (sleepMode) =>
     set({
       sleepMode,
@@ -140,8 +116,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       activeItem: null,
       queue: [],
       activeChapterIndex: 0,
-      shuffle: readStoredShuffle(),
-      shuffleSession: null,
       isPlaying: false,
       isBuffering: false,
       errorMessage: null,

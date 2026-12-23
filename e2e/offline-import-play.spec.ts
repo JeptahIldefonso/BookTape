@@ -65,10 +65,7 @@ test.describe('Slice 5 Offline PWA Import, Playback & Export E2E', () => {
     await expect(page.locator('main').getByText('OfflineTale').first()).toBeVisible();
     await page.locator('main').getByText('OfflineTale').first().click();
 
-    // Short 1s clips default to Music (where Export .zip is hidden); switch to Audiobook via Track options -> Media category
-    await expect(page.getByRole('button', { name: /Export \.zip/i })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Track options' }).click();
-    await page.getByLabel('Media category').selectOption('audiobook');
+    // Imported clips default straight to Audiobook with Export .zip available immediately
     await expect(page.getByRole('button', { name: /Export \.zip/i })).toBeVisible();
 
     await page.getByRole('button', { name: /^Play$/i }).first().click();

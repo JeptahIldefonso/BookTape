@@ -145,20 +145,20 @@ describe('zero-drop import classifier & natural sorting', () => {
     expect(a.length).toBeGreaterThan(16);
   });
 
-  it('infers music under 15 minutes, audiobook at 15+ minutes or book-summary videos, and podcast for video talks', () => {
+  it('infers audiobook for audio files and book-summary videos, and podcast_video for video talks', () => {
     expect(
       inferSuggestedMediaCategory({
-        tracks: [{ hasVideo: false, detectedDurationSec: 278, originalPath: 'song.mp3' }],
-        inferredTitle: 'Toronto 2014 (Official Audio)',
+        tracks: [{ hasVideo: false, detectedDurationSec: 278, originalPath: 'chapter1.mp3' }],
+        inferredTitle: 'Short Essay Audio',
       }),
-    ).toBe('music');
+    ).toBe('audiobook');
 
     expect(
       inferSuggestedMediaCategory({
-        tracks: [{ hasVideo: false, detectedDurationSec: 240, originalPath: 'track.mp3' }],
-        inferredTitle: 'Untitled Track',
+        tracks: [{ hasVideo: false, detectedDurationSec: 240, originalPath: 'part.mp3' }],
+        inferredTitle: 'Untitled Audio',
       }),
-    ).toBe('music');
+    ).toBe('audiobook');
 
     expect(
       inferSuggestedMediaCategory({
@@ -187,17 +187,17 @@ describe('zero-drop import classifier & natural sorting', () => {
       }),
     ).toBe('podcast_video');
 
-    // Multi-track 42m music album (avg 3.5m/track) should stay Music, not flip to Audiobook
+    // Multi-file audio folders default to audiobook (Zero Music guardrail)
     expect(
       inferSuggestedMediaCategory({
         tracks: Array.from({ length: 12 }, (_, idx) => ({
           hasVideo: false,
           detectedDurationSec: 210,
-          originalPath: `Songs/0${idx + 1} - Track ${idx + 1}.mp3`,
+          originalPath: `Lectures/0${idx + 1} - Part ${idx + 1}.mp3`,
         })),
-        inferredTitle: 'Late Night Drive',
+        inferredTitle: 'Stoic Lectures',
       }),
-    ).toBe('music');
+    ).toBe('audiobook');
 
     // Multi-chapter .m4b or LibriVox _64kb files stay Audiobook
     expect(

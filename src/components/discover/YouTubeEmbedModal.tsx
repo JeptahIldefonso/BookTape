@@ -426,7 +426,7 @@ function YouTubeModalBody({
               {lookupResult.match ? (
                 <>
                   <div className="min-w-0 space-y-0.5">
-                    <p className="text-[11px] font-semibold text-emerald-500">
+                    <p className="font-mono text-[11px] font-medium text-success-text">
                       Official audio · {Math.round(lookupResult.match.confidence * 100)}%
                     </p>
                     <p className="truncate text-xs font-semibold text-text-primary">
@@ -457,7 +457,7 @@ function YouTubeModalBody({
                         onClose();
                         onOpenSavedBook?.(savedAudioItem.id);
                       }}
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-emerald-500/50 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-500"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-success-bg px-4 text-xs font-medium text-success-text"
                     >
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                       <span>Offline Ready · Open in Library</span>
@@ -475,7 +475,7 @@ function YouTubeModalBody({
                 </>
               ) : (
                 <div className="flex items-center gap-2 text-xs text-text-secondary">
-                  <Globe className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                  <Globe className="h-4 w-4 shrink-0 text-warn-icon" aria-hidden="true" />
                   <span>Online Only — no official audio feed found.</span>
                 </div>
               )}

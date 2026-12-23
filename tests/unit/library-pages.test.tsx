@@ -2,17 +2,14 @@ import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VideoKnowledgeCard } from '../../src/components/discover/VideoKnowledgeCard';
-import { BookCard } from '../../src/components/library/BookCard';
 import { PlayerProvider } from '../../src/components/player/PlayerProvider';
 import {
   getProgress,
   resetDatabaseForTests,
   saveItemWithChapters,
-  saveProgress,
 } from '../../src/lib/storage/db';
 import { BookDetailPage } from '../../src/pages/BookDetailPage';
 import { HomePage } from '../../src/pages/HomePage';
-import { PlaylistsPage } from '../../src/pages/PlaylistsPage';
 import { SearchPage } from '../../src/pages/SearchPage';
 import { useLibraryStore } from '../../src/stores/library-store';
 import { usePlayerStore } from '../../src/stores/player-store';
@@ -89,14 +86,13 @@ async function seedTestLibrary() {
   await saveItemWithChapters(show1, [ep1]);
 }
 
-describe('HomePage, SearchPage, BookDetailPage and PlaylistsPage', () => {
+describe('HomePage, SearchPage and BookDetailPage', () => {
   beforeEach(async () => {
     await resetDatabaseForTests();
     useLibraryStore.setState({
       items: [],
       chaptersByItem: new Map(),
       progressByItem: new Map(),
-      playlists: [],
       loaded: false,
     });
     await seedTestLibrary();
@@ -133,33 +129,6 @@ describe('HomePage, SearchPage, BookDetailPage and PlaylistsPage', () => {
     expect(screen.getByText('Design Talk Live')).toBeInTheDocument();
   });
 
-  it('creates a custom playlist cleanly and adds tracks inline', async () => {
-    const onPlayChapter = vi.fn();
-    render(<PlaylistsPage onOpenBook={() => {}} onPlayChapter={onPlayChapter} />);
-
-    fireEvent.change(screen.getByPlaceholderText(/New playlist name/i), {
-      target: { value: 'Night Walk' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Create Playlist/i }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Night Walk' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Done Adding' })).toBeInTheDocument();
-    });
-
-    const addButtons = screen.getAllByRole('button', { name: '+ Add' });
-    const firstAdd = addButtons[0];
-    expect(firstAdd).toBeDefined();
-    if (firstAdd) fireEvent.click(firstAdd);
-
-    await waitFor(() => {
-      expect(useLibraryStore.getState().playlists[0]?.chapterIds.length).toBe(1);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Play Night Walk' }));
-    expect(onPlayChapter).toHaveBeenCalledTimes(1);
-  });
-
   it('offers one-click fallback to All Media when Search category filter hides matches', () => {
     const onSelectCategory = vi.fn();
     render(
@@ -181,11 +150,11 @@ describe('HomePage, SearchPage, BookDetailPage and PlaylistsPage', () => {
   it('allows switching category on BookDetailPage cleanly', async () => {
     render(<BookDetailPage itemId="book-a" onBack={() => {}} />);
     const categorySelect = screen.getByLabelText('Media category');
-    fireEvent.change(categorySelect, { target: { value: 'music' } });
+    fireEvent.change(categorySelect, { target: { value: 'podcast_audio' } });
 
     await waitFor(() => {
       expect(useLibraryStore.getState().items.find((i) => i.id === 'book-a')?.mediaCategory).toBe(
-        'music',
+        'podcast_audio',
       );
     });
   });
@@ -458,11 +427,11 @@ describe('HomePage, SearchPage, BookDetailPage and PlaylistsPage', () => {
   it('protects scanned Android device files by requiring physical delete permission before removing app entry', async () => {
     await saveItemWithChapters(
       {
-        id: 'scanned-music-1',
+        id: 'scanned-audio-1',
         sourceType: 'local_import',
-        mediaCategory: 'music',
-        title: 'Phone Song',
-        author: 'Local Artist',
+        mediaCategory: 'audiobook',
+        title: 'Phone Chapter',
+        author: 'Local Author',
         narrator: null,
         year: 2026,
         description: '',
@@ -470,7 +439,7 @@ describe('HomePage, SearchPage, BookDetailPage and PlaylistsPage', () => {
         coverMimeType: null,
         totalDurationSec: 180,
         chapterCount: 1,
-        fingerprint: 'fp-phone-song',
+        fingerprint: 'fp-phone-chapter',
         completionState: 'not_started',
         createdAt: 100,
         updatedAt: 100,
@@ -478,9 +447,9 @@ describe('HomePage, SearchPage, BookDetailPage and PlaylistsPage', () => {
       [
         {
           id: 'scanned-ch-1',
-          itemId: 'scanned-music-1',
+          itemId: 'scanned-audio-1',
           chapterNumber: 1,
-          title: 'Phone Song',
+          title: 'Phone Chapter',
           durationSec: 180,
           fileSizeBytes: 2048,
           mimeType: 'audio/mpeg',
@@ -500,11 +469,8 @@ describe('HomePage, SearchPage, BookDetailPage and PlaylistsPage', () => {
     await useLibraryStore.getState().loadLibrary();
 
     const onBack = vi.fn();
-    render(<BookDetailPage itemId="scanned-music-1" onBack={onBack} />);
+    render(<BookDetailPage itemId="scanned-audio-1" onBack={onBack} />);
 
-    // Music detail header hides category dropdown behind Track options (⋮)
-    expect(screen.queryByLabelText('Media category')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Track options' }));
     expect(screen.getByLabelText('Media category')).toBeInTheDocument();
 
     // Tapping Delete without native delete bridge shows clear message and keeps item intact
@@ -514,7 +480,7 @@ describe('HomePage, SearchPage, BookDetailPage and PlaylistsPage', () => {
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(/native Android storage delete access/i),
     );
-    expect(useLibraryStore.getState().items.some((i) => i.id === 'scanned-music-1')).toBe(true);
+    expect(useLibraryStore.getState().items.some((i) => i.id === 'scanned-audio-1')).toBe(true);
     expect(onBack).not.toHaveBeenCalled();
 
     // When native Android delete bridge succeeds, physical delete removes app entry cleanly
@@ -538,157 +504,11 @@ describe('HomePage, SearchPage, BookDetailPage and PlaylistsPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete book' }));
       fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
       await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
-      expect(useLibraryStore.getState().items.some((i) => i.id === 'scanned-music-1')).toBe(false);
+      expect(useLibraryStore.getState().items.some((i) => i.id === 'scanned-audio-1')).toBe(false);
     } finally {
       delete win.BookTapeNative;
       delete win.__onBookTapeNativeDelete;
     }
-  });
-
-  it('shows Shuffle, Imported Music (max 4 + Show All Music), and Playlists while removing Done badges, progress bars, Export ZIP, and audiobook shelves', async () => {
-    for (let idx = 1; idx <= 6; idx++) {
-      await saveItemWithChapters(
-        {
-          id: `music-${idx}`,
-          sourceType: 'local_import',
-          mediaCategory: 'music',
-          title: `Midnight Song ${idx}`,
-          author: 'Indie Artist',
-          narrator: null,
-          year: 2024,
-          description: '',
-          coverSource: null,
-          coverMimeType: null,
-          totalDurationSec: 210,
-          chapterCount: 1,
-          fingerprint: `fp-music-${idx}`,
-          completionState: idx === 1 ? 'completed' : 'in_progress',
-          createdAt: 100 + idx,
-          updatedAt: 100 + idx,
-        },
-        [
-          {
-            id: `music-ch-${idx}`,
-            itemId: `music-${idx}`,
-            chapterNumber: 1,
-            title: `Midnight Song ${idx}`,
-            durationSec: 210,
-            fileSizeBytes: 512,
-            mimeType: 'audio/mpeg',
-            source: { kind: 'opfs', path: `books/music-${idx}/ch1.mp3` },
-            hasVideo: false,
-            startTimeSec: null,
-            endTimeSec: null,
-            transferState: 'verified',
-            updatedAt: 100 + idx,
-          },
-        ],
-      );
-      await saveProgress({
-        itemId: `music-${idx}`,
-        chapterId: `music-ch-${idx}`,
-        chapterNumber: 1,
-        positionSec: 100,
-        playbackRate: 1,
-        completedChapterIds: [],
-        updatedAt: 200 + idx,
-      });
-    }
-    await useLibraryStore.getState().loadLibrary();
-
-    const onShuffleMusic = vi.fn();
-    const { container } = render(
-      <HomePage
-        category="music"
-        onOpenBook={() => {}}
-        onOpenImport={() => {}}
-        onOpenPlaylists={() => {}}
-        onShuffleMusic={onShuffleMusic}
-      />,
-    );
-
-    const shuffleButton = screen.getByRole('button', { name: 'Shuffle' });
-    const importedHeading = screen.getByRole('heading', { name: 'Imported Music' });
-    const playlistsHeading = screen.getByRole('heading', { name: 'Playlists' });
-    expect(shuffleButton).toBeInTheDocument();
-    expect(importedHeading).toBeInTheDocument();
-    expect(playlistsHeading).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Create Playlist' })).toBeInTheDocument();
-    expect(
-      shuffleButton.compareDocumentPosition(importedHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      importedHeading.compareDocumentPosition(playlistsHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-
-    expect(screen.queryByText('Shuffle Randomizer')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Continue Listening' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Recents' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Unfinished' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Completed' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Done')).not.toBeInTheDocument();
-
-    // Verify max 4 music cards + 1 Show All Music (6) slot inside Imported Music row, with zero progress bars
-    const importedSection = importedHeading.closest('section')!;
-    expect(importedSection.querySelectorAll('article')).toHaveLength(4);
-    expect(importedSection.querySelectorAll('.bg-tint-strong .bg-accent')).toHaveLength(0);
-
-    const showAllMusicBtn = screen.getByRole('button', { name: /Show All Music \(6\)/i });
-    fireEvent.click(showAllMusicBtn);
-    // Show All Music opens Spotify-style vertical AllMusicView inline inside Music/Home
-    expect(screen.getByRole('region', { name: 'All Music' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Play All Music' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sort: Recent' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Back to Music' }));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Shuffle' }));
-    expect(onShuffleMusic).toHaveBeenCalledTimes(1);
-
-    cleanup();
-    // Verify All tab also renders Shuffle + Imported Music row and excludes music from Recents/Completed
-    render(
-      <HomePage
-        category="all"
-        onOpenBook={() => {}}
-        onOpenImport={() => {}}
-        onOpenPlaylists={() => {}}
-        onShuffleMusic={onShuffleMusic}
-      />,
-    );
-    expect(screen.getByRole('button', { name: 'Shuffle' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Imported Music' })).toBeInTheDocument();
-    const recentsSection = screen.getByRole('heading', { name: 'Recents' }).closest('section')!;
-    expect(recentsSection).not.toHaveTextContent('Midnight Song 1');
-    const completedSection = screen.getByRole('heading', { name: 'Completed' }).closest('section')!;
-    expect(completedSection).toHaveTextContent('Dracula');
-    expect(completedSection).not.toHaveTextContent('Midnight Song 1');
-
-    cleanup();
-    // Verify Music BookDetailPage omits Mark Complete, Export .zip, overall progressbar, and chapter done toggles
-    render(
-      <BookDetailPage
-        itemId="music-1"
-        onBack={() => {}}
-        onExportBookZip={() => {}}
-        onExportChapter={() => {}}
-      />,
-    );
-    expect(screen.queryByRole('button', { name: 'Export .zip' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Mark Complete|Reset Progress/i })).not.toBeInTheDocument();
-    expect(screen.queryByTestId('book-progress-panel')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Mark Midnight Song 1/i })).not.toBeInTheDocument();
-    expect(container.querySelectorAll('.bg-tint-strong .bg-accent')).toHaveLength(0);
-
-    cleanup();
-    // Direct BookCard contrast check: Music hides Done + bar, Audiobook shows Done
-    const musicItem = useLibraryStore.getState().items.find((i) => i.id === 'music-1')!;
-    const audiobookItem = useLibraryStore.getState().items.find((i) => i.id === 'book-a')!;
-    const { rerender } = render(
-      <BookCard item={musicItem} chapters={[]} onOpen={() => {}} />,
-    );
-    expect(screen.queryByText('Done')).not.toBeInTheDocument();
-    rerender(<BookCard item={audiobookItem} chapters={[]} onOpen={() => {}} />);
-    expect(screen.getByText('Done')).toBeInTheDocument();
   });
 
   it('renders compact action buttons inside VideoKnowledgeCard without overflow', () => {

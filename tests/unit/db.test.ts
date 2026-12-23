@@ -2,19 +2,16 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   deleteItem,
-  deletePlaylist,
   findItemByFingerprint,
   getItem,
   getProgress,
   listChaptersByItem,
   listItems,
-  listPlaylists,
   resetDatabaseForTests,
   saveItemWithChapters,
-  savePlaylist,
   saveProgress,
 } from '../../src/lib/storage/db';
-import type { LibraryItem, Playlist, PlaybackProgress, TrackChapter } from '../../src/types/media';
+import type { LibraryItem, MediaCategory, PlaybackProgress, TrackChapter } from '../../src/types/media';
 
 function makeItem(overrides: Partial<LibraryItem> = {}): LibraryItem {
   return {
@@ -91,7 +88,7 @@ describe('IndexedDB repositories', () => {
     expect(await findItemByFingerprint('fp-frankenstein')).toMatchObject({ id: 'book-1' });
   });
 
-  it('lists items and cascades deletion across chapters, progress, and playlists', async () => {
+  it('lists items and cascades deletion across chapters and progress', async () => {
     await saveItemWithChapters(makeItem(), makeChapters('book-1'));
     await saveItemWithChapters(
       makeItem({ id: 'book-2', title: 'Moby Dick', fingerprint: 'fp-moby' }),
@@ -109,16 +106,6 @@ describe('IndexedDB repositories', () => {
     };
     await saveProgress(progress);
 
-    const playlist: Playlist = {
-      id: 'pl-1',
-      name: 'Commute Mix',
-      description: 'Daily commute',
-      chapterIds: ['book-1-ch1', 'book-2-ch1'],
-      createdAt: 1000,
-      updatedAt: 1000,
-    };
-    await savePlaylist(playlist);
-
     expect((await listItems()).length).toBe(2);
     expect((await getProgress('book-1'))?.positionSec).toBe(125);
 
@@ -127,12 +114,23 @@ describe('IndexedDB repositories', () => {
     expect(await getItem('book-1')).toBeUndefined();
     expect(await listChaptersByItem('book-1')).toEqual([]);
     expect(await getProgress('book-1')).toBeUndefined();
+  });
 
-    const updatedPlaylists = await listPlaylists();
-    expect(updatedPlaylists[0]?.chapterIds).toEqual(['book-2-ch1']);
+  it('normalizes legacy stored music category records to audiobook on read', async () => {
+    const legacyCategory = 'music' as unknown as MediaCategory;
+    await saveItemWithChapters(
+      makeItem({
+        id: 'legacy-1',
+        title: 'Legacy Entry',
+        fingerprint: 'fp-legacy-1',
+        mediaCategory: legacyCategory,
+      }),
+      makeChapters('legacy-1'),
+    );
 
-    await deletePlaylist('pl-1');
-    expect(await listPlaylists()).toEqual([]);
+    expect((await getItem('legacy-1'))?.mediaCategory).toBe('audiobook');
+    expect((await listItems()).find((i) => i.id === 'legacy-1')?.mediaCategory).toBe('audiobook');
+    expect((await findItemByFingerprint('fp-legacy-1'))?.mediaCategory).toBe('audiobook');
   });
 
   it('removes stale chapters when saveItemWithChapters replaces an existing item chapter list', async () => {

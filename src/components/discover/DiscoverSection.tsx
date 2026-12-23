@@ -61,7 +61,7 @@ import {
 import { type FollowedPodcastRecord } from '../../lib/storage/discover-db';
 import { formatDurationHuman, type CategoryFilter } from '../../lib/library/filters';
 import type { LibraryItem } from '../../types/media';
-import { GenreCoverFallback } from '../library/BookCover';
+import { CategoryCoverFallback } from '../library/BookCover';
 import { AddChannelOrUrlModal, type AddModalTabId } from './AddChannelOrUrlModal';
 import { DiscoverDetailModal } from './DiscoverDetailModal';
 import { OfficialAudioLookupModal, type LookupTarget } from './OfficialAudioLookupModal';
@@ -91,8 +91,8 @@ const defaultAudiobookProvider = new LibriVoxCatalogProvider();
 const defaultPodcastProvider = new PodcastCatalogProvider();
 
 const SPOTLIGHT_CARD_THEMES = [
-  'bg-gradient-to-b from-[#134E5E] to-[#0B2E38] text-white',
-  'bg-gradient-to-b from-[#991B1B] to-[#5B1010] text-white',
+  'editorial-card text-text-primary hover:bg-surface-hover',
+  'editorial-card text-text-primary hover:bg-surface-hover',
 ] as const;
 
 function DiscoverCardCover({
@@ -115,7 +115,7 @@ function DiscoverCardCover({
           className="h-full w-full object-cover"
         />
       ) : (
-        <GenreCoverFallback
+        <CategoryCoverFallback
           mediaCategory={item.mode === 'audiobooks' ? 'audiobook' : 'podcast_audio'}
           title={item.title}
         />
@@ -285,7 +285,7 @@ export function DiscoverSection({
 
   // Fetch Audiobooks (or live Podcast search results) page 1 cleanly
   useEffect(() => {
-    if (!online || activeCategory === 'music' || mode === 'video_knowledge') return;
+    if (!online || mode === 'video_knowledge') return;
     if (mode === 'podcasts' && !trimmedQuery) return;
 
     const controller = new AbortController();
@@ -327,7 +327,6 @@ export function DiscoverSection({
     };
   }, [
     activeCatalogProvider,
-    activeCategory,
     audiobookRequestKey,
     debouncedQuery,
     mode,
@@ -339,7 +338,7 @@ export function DiscoverSection({
 
   // Auto-sync followed Podcast RSS feeds on Podcasts open / refresh
   useEffect(() => {
-    if (!online || activeCategory === 'music' || mode !== 'podcasts' || trimmedQuery) return;
+    if (!online || mode !== 'podcasts' || trimmedQuery) return;
     const controller = new AbortController();
     void syncFollowedPodcastsIfStale({ signal: controller.signal })
       .then((records) => {
@@ -349,11 +348,11 @@ export function DiscoverSection({
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [activeCategory, mode, online, podcastFollowNonce, trimmedQuery]);
+  }, [mode, online, podcastFollowNonce, trimmedQuery]);
 
   // Fetch curated offline-downloadable Podcast shelves when browsing Podcasts without search query
   useEffect(() => {
-    if (!online || activeCategory === 'music' || mode !== 'podcasts' || trimmedQuery) return;
+    if (!online || mode !== 'podcasts' || trimmedQuery) return;
 
     const controller = new AbortController();
     void curatedShelvesLoader({ sort: sortOrder, signal: controller.signal })
@@ -375,11 +374,11 @@ export function DiscoverSection({
     return () => {
       controller.abort();
     };
-  }, [activeCategory, curatedShelvesLoader, mode, online, podcastShelvesKey, sortOrder, trimmedQuery]);
+  }, [curatedShelvesLoader, mode, online, podcastShelvesKey, sortOrder, trimmedQuery]);
 
   // Load Video Knowledge: instant cached/seed feed first (never blocks UI), then 6h background refresh
   useEffect(() => {
-    if (activeCategory === 'music' || mode !== 'video_knowledge') return;
+    if (mode !== 'video_knowledge') return;
 
     const controller = new AbortController();
     if (videoKnowledgeLoader) {
@@ -679,7 +678,7 @@ export function DiscoverSection({
   }, [handleLoadMoreKnowledge, hasMorePoolPages, mode]);
 
   // Hide online Discover shelves cleanly when offline (except Video Knowledge Downloaded tab)
-  if ((!online && mode !== 'video_knowledge') || activeCategory === 'music') {
+  if (!online && mode !== 'video_knowledge') {
     return null;
   }
 
@@ -852,19 +851,19 @@ export function DiscoverSection({
                         key={item.id}
                         type="button"
                         onClick={() => setSelectedItem(item)}
-                        className={`flex min-h-11 flex-col justify-between rounded-xl p-4 text-left shadow-md transition-transform hover:scale-[1.01] ${cardTheme}`}
+                        className={`flex min-h-11 flex-col justify-between p-4 text-left transition-colors duration-150 ${cardTheme}`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <h3 className="line-clamp-2 text-base font-bold leading-snug">
+                            <h3 className="line-clamp-2 font-display text-xl leading-snug text-text-primary">
                               {item.title}
                             </h3>
-                            <p className="mt-0.5 truncate text-[11px] text-white/80">
+                            <p className="mt-0.5 truncate text-xs text-text-secondary">
                               Audiobook · {item.author}
                             </p>
                           </div>
                           {offlineMatch ? (
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-semibold text-white">
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-bg px-2 py-0.5 text-[10px] font-medium text-success-text">
                               <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                               Offline
                             </span>
@@ -874,15 +873,15 @@ export function DiscoverSection({
                         <div className="mx-auto my-3.5 h-32 w-32 shrink-0 sm:h-36 sm:w-36">
                           <DiscoverCardCover
                             item={item}
-                            className="h-full w-full rounded-lg shadow-xl"
+                            className="editorial-media-frame h-full w-full rounded-[8px]"
                           />
                         </div>
 
                         <div className="space-y-1">
-                          <p className="text-[11px] font-semibold text-[#6EE7B7]">
+                          <p className="font-mono text-[11px] font-medium text-success-text">
                             Free LibriVox Public Domain
                           </p>
-                          <p className="line-clamp-2 text-[11px] leading-relaxed text-white/85">
+                          <p className="line-clamp-2 text-xs leading-relaxed text-text-secondary">
                             {item.narrator ? `Read by ${item.narrator}` : item.author}
                             {item.year ? ` (${item.year})` : ''}
                             {item.description ? ` · ${item.description}` : ''}

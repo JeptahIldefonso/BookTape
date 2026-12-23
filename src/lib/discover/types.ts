@@ -186,7 +186,6 @@ export interface OfficialAudioLookupResult {
   onlineOnly: boolean;
   deepLinks: {
     youtubePremium: string;
-    youtubeMusic: string;
     applePodcasts?: string;
     spotify?: string;
   };

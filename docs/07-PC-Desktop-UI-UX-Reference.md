@@ -1,6 +1,6 @@
 # 07 — PC Desktop UI/UX Frontend Reference (Spotify Architecture)
 
-> **Scope:** Authoritative **Desktop / PC (`>= 768px`, `>= 1024px`, `>= 1280px`)** UI/UX reference for **Books on Port** (`v1` Local-First Offline PWA), derived from the 14 desktop Spotify reference layouts and adapted strictly to our local-only `.zip` / audio / video-podcast domain (no server login, social friends feed, lyrics API, or Spotify Premium upsells).
+> **Scope:** Authoritative **Desktop / PC (`>= 768px`, `>= 1024px`, `>= 1280px`)** UI/UX layout reference for **BookTape** (`v1` Local-First Offline PWA), adapted strictly to our **Audiobook-first + Video Knowledge** domain (**Zero Music** — no music tabs, playlists, server login, social friends feed, or lyrics API). Historical layout screenshots in `docs/assets/pc-desktop-reference/` are retained solely as visual spacing/proportion references.
 >
 > **Companion Specs:** [04 — UX & Design Spec](04-UX-and-Design-Spec.md) (baseline v1 + mobile rules) · [00 — Project Dashboard](00-Dashboard.md)
 
@@ -14,14 +14,14 @@ Unlike mobile (which hides the sidebar and uses a transparent bottom bar), the *
 +---------------------------------------------------------------------------------------------------+
 | [Logo]         [Home] [ Q  Search or filter library...        | Import ]       [Settings] [Export] |  <- Top Global Header (56px)
 +--------------------+-----------------------------------------------------+------------------------+
-| [Library] [+][<->] | [All] [Music] [Podcasts] [Audiobooks]               | Now Playing Title  [X] |
+| [Library] [+][<->] | [All] [Audiobooks] [Video Knowledge]        | Now Playing Title  [X] |
 | [Chips] [Recents]  |                                                     |                        |
 |                    |  +------------+ +------------+ +------------+ +---+ |  +------------------+  |
-| * Liked / Saved    |  | Quick Pick | | Quick Pick | | Quick Pick | |   | |  |   Large Cover    |  |
+| * Saved Books      |  | Quick Pick | | Quick Pick | | Quick Pick | |   | |  |   Large Cover    |  |
 | * Audiobook A      |  +------------+ +------------+ +------------+ +---+ |  |  (or Video Stage)|  |
-| * Album B          |                                                     |  +------------------+  |
-| * Podcast C        |  Continue / Spotlight / Track Table / Shelves       |  Title & Author   [+]  |
-| * Playlist #1      |  (Independent vertical scroll inside rounded panel) |  Next in Queue:        |
+| * Lecture B        |                                                     |  +------------------+  |
+| * Podcast C        |  Recents / Spotlight / Chapter Table / Shelves      |  Title & Author   [+]  |
+| * Video Essay #1   |  (Independent vertical scroll inside rounded panel) |  Next chapter:         |
 |                    |                                                     |  [Thumb] Ep / Ch Next  |
 | (68px rail OR      |                                                     |                        |
 |  272px expanded)   |                                                     |  (300px, collapsible)  |
@@ -130,7 +130,7 @@ Rendered inside a rounded panel on wide desktops (`>= 1280px`) whenever active m
 
 ### 4.1 Global Sticky Filter Strip (Top of Center Panel)
 Anchored cleanly at the top of the center feed (`sticky top-0 z-10 py-3 bg-base/80 backdrop-blur-xl`):
-- Filter Pills: **`All`** | **`Music`** | **`Podcasts`** | **`Audiobooks`**
+- **Global Filter Pills:** **`All`** | **`Audiobooks`** | **`Video Knowledge`** *(Zero Music scope)*.
 - Active pill uses `bg-accent text-on-accent`; inactive uses `bg-surface text-text-primary hover:bg-surface-hover border border-line`.
 
 ### 4.2 Home Feed (`All`)
@@ -199,7 +199,7 @@ Anchored cleanly at the top of the center feed (`sticky top-0 z-10 py-3 bg-base/
 
 | Element | Mobile (`< 768px`) | PC Desktop (`>= 768px`) |
 | :--- | :--- | :--- |
-| **Top Bar** | Sticky `All \| Music \| Podcasts \| Audiobooks` pills ONLY | 56px Global Search/Home/Import/Settings bar above 3 panels + sticky filter pills inside Center panel |
+- **Top Bar:** Mobile sticky `All | Audiobooks | Video Knowledge` pills ONLY; Desktop 56px Global Search/Home/Import/Settings bar above 3 panels + sticky filter pills inside Center panel.
 | **Sidebar** | **None (removed)** | Left `Your Library` rail (`68px` collapsed ↔ `272px` expanded) |
 | **Now Playing Drawer** | Full-screen modal sheet tapped from mini-player | Collapsible Right Drawer (`>= 1280px`) |
 | **Bottom Navigation** | Transparent edge-to-edge gradient (`Home \| Search \| Library \| Import \| Settings`) + floating mini-player above | Integrated `80px` 3-zone Transport Bar (`Left Info \| Center Scrub+Jumps \| Right Queue+Vol+PiP`) |

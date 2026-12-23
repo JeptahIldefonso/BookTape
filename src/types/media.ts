@@ -4,7 +4,6 @@ export type CatalogProviderId = 'local' | 'librivox' | 'podcast';
 
 export type MediaCategory =
   | 'audiobook'
-  | 'music'
   | 'podcast_audio'
   | 'podcast_video'
   | 'video_knowledge';
@@ -60,15 +59,6 @@ export interface TrackChapter {
   updatedAt: number;
 }
 
-export interface Playlist {
-  id: string;
-  name: string;
-  description: string;
-  chapterIds: string[];
-  createdAt: number;
-  updatedAt: number;
-}
-
 export interface PlaybackProgress {
   itemId: string;
   chapterId: string;
@@ -98,7 +88,6 @@ export interface ScannedImportEntry {
   detectedTrackNumber: number | null;
   detectedTitle: string | null;
   detectedAuthor?: string | null;
-  detectedAlbum?: string | null;
   detectedYear?: number | null;
   detectedDurationSec: number | null;
   hasVideo: boolean;

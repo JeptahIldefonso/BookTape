@@ -53,11 +53,6 @@ export function DiscoverPage({
             Library.
           </span>
         </div>
-      ) : category === 'music' ? (
-        <div className="rounded-xl border border-line bg-surface p-4 text-xs text-text-secondary">
-          Online Discover focuses on Audiobooks and Podcasts. Switch to All, Audiobooks, or Podcasts
-          above to browse.
-        </div>
       ) : (
         <DiscoverSection
           activeCategory={category}

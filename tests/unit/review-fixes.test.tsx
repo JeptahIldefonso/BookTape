@@ -1,11 +1,10 @@
 import 'fake-indexeddb/auto';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerChrome } from '../../src/components/player/PlayerChrome';
 import { PlayerProvider } from '../../src/components/player/PlayerProvider';
 import { sortImportEntriesNaturally } from '../../src/lib/import/classifier';
 import { getProgress, resetDatabaseForTests, saveItemWithChapters, saveProgress } from '../../src/lib/storage/db';
-import { PlaylistsPage } from '../../src/pages/PlaylistsPage';
 import { useLibraryStore } from '../../src/stores/library-store';
 import { usePlayerStore } from '../../src/stores/player-store';
 import type { LibraryItem, ScannedImportEntry, TrackChapter } from '../../src/types/media';
@@ -78,7 +77,6 @@ describe('Adversarial Review Regressions (Critical & Important)', () => {
       items: [],
       chaptersByItem: new Map(),
       progressByItem: new Map(),
-      playlists: [],
       loaded: false,
     });
     usePlayerStore.getState().reset();
@@ -88,7 +86,7 @@ describe('Adversarial Review Regressions (Critical & Important)', () => {
     cleanup();
   });
 
-  it('C1 & C7: multi-book playlist updates activeItem without falsely completing book A, and final chapter auto-completes at >= 98%', async () => {
+  it('C1 & C7: multi-book queue updates activeItem without falsely completing book A, and final chapter auto-completes at >= 98%', async () => {
     const bookA: LibraryItem = {
       id: 'book-a',
       sourceType: 'local_import',
@@ -334,7 +332,7 @@ describe('Adversarial Review Regressions (Critical & Important)', () => {
     expect(media.playbackRate).toBe(1.75);
   });
 
-  it('I10: sorts multi-disc tracks cleanly, deduplicates exported ZIP entry names, and renames/reorders playlists', async () => {
+  it('I10: sorts multi-disc chapters cleanly and deduplicates exported ZIP entry names', async () => {
     const entries: Array<
       Pick<ScannedImportEntry, 'detectedDiscNumber' | 'detectedTrackNumber' | 'originalPath'>
     > = [
@@ -397,31 +395,6 @@ describe('Adversarial Review Regressions (Critical & Important)', () => {
       skipCoverResize: true,
     });
     expect(scanned.report.readyTracks).toHaveLength(2);
-
-    // Playlist rename + track reorder
-    await saveItemWithChapters(item, [c1, c2]);
-    await useLibraryStore.getState().loadLibrary();
-    const pl = await useLibraryStore.getState().createPlaylist('My List');
-    await useLibraryStore.getState().addChapterToPlaylist(pl.id, 'x1');
-    await useLibraryStore.getState().addChapterToPlaylist(pl.id, 'x2');
-
-    render(<PlaylistsPage onOpenBook={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /Rename playlist My List/i }));
-    fireEvent.change(screen.getByLabelText(/Edit playlist name/i), {
-      target: { value: 'Renamed List' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Save name/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText('Renamed List')).toBeInTheDocument();
-    });
-
-    const moveDownBtn = screen.getAllByRole('button', { name: /Move Intro down/i })[0];
-    expect(moveDownBtn).toBeDefined();
-    if (moveDownBtn) fireEvent.click(moveDownBtn);
-    await waitFor(() => {
-      expect(useLibraryStore.getState().playlists[0]?.chapterIds).toEqual(['x2', 'x1']);
-    });
   });
 });
 

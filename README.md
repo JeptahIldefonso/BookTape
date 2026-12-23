@@ -8,14 +8,14 @@ An installable, Spotify-familiar **audiobook & video podcast PWA** built for rel
 
 - **Zero-Drop Import & Format Detection:** Import `.zip` archives or multi-selected audio/video files on phone or desktop. A Dedicated Web Worker scans every entry, filters macOS/junk files (`__MACOSX/`, `._*`), surfaces unsupported/DRM files explicitly so nothing is silently skipped, sorts chapters naturally, extracts cover art & metadata (`title`, `author`, `year`, `duration`), and transfers bytes atomically into **OPFS**.
 - **Spotify-Familiar Player + Video Podcasts:** Dark, mobile-first layout with a persistent mini-player, expandable Now Playing sheet (including inline video playback & Picture-in-Picture for video podcasts), `-15s / +30s` jump, speed (`0.75x–2.5x`), sleep timer, auto-next chapter/queue progression, and `navigator.mediaSession` lock-screen & Bluetooth controls.
-- **Smart Library & Filtering:** Filter and organize by **Continue Listening**, **Completed**, **Unfinished / Left Off**, **Author**, **Release Year**, **Media Type** (Audiobooks vs. Podcasts/Video), and **Custom Playlists**.
+- **Smart Library & Filtering:** Filter and organize by **Audiobooks**, **Podcasts / Video**, **Video Knowledge**, **Author**, **Release Year**, and **Completion Status** (zero music scope).
 - **Clean Device Export:** Export single chapters/episodes (iOS Share Sheet → Save to Files, or direct download on Desktop/Android) or re-pack an entire book + metadata (`book.json`) into a `.zip` backup.
 
 ## Tech Stack (v1 Client-First Static PWA)
 
 - **App Framework:** Vite + React 19 + TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`) + Tailwind CSS v4 + Zustand
-- **Offline Storage:** OPFS via Dedicated Web Worker (`createSyncAccessHandle()`) for media bytes + IndexedDB (`idb`) for library metadata, playlists, and progress
-- **Media & Archive Processing:** `@zip.js/zip.js` (streaming Worker ZIP read/write) + `music-metadata` (lazy browser tag/duration/cover parsing) + `OffscreenCanvas` (JPEG cover thumbnails)
+- **Offline Storage:** OPFS via Dedicated Web Worker (`createSyncAccessHandle()`) for media bytes + IndexedDB (`idb`) for library metadata and progress
+- **Media & Archive Processing:** `@zip.js/zip.js` (streaming Worker ZIP read/write) + `music-metadata` (lazy browser tag/duration/cover parsing for audiobooks) + `OffscreenCanvas` (JPEG cover thumbnails)
 - **PWA:** `vite-plugin-pwa` (Workbox `registerType: 'prompt'` so updates never kill active playback)
 - **Testing:** Vitest (unit/Worker/storage logic) + Playwright (real browser, mobile viewport, and offline E2E)
 
@@ -45,7 +45,7 @@ npm run typecheck && npm run lint && npm test && npm run build && npm run test:e
 ## Documentation & Agent Guide
 
 - **Obsidian Project Hub:** [docs/00-Dashboard.md](docs/00-Dashboard.md)
-- **AI Coding-Agent Rulebook:** [CLAUDE.md](CLAUDE.md)
+- **AI Coding-Agent Rulebook:** [AGENT.md](AGENT.md)
 - **Product Spec & Non-Goals:** [docs/01-Prd-and-Scope.md](docs/01-Prd-and-Scope.md)
 - **Architecture & WebKit Risks:** [docs/02-Architecture-and-Risks.md](docs/02-Architecture-and-Risks.md)
 - **Data Contracts & Pipelines:** [docs/03-Data-Contracts.md](docs/03-Data-Contracts.md)

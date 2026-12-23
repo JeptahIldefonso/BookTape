@@ -45,7 +45,7 @@ import type {
   ScannedImportEntry,
   TrackChapter,
 } from '../../types/media';
-import { GenreCoverFallback } from '../library/BookCover';
+import { CategoryCoverFallback } from '../library/BookCover';
 
 interface ImportModalProps {
   open: boolean;
@@ -57,7 +57,6 @@ const PHONE_SAFE_ACCEPT =
   '.zip,.mp3,.m4a,.m4b,.aac,.mp4,.m4v,.webm,audio/*,video/mp4,video/webm,application/zip,application/x-zip-compressed';
 
 function categoryBadgeLabel(category: MediaCategory): string {
-  if (category === 'music') return 'Music';
   if (category === 'podcast_audio') return 'Podcast';
   if (category === 'podcast_video') return 'Video';
   if (category === 'video_knowledge') return 'Video Knowledge';
@@ -158,7 +157,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
         await startScan(zipFiles);
         if (added.length > 0) {
           setScanNotice(
-            `Added ${added.length} loose ${added.length === 1 ? 'track' : 'tracks'} to your library. Review ${zipFiles.length} .zip ${zipFiles.length === 1 ? 'archive' : 'archives'} below.`,
+            `Added ${added.length} loose audio ${added.length === 1 ? 'file' : 'files'} to your library. Review ${zipFiles.length} .zip ${zipFiles.length === 1 ? 'archive' : 'archives'} below.`,
           );
         }
         return;
@@ -172,8 +171,8 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
       setPhase('pick');
       setScanNotice(
         skippedCount > 0
-          ? `All ${skippedCount} scanned ${skippedCount === 1 ? 'track is' : 'tracks are'} already in your library.`
-          : 'No new supported tracks were found.',
+          ? `All ${skippedCount} scanned ${skippedCount === 1 ? 'file is' : 'files are'} already in your library.`
+          : 'No new supported audio files were found.',
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -639,7 +638,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                         : 'border border-line bg-canvas text-text-secondary hover:text-text-primary'
                     }`}
                   >
-                    Combine into 1 Book / Album
+                    Combine into 1 Book
                   </button>
                 </div>
               ) : null}
@@ -651,7 +650,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                       Importing{' '}
                       <strong className="text-text-primary">{groupsToCommit.length}</strong>{' '}
                       {groupsToCommit.length === 1 ? 'item' : 'items'} independently (each ZIP keeps
-                      its chapters; loose songs stay separate).
+                      its chapters; loose audio files stay separate).
                     </span>
 
                     {hasOnlyLooseTracks ? (
@@ -664,7 +663,6 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                         className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs text-text-primary"
                       >
                         <option value="auto">Auto-detect type</option>
-                        <option value="music">All as Music</option>
                         <option value="audiobook">All as Audiobooks</option>
                         <option value="podcast_audio">All as Podcasts</option>
                       </select>
@@ -761,7 +759,7 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                           className="h-full w-full object-cover"
                         />
                       ) : (
-                        <GenreCoverFallback mediaCategory={category} />
+                        <CategoryCoverFallback mediaCategory={category} />
                       )}
                     </div>
                     <div className="grid gap-2 sm:grid-cols-2">
@@ -799,7 +797,6 @@ export function ImportModal({ open, onClose, onImported }: ImportModalProps) {
                           className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-text-primary"
                         >
                           <option value="audiobook">Audiobook</option>
-                          <option value="music">Music / Album</option>
                           <option value="podcast_audio">Audio Podcast</option>
                           <option value="podcast_video">Video Podcast</option>
                           <option value="video_knowledge">Video Knowledge</option>

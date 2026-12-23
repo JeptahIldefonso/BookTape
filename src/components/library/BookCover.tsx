@@ -1,102 +1,35 @@
-import { BookOpen, Film, Lightbulb, Mic, Music } from 'lucide-react';
+import { BookOpen, Film, Lightbulb, Mic } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { readOpfsFile } from '../../lib/storage/opfs-client';
 import { isLocalMediaSource, type MediaCategory, type MediaSourceRef } from '../../types/media';
 
-interface PastelPalette {
-  surfaceClass: string;
-  inkClass: string;
-  pillClass: string;
-}
-
-const PASTEL_PALETTES: ReadonlyArray<PastelPalette> = [
-  // Pastel Hot Pink
-  {
-    surfaceClass: 'bg-gradient-to-br from-[#FFCEE6] to-[#F9A8D4]',
-    inkClass: 'text-[#831843]',
-    pillClass: 'bg-[#F472B6]/45 text-[#6D1036]',
-  },
-  // Pastel Lavender
-  {
-    surfaceClass: 'bg-gradient-to-br from-[#E7E0FA] to-[#D4C7F3]',
-    inkClass: 'text-[#3F287B]',
-    pillClass: 'bg-[#C6B6EE] text-[#2F1B63]',
-  },
-  // Pastel Peach
-  {
-    surfaceClass: 'bg-gradient-to-br from-[#FDE4CF] to-[#F7C59F]',
-    inkClass: 'text-[#693D19]',
-    pillClass: 'bg-[#F0B78D] text-[#542E10]',
-  },
-  // Pastel Sky
-  {
-    surfaceClass: 'bg-gradient-to-br from-[#DCEEFB] to-[#C2DDF4]',
-    inkClass: 'text-[#164A6D]',
-    pillClass: 'bg-[#AED2EE] text-[#0E3854]',
-  },
-  // Pastel Mint
-  {
-    surfaceClass: 'bg-gradient-to-br from-[#D7F7EB] to-[#B0EBD5]',
-    inkClass: 'text-[#115E49]',
-    pillClass: 'bg-[#99DFC4] text-[#0B4535]',
-  },
-  // Pastel Rose Coral
-  {
-    surfaceClass: 'bg-gradient-to-br from-[#FFE0E6] to-[#FBB6C6]',
-    inkClass: 'text-[#7F1D3A]',
-    pillClass: 'bg-[#F59BB1] text-[#611129]',
-  },
-];
-
-const GENRE_META: Record<MediaCategory, { label: string; Icon: typeof BookOpen; defaultIndex: number }> = {
-  audiobook: { label: 'Audiobook', Icon: BookOpen, defaultIndex: 0 },
-  music: { label: 'Music', Icon: Music, defaultIndex: 1 },
-  podcast_audio: { label: 'Podcast', Icon: Mic, defaultIndex: 3 },
-  podcast_video: { label: 'Video', Icon: Film, defaultIndex: 5 },
-  video_knowledge: { label: 'Knowledge', Icon: Lightbulb, defaultIndex: 4 },
+const CATEGORY_META: Record<MediaCategory, { label: string; Icon: typeof BookOpen }> = {
+  audiobook: { label: 'Audiobook', Icon: BookOpen },
+  podcast_audio: { label: 'Podcast', Icon: Mic },
+  podcast_video: { label: 'Video', Icon: Film },
+  video_knowledge: { label: 'Knowledge', Icon: Lightbulb },
 };
 
-function hashSeed(input: string): number {
-  let hash = 2166136261;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-
-export function GenreCoverFallback({
+export function CategoryCoverFallback({
   mediaCategory,
-  title = '',
 }: {
   mediaCategory: MediaCategory;
   title?: string;
 }) {
-  const { label, Icon, defaultIndex } = GENRE_META[mediaCategory];
-  const paletteIndex = title.trim()
-    ? hashSeed(`${mediaCategory}:${title.trim().toLowerCase()}`) % PASTEL_PALETTES.length
-    : defaultIndex;
-  const palette = PASTEL_PALETTES[paletteIndex] ?? {
-    surfaceClass: 'bg-gradient-to-br from-[#FFCEE6] to-[#F9A8D4]',
-    inkClass: 'text-[#831843]',
-    pillClass: 'bg-[#F472B6]/45 text-[#6D1036]',
-  };
-  const { surfaceClass, inkClass, pillClass } = palette;
+  const { label, Icon } = CATEGORY_META[mediaCategory];
 
   return (
     <div
-      data-genre={mediaCategory}
+      data-category={mediaCategory}
       aria-label={`${label} default thumbnail`}
-      className={`@container relative flex h-full w-full items-center justify-center overflow-hidden ${surfaceClass} ${inkClass}`}
+      className="@container relative flex h-full w-full items-center justify-center overflow-hidden bg-surface-hover text-text-secondary"
     >
       <Icon
-        className="h-[38%] w-[38%] min-h-4 min-w-4 max-h-12 max-w-12 shrink-0"
-        strokeWidth={1.75}
+        className="h-[34%] w-[34%] min-h-4 min-w-4 max-h-11 max-w-11 shrink-0"
+        strokeWidth={1.35}
         aria-hidden="true"
       />
-      <span
-        className={`absolute bottom-2 left-2 hidden items-center rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide @[108px]:inline-flex ${pillClass}`}
-      >
+      <span className="absolute bottom-2 left-2 hidden items-center rounded-full border border-line bg-surface px-2 py-0.5 font-display text-[11px] italic leading-none text-text-secondary @[108px]:inline-flex">
         {label}
       </span>
     </div>
@@ -158,7 +91,7 @@ export function BookCover({
 
   return (
     <div
-      className={`flex items-center justify-center overflow-hidden rounded-lg ${className}`}
+      className={`editorial-media-frame flex items-center justify-center overflow-hidden rounded-[8px] ${className}`}
     >
       {url ? (
         <img
@@ -172,7 +105,7 @@ export function BookCover({
           }}
         />
       ) : (
-        <GenreCoverFallback mediaCategory={mediaCategory} title={title} />
+        <CategoryCoverFallback mediaCategory={mediaCategory} title={title} />
       )}
     </div>
   );

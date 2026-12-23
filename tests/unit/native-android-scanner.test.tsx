@@ -33,12 +33,12 @@ describe('native Android scanner & Capacitor media playback', () => {
   });
 
   it('classifies lossless .flac and .wav alongside .mp3/.m4a/.m4b/.aac', () => {
-    expect(classifyImportFile('Music/song.flac', 20_000_000)).toMatchObject({
+    expect(classifyImportFile('Audio/lecture.flac', 20_000_000)).toMatchObject({
       status: 'ready',
       mimeType: 'audio/flac',
       hasVideo: false,
     });
-    expect(classifyImportFile('Music/track.wav', 15_000_000)).toMatchObject({
+    expect(classifyImportFile('Audio/chapter.wav', 15_000_000)).toMatchObject({
       status: 'ready',
       mimeType: 'audio/wav',
       hasVideo: false,
@@ -67,7 +67,7 @@ describe('native Android scanner & Capacitor media playback', () => {
       id: 'ch-native-1',
       itemId: 'item-native-1',
       chapterNumber: 1,
-      title: 'Midnight Song',
+      title: 'Chapter One',
       durationSec: 210,
       fileSizeBytes: 5_000_000,
       mimeType: 'audio/flac',
@@ -163,17 +163,17 @@ describe('native Android scanner & Capacitor media playback', () => {
     }
   });
 
-  it('imports 205 scanned songs independently, keeps .zip books separate, and deduplicates re-scans', async () => {
+  it('imports 205 scanned audio files independently as audiobooks, keeps .zip books separate, and deduplicates re-scans', async () => {
     const entries: NativeScannedEntry[] = Array.from({ length: 205 }, (_, idx) => ({
       uri: `content://media/external/audio/media/${idx + 1}`,
-      fileName: `Track ${idx + 1}.mp3`,
-      relativePath: `Music/OPM/Track ${idx + 1}.mp3`,
+      fileName: `Part ${idx + 1}.mp3`,
+      relativePath: `Audiobooks/Lectures/Part ${idx + 1}.mp3`,
       sizeBytes: 3_000_000 + idx,
       mimeType: 'audio/mpeg',
       isZip: false,
-      title: `Song ${idx + 1}`,
-      artist: 'Artist Name',
-      album: 'Greatest Hits',
+      title: `Lecture ${idx + 1}`,
+      artist: 'Speaker Name',
+      album: 'Collected Lectures',
       year: 2022,
       durationSec: 215,
       coverPath: idx === 0 ? '/data/user/0/com.booktape.app/files/booktape_covers/alb_1.jpg' : undefined,
@@ -203,7 +203,7 @@ describe('native Android scanner & Capacitor media playback', () => {
     });
 
     expect(first.added).toHaveLength(205);
-    expect(first.added.every((item) => item.mediaCategory === 'music')).toBe(true);
+    expect(first.added.every((item) => item.mediaCategory === 'audiobook')).toBe(true);
     expect(first.added[0]?.coverSource).toEqual({
       kind: 'remote',
       url: 'https://localhost/_capacitor_file_/data/user/0/com.booktape.app/files/booktape_covers/alb_1.jpg',
@@ -233,13 +233,13 @@ describe('native Android scanner & Capacitor media playback', () => {
             items: [
               {
                 uri: 'content://doc/track1.flac',
-                fileName: 'track1.flac',
-                relativePath: 'Music/track1.flac',
+                fileName: 'lecture1.flac',
+                relativePath: 'Audiobooks/lecture1.flac',
                 sizeBytes: 12_345_678,
                 mimeType: 'audio/flac',
                 isZip: false,
-                title: 'Tadhana',
-                artist: 'Up Dharma Down',
+                title: 'Ethics Lecture',
+                artist: 'Speaker One',
                 durationSec: 230,
               },
             ],
@@ -258,13 +258,13 @@ describe('native Android scanner & Capacitor media playback', () => {
             items: [
               {
                 uri: `content://media/${scope}/200`,
-                fileName: 'Song200.mp3',
-                relativePath: 'Music/Song200.mp3',
+                fileName: 'Episode200.mp3',
+                relativePath: 'Downloads/Episode200.mp3',
                 sizeBytes: 4_200_000,
                 mimeType: 'audio/mpeg',
                 isZip: false,
-                title: 'Song 200',
-                artist: 'Band',
+                title: 'Episode 200',
+                artist: 'Narrator',
                 durationSec: 195,
               },
             ],
@@ -284,7 +284,7 @@ describe('native Android scanner & Capacitor media playback', () => {
     // Direct API test
     const picked = await pickNativeFolder();
     expect(picked.ok).toBe(true);
-    expect(picked.items[0]?.fileName).toBe('track1.flac');
+    expect(picked.items[0]?.fileName).toBe('lecture1.flac');
 
     const scanned = await scanNativeDeviceAudio('downloads');
     expect(scanned.ok).toBe(true);
@@ -302,42 +302,42 @@ describe('native Android scanner & Capacitor media playback', () => {
     expect(openFolderPicker).toHaveBeenCalledTimes(2);
     cleanup();
 
-    // SettingsPage renders folder scope + Scan Phone Audio + Open Music Library link
-    const onOpenMusic = vi.fn();
-    render(<SettingsPage onOpenMusic={onOpenMusic} />);
+    // SettingsPage renders folder scope + Scan Phone Audio + Open Audiobooks link
+    const onOpenAudiobooks = vi.fn();
+    render(<SettingsPage onOpenAudiobooks={onOpenAudiobooks} />);
     fireEvent.change(screen.getByLabelText('Phone audio folder scope'), {
-      target: { value: 'music' },
+      target: { value: 'downloads' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Scan Phone Audio/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Added 1 track/i)).toBeInTheDocument();
+      expect(screen.getByText(/Added 1 item/i)).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole('button', { name: /Open Music Library/i }));
-    expect(onOpenMusic).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: /Open Audiobooks/i }));
+    expect(onOpenAudiobooks).toHaveBeenCalledTimes(1);
 
-    // Repeat scan with identical track URI or matching (fileName + sizeBytes) creates zero duplicates
+    // Repeat scan with identical URI or matching (fileName + sizeBytes) creates zero duplicates
     const dupEntries: NativeScannedEntry[] = [
       {
-        uri: 'content://media/music/200',
-        fileName: 'Song200.mp3',
-        relativePath: 'Music/Song200.mp3',
+        uri: 'content://media/downloads/200',
+        fileName: 'Episode200.mp3',
+        relativePath: 'Downloads/Episode200.mp3',
         sizeBytes: 4_200_000,
         mimeType: 'audio/mpeg',
         isZip: false,
-        title: 'Song 200',
-        artist: 'Band',
+        title: 'Episode 200',
+        artist: 'Narrator',
         durationSec: 195,
       },
       {
         uri: 'content://media/external/audio/media/999-copy',
-        fileName: 'Song200.mp3',
-        relativePath: 'Download/Song200.mp3',
+        fileName: 'Episode200.mp3',
+        relativePath: 'Audiobooks/Episode200.mp3',
         sizeBytes: 4_200_000,
         mimeType: 'audio/mpeg',
         isZip: false,
-        title: 'Song 200',
-        artist: 'Band',
+        title: 'Episode 200',
+        artist: 'Narrator',
         durationSec: 195,
       },
     ];

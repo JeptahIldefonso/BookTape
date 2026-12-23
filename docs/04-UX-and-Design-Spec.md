@@ -4,14 +4,14 @@
 
 ### Mobile (`< 768px`)
 - Full code-ready layout & screenshot reference: see [08 — Mobile App UI/UX Reference](08-Mobile-App-UI-UX-Reference.md).
-- Scrollable main canvas respecting `env(safe-area-inset-bottom)` with global sticky `All | Music | Podcasts | Audiobooks` top bar (zero mobile sidebar).
+- Scrollable main canvas respecting `env(safe-area-inset-bottom)` with global sticky `All | Audiobooks | Video Knowledge` top bar (zero mobile sidebar, zero music).
 - **Sticky Mini-Player** docked directly above the Bottom Navigation Bar whenever media is loaded (displays cover/video frame, title, chapter name, Play/Pause, `-15s` quick button, and progress hairline).
 - **3-Tab Bottom Navigation:** `Home` · `Search` · `Library` (every interactive button `>= 44x44px`).
 - **Expandable Full-Screen Now Playing Sheet:** Tapping the Mini-Player expands the full player (showing artwork or the inline `<video playsInline>` player for video podcasts); collapsing never interrupts playback because the underlying media element stays mounted in `PlayerProvider`.
 
 ### Desktop (`>= 768px`)
 - Full 3-panel + top header + bottom transport spec: see [07 — PC Desktop UI/UX Reference](07-PC-Desktop-UI-UX-Reference.md).
-- Fixed Left Sidebar (`Home`, `Search`, `Library`, `Playlists`, `Settings`, plus primary `+ Import` button).
+- Fixed Left Sidebar (`Home`, `Search`, `Discover`, `Settings`, plus primary `+ Import` button).
 - Scrollable Main Canvas with responsive grid & filter bar.
 - Persistent Bottom Playback Bar (Cover/Thumbnail + Title/Chapter left, Scrubber + `Prev / -15s / Play-Pause / +30s / Next` center, Speed + Sleep Timer + Auto-Next + PiP + Volume right).
 
@@ -22,7 +22,6 @@
 | **`/` (Home)** | Instant resume & shelves | **Continue Listening** ("Where to continue" cards showing chapter, time left, and progress bar), Recently Imported, Unfinished Shelf, Completed Shelf |
 | **`/search`** | Fast local search | Instant filter across titles, authors, narrators, chapter names, and years |
 | **`/library`** | Full catalog & filters | **Type pills:** `All`, `Audiobooks`, `Podcasts / Video` · **Progress pills:** `Continue`, `Unfinished`, `Completed`, `Not Started` · **Facet dropdowns:** `Author`, `Year` · **Storage meter** + Quick `Import` CTA |
-| **`/playlists`** | Custom playlists | Create/rename/delete Spotify-style playlists; add chapters or podcast episodes; reorder tracks; Play Playlist with auto-next |
 | **`/book/:id`** | Book / Show detail | Cover, author, year, total duration, completion badge (`Mark Complete / Reset`), primary **Play / Resume** button, **Export** menu (`Export .zip` or per-chapter export), and numbered chapter list with completion checkmarks & per-chapter durations |
 | **Import Modal / Sheet** | Phone-friendly zero-drop import | Works via iOS/Android `<input type="file" multiple>` (`.zip`, `.mp3`, `.m4a`, `.m4b`, `.aac`, `.mp4`, `.m4v`, `.webm`) + Desktop drag-drop; shows **Import Preview** (`X Ready`, `Y Junk Ignored`, `Z Unsupported`), editable Title/Author/Year/Category, chapter reorder, duplicate-merge prompt, Screen Wake Lock notice, and per-chapter transfer progress |
 

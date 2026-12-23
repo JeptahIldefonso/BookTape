@@ -99,7 +99,6 @@ describe('Online Discover & Download', () => {
       items: [],
       chaptersByItem: new Map(),
       progressByItem: new Map(),
-      playlists: [],
       loaded: true,
     });
   });
@@ -1408,7 +1407,7 @@ describe('Online Discover & Download', () => {
       'href',
       'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
     );
-    expect(screen.getByRole('link', { name: /YouTube Music/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /YouTube Music/i })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Apple Podcasts/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Spotify/i })).toBeInTheDocument();
 
@@ -1542,7 +1541,6 @@ describe('Online Discover & Download', () => {
             onlineOnly: false,
             deepLinks: {
               youtubePremium: 'https://www.youtube.com/watch?v=1A_CAkYt3GY',
-              youtubeMusic: 'https://music.youtube.com/watch?v=1A_CAkYt3GY',
             },
           })
         }
@@ -1565,7 +1563,6 @@ describe('Online Discover & Download', () => {
             onlineOnly: true,
             deepLinks: {
               youtubePremium: 'https://www.youtube.com/watch?v=1A_CAkYt3GY',
-              youtubeMusic: 'https://music.youtube.com/watch?v=1A_CAkYt3GY',
             },
           })
         }
@@ -1594,7 +1591,6 @@ describe('Online Discover & Download', () => {
         onlineOnly: false,
         deepLinks: {
           youtubePremium: 'https://www.youtube.com/watch?v=1A_CAkYt3GY',
-          youtubeMusic: 'https://music.youtube.com/watch?v=1A_CAkYt3GY',
         },
       },
       {

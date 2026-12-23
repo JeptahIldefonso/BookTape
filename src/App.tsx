@@ -20,7 +20,6 @@ import { exportBookZipInWorker } from './lib/storage/opfs-client';
 import { BookDetailPage } from './pages/BookDetailPage';
 import { DiscoverPage } from './pages/DiscoverPage';
 import { HomePage } from './pages/HomePage';
-import { PlaylistsPage } from './pages/PlaylistsPage';
 import { SearchPage } from './pages/SearchPage';
 import { SettingsPage } from './pages/SettingsPage';
 import type { CategoryFilter } from './lib/library/filters';
@@ -49,8 +48,6 @@ export function App() {
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
-  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
-  const [allMusicOpen, setAllMusicOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [readyExportFile, setReadyExportFile] = useState<File | null>(null);
@@ -61,7 +58,6 @@ export function App() {
   const items = useLibraryStore((s) => s.items);
   const chaptersByItem = useLibraryStore((s) => s.chaptersByItem);
   const progressByItem = useLibraryStore((s) => s.progressByItem);
-  const playlists = useLibraryStore((s) => s.playlists);
   const hasActivePlayer = usePlayerStore((s) => Boolean(s.activeItem));
 
   useEffect(() => {
@@ -77,8 +73,6 @@ export function App() {
 
   function handleSelectTab(tab: NavTab) {
     setSelectedBookId(null);
-    setSelectedPlaylistId(null);
-    setAllMusicOpen(false);
     if (tab === 'discover') {
       setGlobalCategory('video_knowledge');
     }
@@ -87,13 +81,10 @@ export function App() {
 
   function handleSelectGlobalCategory(category: CategoryFilter) {
     setGlobalCategory(category);
-    if (category !== 'music' && category !== 'all') {
-      setAllMusicOpen(false);
-    }
     if (selectedBookId) {
       setSelectedBookId(null);
     }
-    if (activeTab === 'settings' || activeTab === 'playlists') {
+    if (activeTab === 'settings') {
       setActiveTab('home');
     }
   }
@@ -116,28 +107,6 @@ export function App() {
     const chapters = chaptersByItem.get(item.id) ?? [];
     if (chapters.length === 0) return;
     void usePlayerStore.getState().actions?.playBook(item, chapters, chapter);
-  }
-
-  function handlePlayPlaylistChapter(
-    item: LibraryItem,
-    chapter: TrackChapter,
-    queueChapters?: TrackChapter[],
-    shuffled?: boolean,
-  ) {
-    const queue = queueChapters && queueChapters.length > 0 ? queueChapters : [chapter];
-    if (shuffled) {
-      void usePlayerStore.getState().actions?.playShuffled(item, queue);
-      return;
-    }
-    void usePlayerStore.getState().actions?.playBook(item, queue, chapter);
-  }
-
-  function handleShuffleMusic() {
-    const musicItems = items.filter((i) => i.mediaCategory === 'music');
-    const allSongs = musicItems.flatMap((i) => chaptersByItem.get(i.id) ?? []);
-    const firstItem = musicItems[0];
-    if (!firstItem || allSongs.length === 0) return;
-    void usePlayerStore.getState().actions?.playShuffled(firstItem, allSongs);
   }
 
   async function handleExportBookZip(item: LibraryItem) {
@@ -215,7 +184,6 @@ export function App() {
         onOpenImport={() => setImportOpen(true)}
         onOpenBook={(id) => setSelectedBookId(id)}
         items={items}
-        playlists={playlists}
         hasActivePlayer={hasActivePlayer}
       >
         {capabilities ? <StorageWarningBanner capabilities={capabilities} /> : null}
@@ -277,39 +245,21 @@ export function App() {
             onOpenBook={setSelectedBookId}
             onPlayBook={handlePlayBookById}
           />
-        ) : activeTab === 'playlists' ? (
-          <PlaylistsPage
-            key={selectedPlaylistId ?? 'playlists'}
-            initialPlaylistId={selectedPlaylistId}
-            onOpenBook={setSelectedBookId}
-            onPlayChapter={handlePlayPlaylistChapter}
-          />
         ) : activeTab === 'settings' ? (
           <SettingsPage
             onOpenImport={() => setImportOpen(true)}
-            onOpenMusic={() => {
+            onOpenAudiobooks={() => {
               setSelectedBookId(null);
-              setGlobalCategory('music');
-              setAllMusicOpen(true);
+              setGlobalCategory('audiobook');
               setActiveTab('home');
             }}
           />
         ) : (
           <HomePage
             category={globalCategory}
-            allMusicOpen={allMusicOpen}
-            onSetAllMusicOpen={setAllMusicOpen}
             onOpenBook={setSelectedBookId}
             onOpenImport={() => setImportOpen(true)}
             onPlayBook={handlePlayBookById}
-            onOpenPlaylists={() => handleSelectTab('playlists')}
-            onOpenPlaylistDetail={(playlistId) => {
-              setSelectedBookId(null);
-              setSelectedPlaylistId(playlistId);
-              setActiveTab('playlists');
-            }}
-            onPlayPlaylist={handlePlayPlaylistChapter}
-            onShuffleMusic={handleShuffleMusic}
           />
         )}
       </AppShell>
@@ -327,11 +277,6 @@ export function App() {
               if (imported.length === 1 && imported[0]) {
                 setSelectedBookId(imported[0].id);
               } else if (imported.length > 1) {
-                const hasMusic = imported.some((it) => it.mediaCategory === 'music');
-                if (hasMusic) {
-                  setGlobalCategory('music');
-                  setAllMusicOpen(true);
-                }
                 setActiveTab('home');
               }
             } else {

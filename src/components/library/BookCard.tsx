@@ -12,11 +12,10 @@ interface BookCardProps {
 }
 
 export function BookCard({ item, chapters, progress, onOpen, onPlay }: BookCardProps) {
-  const isMusic = item.mediaCategory === 'music';
-  const fraction = isMusic ? 0 : computeItemFraction(item, chapters, progress);
+  const fraction = computeItemFraction(item, chapters, progress);
 
   return (
-    <article className="group relative flex flex-col rounded-lg bg-transparent p-2 transition-colors hover:bg-tint">
+    <article className="editorial-card group relative flex flex-col p-2.5 transition-colors duration-150 hover:bg-surface-hover">
       <div className="relative">
         <button
           type="button"
@@ -28,7 +27,7 @@ export function BookCard({ item, chapters, progress, onOpen, onPlay }: BookCardP
             coverMimeType={item.coverMimeType}
             mediaCategory={item.mediaCategory}
             title={item.title}
-            className="aspect-square w-full rounded-md shadow-md"
+            className="aspect-square w-full rounded-[8px]"
           />
         </button>
 
@@ -40,15 +39,15 @@ export function BookCard({ item, chapters, progress, onOpen, onPlay }: BookCardP
               onPlay(item.id);
             }}
             aria-label={`Play ${item.title}`}
-            className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-accent text-on-accent shadow-lg transition hover:scale-105 hover:bg-accent-hover md:translate-y-1 md:opacity-0 md:group-hover:translate-y-0 md:group-hover:opacity-100 md:focus:translate-y-0 md:focus:opacity-100"
+            className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-accent text-on-accent transition-colors duration-150 hover:bg-accent-hover md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
           >
             <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
           </button>
         ) : null}
 
         {item.mediaCategory === 'podcast_video' || chapters.some((c) => c.hasVideo) ? (
-          <span className="absolute left-2 top-2 flex items-center gap-1 rounded-md bg-badge px-1.5 py-0.5 text-[10px] font-medium text-on-badge">
-            <Film className="h-3 w-3 text-accent" aria-hidden="true" />
+          <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-badge px-2 py-0.5 font-mono text-[10px] font-medium text-on-badge">
+            <Film className="h-3 w-3" aria-hidden="true" />
             Video
           </span>
         ) : null}
@@ -57,23 +56,22 @@ export function BookCard({ item, chapters, progress, onOpen, onPlay }: BookCardP
       <button
         type="button"
         onClick={() => onOpen(item.id)}
-        className="mt-2 flex flex-1 flex-col text-left"
+        className="mt-2.5 flex flex-1 flex-col text-left"
       >
-        <h3 className="line-clamp-1 text-sm font-semibold text-text-primary">{item.title}</h3>
+        <h3 className="line-clamp-1 text-sm font-medium text-text-primary">{item.title}</h3>
         <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-text-secondary">
           <span className="truncate">{item.author}</span>
-          {item.year ? <span className="shrink-0">· {item.year}</span> : null}
+          {item.year ? <span className="shrink-0 font-mono tabular-nums">· {item.year}</span> : null}
         </p>
         {item.narrator ? (
-          <p className="truncate text-[11px] text-text-secondary">Read by {item.narrator}</p>
+          <p className="truncate text-[11px] text-text-muted">Read by {item.narrator}</p>
         ) : null}
-        <div className="mt-0.5 flex items-center justify-between text-[11px] tabular-nums text-text-secondary">
+        <div className="mt-1 flex items-center justify-between font-mono text-[11px] tabular-nums text-text-muted">
           <span>
-            {item.chapterCount} {item.mediaCategory === 'music' ? 'tr' : 'ch'} ·{' '}
-            {formatDurationHuman(item.totalDurationSec)}
+            {item.chapterCount} ch · {formatDurationHuman(item.totalDurationSec)}
           </span>
-          {!isMusic && item.completionState === 'completed' ? (
-            <span className="inline-flex items-center gap-0.5 font-medium text-accent">
+          {item.completionState === 'completed' ? (
+            <span className="inline-flex items-center gap-0.5 font-sans font-medium text-success-text">
               <Check className="h-3 w-3" aria-hidden="true" />
               Done
             </span>
@@ -81,7 +79,7 @@ export function BookCard({ item, chapters, progress, onOpen, onPlay }: BookCardP
         </div>
       </button>
 
-      {!isMusic && fraction > 0 && item.completionState !== 'completed' ? (
+      {fraction > 0 && item.completionState !== 'completed' ? (
         <div className="mt-2 h-0.5 w-full overflow-hidden rounded-full bg-tint-strong">
           <div className="h-full bg-accent" style={{ width: `${Math.round(fraction * 100)}%` }} />
         </div>

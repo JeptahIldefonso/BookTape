@@ -508,7 +508,6 @@ export async function scanInputFiles(
       detectedTrackNumber: meta?.common.trackNumber ?? null,
       detectedTitle,
       detectedAuthor,
-      detectedAlbum: meta?.common.album ?? null,
       detectedYear,
       detectedDurationSec: totalDur > 0 ? Math.max(1, Math.round(totalDur)) : null,
       hasVideo: classification.hasVideo,
@@ -765,7 +764,7 @@ export async function scanInputFiles(
     } else if (
       zipGroupsCount === 0 &&
       looseReadyCount > 1 &&
-      (suggestedCategory === 'music' || distinctLooseAuthors.size > 1)
+      distinctLooseAuthors.size > 1
     ) {
       recommendedMode = 'split';
     }

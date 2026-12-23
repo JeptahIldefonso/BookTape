@@ -2,7 +2,7 @@
 
 > **Visual Style:** **Animated Mesh Gradient / Dynamic Ambient Blur (Aurora UI)** tuned to a **minimal, calm, retro analog aesthetic** for **BookTape** (`>= 768px` PC Desktop & `< 768px` Mobile Web / Android APK).
 >
-> **Core Rule:** Look warm, editorial, and softly alive *without* flashy neon effects, `filter: blur()` GPU thrashing, JavaScript animation loops, or extra RAM overhead during 24/7 audiobook and music sessions.
+> **Core Rule:** Look warm, editorial, and softly alive *without* flashy neon effects, `filter: blur()` GPU thrashing, JavaScript animation loops, or extra RAM overhead during 24/7 audiobook and video knowledge sessions.
 
 ---
 
@@ -53,8 +53,8 @@ Standard SaaS "Aurora UI" often looks overly glossy, bright neon, and distractin
 | Surface | Treatment | Goal |
 | :--- | :--- | :--- |
 | **Center Main Panel** ([AppShell.tsx](../src/components/layout/AppShell.tsx)) | Host 2 slow radial ambient layers inside `<div class="aurora-stage">` behind `<main>` (`overflow-hidden`, `pointer-events-none`). | Frames Library, Home, and Book Detail inside warm retro atmosphere while keeping left rail (`bg-dock`) and bottom bar (`bg-bar`) solid & legible. |
-| **Category Mood Shift** *(Optional CSS color transition)* | Smooth `transition: opacity 600ms ease` between category tints (*All:* Warm Latte/Rose, *Music:* Soft Vinyl Blush, *Podcasts:* Muted Sage, *Audiobooks:* Amber Cream). | Subtle contextual cue when tapping `All / Music / Podcasts / Audiobooks` without repaint spikes. |
-| **Album / Book Hero Card** | Static soft top radial wash (`from-tint-strong/70 to-transparent`). No competing animated layers inside cards or track rows. | Keeps chapter rows (`48+` items) scrolling smoothly at 60 FPS. |
+| **Category Mood Shift** *(Optional CSS color transition)* | Smooth `transition: opacity 600ms ease` between category tints (*All:* Warm Latte/Rose, *Audiobooks:* Amber Cream, *Video Knowledge:* Muted Sage). | Subtle contextual cue when tapping `All / Audiobooks / Video Knowledge` without repaint spikes. |
+| **Book Hero Card** | Static soft top radial wash (`from-tint-strong/70 to-transparent`). No competing animated layers inside cards or chapter rows. | Keeps chapter rows (`48+` items) scrolling smoothly at 60 FPS. |
 
 ### B. Mobile App / Android APK & Phone PWA (`< 768px`)
 
@@ -62,7 +62,7 @@ Standard SaaS "Aurora UI" often looks overly glossy, bright neon, and distractin
 | :--- | :--- | :--- |
 | **Main Scroll Viewport** | Top ambient wash using **1 static** + **1 ultra-slow** (`36s`) radial gradient clipped cleanly inside `inset-0 overflow-hidden`. | Preserves visual continuity from top status bar edge downward without heavy overdraw on `320px–430px` screens. |
 | **Mobile Bottom Nav & Mini-Player** | **Zero** `backdrop-filter: blur()`. Keep clean alpha gradient fade (`from-canvas via-canvas/95 to-transparent`) so fast touch scrolling never stutters. | Matches [08 — Mobile App UI/UX Reference](08-Mobile-App-UI-UX-Reference.md). |
-| **Expanded Now Playing Sheet** ([PlayerChrome.tsx](../src/components/player/PlayerChrome.tsx)) | Single subtle radial halo behind cover art (`aria-hidden`), tinted gently by category pastel palette (`--color-accent` or genre pastel at `8%` alpha). | Gives the fullscreen player warm cassette/record-sleeve ambiance while keeping scrubbers transient (`store.subscribe`). |
+| **Expanded Now Playing Sheet** ([PlayerChrome.tsx](../src/components/player/PlayerChrome.tsx)) | Single subtle radial halo behind cover art (`aria-hidden`), tinted gently by category pastel palette (`--color-accent` or category pastel at `8%` alpha). | Gives the fullscreen player warm cassette/record-sleeve ambiance while keeping scrubbers transient (`store.subscribe`). |
 
 ---
 

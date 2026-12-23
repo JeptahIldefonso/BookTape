@@ -1,6 +1,6 @@
- t# 05 — Vertical-Slice Execution Plan
+# 05 — Vertical-Slice Execution Plan
 
-> Execute **one slice at a time**. Every slice must compile, pass automated tests, and be committed before starting the next. Reference [03 — Data Contracts](../03-Data-Contracts.md) and [CLAUDE.md](../../CLAUDE.md).
+> Execute **one slice at a time**. Every slice must compile, pass automated tests, and be committed before starting the next. Reference [03 — Data Contracts](../03-Data-Contracts.md) and [AGENT.md](../../AGENT.md).
 
 ---
 
@@ -12,7 +12,7 @@
 - [x] **Exit Gate:** `npm run typecheck && npm run lint && npm test` pass cleanly; empty shell loads on mobile (`390x844`) and desktop (`1280x800`).
 
 ## Slice 1: IndexedDB Repositories & Dedicated Web Worker OPFS
-- [x] Implement IndexedDB schema (`items`, `chapters`, `playlists`, `progress`) via `idb` in `src/lib/storage/db.ts`.
+- [x] Implement IndexedDB schema (`items`, `chapters`, `progress`) via `idb` in `src/lib/storage/db.ts`.
 - [x] Implement Dedicated Web Worker (`src/workers/media-worker.ts`) using **`createSyncAccessHandle()`** for OPFS writes/reads (preserving file extensions, writing via `.part`, cleaning up on abort/error).
 - [x] Implement storage capability detector (`detectStorageCapabilities()`) catching Safari Private Browsing / embedded WebView limitations + calling `navigator.storage.persist()` + `navigator.storage.estimate()`.
 - [x] **Exit Gate:** Vitest suites verify IndexedDB CRUD/indexes, capability detection fallback, and `.part` atomic commit/cleanup logic.
@@ -23,11 +23,10 @@
 - [x] Build phone-adapted **Import Modal** (`<input type="file" multiple>` for iOS/Android Files + desktop drag-drop), **Import Preview** (editable Title/Author/Year/MediaCategory, chapter reorder, skipped-file disclosure), duplicate-merge check, Screen Wake Lock (`navigator.wakeLock`), and partial-failure chapter retry.
 - [x] **Exit Gate:** Vitest tests on real `.zip` and `.mp3`/`.mp4` fixtures prove zero dropped chapters, accurate natural ordering, explicit unsupported disclosures, and atomic IndexedDB commit.
 
-## Slice 3: Spotify-Familiar Library, Smart Filters & Custom Playlists
-- [x] Build responsive `AppShell` (Mobile 3-tab bottom bar + Desktop sidebar) matching [04 — UX & Design Spec](../04-UX-and-Design-Spec.md).
-- [x] Build `Home` (`Continue Listening`, Recently Imported, Unfinished, Completed), `Search` (instant title/author/year/chapter filtering), and `Library` (`Audiobooks` / `Podcasts & Video`, `Continue` / `Unfinished` / `Completed` / `Not Started`, `Author` & `Year` selectors, storage meter).
-- [x] Build `Playlists` (`/playlists`) and `Book/Show Detail` (`/book/:id`) with chapter list, completion toggle, and add-to-playlist actions.
-- [x] **Exit Gate:** Playwright desktop & mobile viewport tests confirm filtering (`author`, `year`, `completed`, `unfinished`), playlist creation, and zero horizontal overflow.
+## Slice 3: Audiobook-First Library & Smart Filters
+- [x] Build responsive `AppShell` (Mobile 4-tab bottom bar + Desktop hover-rail sidebar) matching [04 — UX & Design Spec](../04-UX-and-Design-Spec.md).
+- [x] Build `Home` (`Recents`, `Unfinished`, `Completed` + `Discover`), `Search` (instant title/author/year/chapter filtering), and `Book/Show Detail` (`/book/:id`) with chapter list and completion toggle.
+- [x] **Exit Gate:** Playwright desktop & mobile viewport tests confirm filtering and zero horizontal overflow (Zero Music scope).
 
 ## Slice 4: Unified Audio/Video Player, Lock-Screen Auto-Next & Device Sync
 - [x] Implement `MediaSourceResolver` (`source.kind === 'opfs'` reading typed Blob URLs via `file.slice(0, file.size, mimeType)` without `#t=` fragments; `source.kind === 'remote'` reserved for v2).

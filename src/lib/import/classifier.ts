@@ -1,7 +1,5 @@
 import type { MediaCategory, ScannedEntryStatus, ScannedImportEntry } from '../../types/media';
 
-export const MUSIC_MAX_DURATION_SEC = 15 * 60; // < 15 minutes defaults to Music unless explicit book/podcast cues
-
 export const MAX_ZIP_ENTRY_BYTES = 1.5 * 1024 * 1024 * 1024; // 1.5 GiB ceiling per ZIP entry
 
 const AUDIO_EXTENSIONS = new Map<string, string>([
@@ -234,10 +232,6 @@ export function inferSuggestedMediaCategory(params: {
 
   const anyVideo = params.tracks.some((t) => t.hasVideo);
   const anyM4b = params.tracks.some((t) => t.originalPath.toLowerCase().endsWith('.m4b'));
-  const totalDurationSec = params.tracks.reduce(
-    (sum, t) => sum + (t.detectedDurationSec ?? 0),
-    0,
-  );
   const hintText = `${params.inferredTitle} ${params.tracks.map((t) => t.originalPath).join(' ')}`;
 
   const hasPodcastCue = /\b(podcast|episode|ep\.?\s*\d+|interview)\b/i.test(hintText);
@@ -246,39 +240,12 @@ export function inferSuggestedMediaCategory(params: {
     /\b(audiobook|book\s*summary|animated\s*book|librivox|chapter|narrated|unabridged|book\s*[ivx\d]+|part\s*\d+)\b|_\d+kb\b/i.test(
       hintText,
     );
-  const hasMusicCue =
-    /\b(official\s*audio|official\s*video|lyric\s*video|single|album|soundtrack|ost)\b|(?:^|[/\\])(?:music|songs)(?:[/\\]|$)/i.test(
-      hintText,
-    );
 
   if (hasPodcastCue && !hasBookCue) {
     return anyVideo ? 'podcast_video' : 'podcast_audio';
   }
-  if (hasBookCue) {
-    return 'audiobook';
-  }
-  if (hasMusicCue) {
-    return 'music';
-  }
-
-  const tracksWithDur = params.tracks.filter((t) => (t.detectedDurationSec ?? 0) > 0);
-  if (tracksWithDur.length > 1) {
-    const maxTrackSec = Math.max(...tracksWithDur.map((t) => t.detectedDurationSec ?? 0));
-    const avgTrackSec = totalDurationSec / tracksWithDur.length;
-    if (maxTrackSec < MUSIC_MAX_DURATION_SEC && avgTrackSec < 8 * 60) {
-      return 'music';
-    }
-  }
-
-  if (anyVideo) {
-    if (totalDurationSec > 0 && totalDurationSec < MUSIC_MAX_DURATION_SEC) {
-      return 'music';
-    }
+  if (anyVideo && !hasBookCue) {
     return 'podcast_video';
-  }
-
-  if (totalDurationSec > 0 && totalDurationSec < MUSIC_MAX_DURATION_SEC) {
-    return 'music';
   }
   return 'audiobook';
 }

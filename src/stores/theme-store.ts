@@ -3,10 +3,11 @@ import { create } from 'zustand';
 export type ThemeMode = 'dark' | 'light';
 
 export const THEME_STORAGE_KEY = 'books-on-port-theme';
+export const THEME_CANONICAL_KEY = 'theme';
 
 const THEME_META_COLOR: Record<ThemeMode, string> = {
-  dark: '#121212',
-  light: '#F4F3EF',
+  dark: '#0E0E0D',
+  light: '#F4F2EC',
 };
 
 function isThemeMode(value: string | null): value is ThemeMode {
@@ -16,7 +17,9 @@ function isThemeMode(value: string | null): value is ThemeMode {
 export function readStoredTheme(): ThemeMode {
   if (typeof window === 'undefined') return 'dark';
   try {
-    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(THEME_CANONICAL_KEY) ??
+      window.localStorage.getItem(THEME_STORAGE_KEY);
     return isThemeMode(raw) ? raw : 'dark';
   } catch {
     return 'dark';
@@ -47,6 +50,7 @@ export function applyThemeToDom(theme: ThemeMode): void {
 function persistTheme(theme: ThemeMode): void {
   if (typeof window === 'undefined') return;
   try {
+    window.localStorage.setItem(THEME_CANONICAL_KEY, theme);
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   } catch {
     // Ignore storage quota/private-mode errors

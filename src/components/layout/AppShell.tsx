@@ -1,7 +1,6 @@
 import {
   Globe,
   LayoutGrid,
-  ListMusic,
   PanelRight,
   Plus,
   PlusCircle,
@@ -11,16 +10,15 @@ import {
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { CategoryFilter } from '../../lib/library/filters';
-import { peekNextShuffleIndex } from '../../lib/player/shuffle';
 import { usePlayerStore } from '../../stores/player-store';
-import type { LibraryItem, Playlist } from '../../types/media';
+import type { LibraryItem } from '../../types/media';
 import { BookCover } from '../library/BookCover';
+import { ThemeToggle } from '../theme/ThemeToggle';
 
-export type NavTab = 'home' | 'discover' | 'search' | 'playlists' | 'settings';
+export type NavTab = 'home' | 'discover' | 'search' | 'settings';
 
 const GLOBAL_CATEGORY_CHIPS: ReadonlyArray<{ id: CategoryFilter; label: string }> = [
   { id: 'all', label: 'All' },
-  { id: 'music', label: 'Music' },
   { id: 'audiobook', label: 'Audiobooks' },
   { id: 'video_knowledge', label: 'Video Knowledge' },
 ];
@@ -35,7 +33,6 @@ interface AppShellProps {
   onOpenImport: () => void;
   onOpenBook?: (itemId: string) => void;
   items?: LibraryItem[];
-  playlists?: Playlist[];
   hasActivePlayer?: boolean;
   children: ReactNode;
 }
@@ -43,7 +40,6 @@ interface AppShellProps {
 const DESKTOP_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string; icon: typeof LayoutGrid }> = [
   { id: 'home', label: 'Home', icon: LayoutGrid },
   { id: 'discover', label: 'Discover', icon: Globe },
-  { id: 'playlists', label: 'Playlists', icon: ListMusic },
   { id: 'settings', label: 'Settings', icon: SlidersHorizontal },
 ];
 
@@ -65,36 +61,47 @@ export function AppShell({
   const activeItem = usePlayerStore((s) => s.activeItem);
   const queue = usePlayerStore((s) => s.queue);
   const activeChapterIndex = usePlayerStore((s) => s.activeChapterIndex);
-  const shuffle = usePlayerStore((s) => s.shuffle);
-  const shuffleSession = usePlayerStore((s) => s.shuffleSession);
   const playerActions = usePlayerStore((s) => s.actions);
 
   const currentChapter = queue[activeChapterIndex];
-  const nextChapterIndex =
-    shuffle && queue.length > 1
-      ? peekNextShuffleIndex(shuffleSession)
-      : activeChapterIndex + 1;
+  const nextChapterIndex = activeChapterIndex + 1 < queue.length ? activeChapterIndex + 1 : null;
   const nextChapter = nextChapterIndex !== null ? queue[nextChapterIndex] : undefined;
   const nextItem = nextChapter
     ? (items.find((i) => i.id === nextChapter.itemId) ?? activeItem)
     : activeItem;
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-text-primary">
+    <div className="relative flex h-dvh w-full flex-col overflow-x-clip overflow-y-hidden bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-text-primary">
+      {/* Signature single 1px Compass Arc (decorative, zero pointer events) */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1440 900"
+        preserveAspectRatio="none"
+        className="pointer-events-none fixed inset-0 z-0 h-full w-full"
+        fill="none"
+      >
+        <path
+          d="M -120 760 A 980 980 0 0 1 1180 -140"
+          stroke="var(--border-hairline)"
+          strokeWidth="1"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+
       {/* Desktop Top Global Header (PC >= 768px only) */}
       <header
         aria-label="Desktop top header"
-        className="hidden h-14 shrink-0 items-center justify-between gap-4 px-3 pt-1.5 md:flex"
+        className="relative z-10 hidden h-16 shrink-0 items-center justify-between gap-4 border-b border-line bg-canvas px-4 md:flex"
       >
         <button
           type="button"
           onClick={() => onSelectTab('home')}
-          className="flex shrink-0 items-center gap-2.5 rounded-lg px-2 py-1 text-left transition-colors hover:bg-tint"
+          className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-full px-2 py-1 text-left transition-colors duration-150 hover:bg-tint"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-line/70 bg-black text-white">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full border border-line-interactive bg-contrast text-on-contrast">
             <svg
               viewBox="0 0 192 192"
-              className="h-6 w-6"
+              className="h-5 w-5"
               fill="none"
               aria-hidden="true"
             >
@@ -106,20 +113,22 @@ export function AppShell({
               <rect x="138" y="69" width="9" height="21" rx="4.5" fill="currentColor" />
             </svg>
           </div>
-          <span className="text-sm font-semibold tracking-tight text-text-primary">BookTape</span>
+          <span className="font-display text-2xl italic leading-none tracking-[-0.02em] text-text-primary">
+            BookTape
+          </span>
         </button>
 
-        {/* Centered Global Home + Search Pill + Import Shortcut */}
+        {/* Centered Global Home + Search Input + Import Shortcut */}
         <div className="flex max-w-xl flex-1 items-center gap-2">
           <button
             type="button"
             onClick={() => onSelectTab('home')}
             aria-label="Home"
             title="Home"
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line transition-colors ${
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 ${
               activeTab === 'home'
-                ? 'bg-contrast text-on-contrast'
-                : 'bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+                ? 'border-contrast bg-contrast text-on-contrast'
+                : 'border-line-interactive bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'
             }`}
           >
             <LayoutGrid className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -127,7 +136,7 @@ export function AppShell({
 
           <div className="relative flex flex-1 items-center">
             <Search
-              className="pointer-events-none absolute left-3.5 h-4 w-4 text-text-secondary"
+              className="pointer-events-none absolute left-3.5 h-4 w-4 text-text-muted"
               strokeWidth={1.75}
               aria-hidden="true"
             />
@@ -143,14 +152,14 @@ export function AppShell({
               }}
               placeholder="What do you want to listen to?"
               aria-label="Global desktop search"
-              className="h-9 w-full rounded-full border border-line bg-surface pl-10 pr-10 text-xs text-text-primary placeholder:text-text-secondary focus:border-accent focus:outline-none"
+              className="h-11 w-full rounded-[6px] border border-line-interactive bg-surface pl-10 pr-11 text-sm text-text-primary placeholder:text-text-muted transition-colors duration-150 focus:border-text-primary focus:outline-none"
             />
             <button
               type="button"
               onClick={onOpenImport}
               title="Import Files"
               aria-label="Import from top bar"
-              className="absolute right-1.5 flex h-7 w-7 items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-tint hover:text-text-primary"
+              className="absolute right-1.5 flex h-8 w-8 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-tint hover:text-text-primary"
             >
               <PlusCircle className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
@@ -162,7 +171,7 @@ export function AppShell({
           <button
             type="button"
             onClick={onOpenImport}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover"
+            className="inline-flex h-11 items-center gap-1.5 rounded-full bg-accent px-4 text-sm font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
             <span>Import Files</span>
@@ -174,25 +183,27 @@ export function AppShell({
               onClick={() => setRightDrawerOpen((v) => !v)}
               aria-label={rightDrawerOpen ? 'Hide Now Playing panel' : 'Show Now Playing panel'}
               title={rightDrawerOpen ? 'Hide Now Playing panel' : 'Show Now Playing panel'}
-              className={`hidden h-9 w-9 items-center justify-center rounded-full border border-line transition-colors xl:flex ${
+              className={`hidden h-11 w-11 items-center justify-center rounded-full border transition-colors duration-150 xl:flex ${
                 rightDrawerOpen
-                  ? 'bg-surface-hover text-accent'
-                  : 'bg-surface text-text-secondary hover:text-text-primary'
+                  ? 'border-text-primary bg-surface-hover text-text-primary'
+                  : 'border-line-interactive bg-surface text-text-secondary hover:text-text-primary'
               }`}
             >
               <PanelRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
           ) : null}
 
+          <ThemeToggle circular />
+
           <button
             type="button"
             onClick={() => onSelectTab('settings')}
             aria-label="Open Settings"
             title="Settings"
-            className={`flex h-9 w-9 items-center justify-center rounded-full border border-line transition-colors ${
+            className={`flex h-11 w-11 items-center justify-center rounded-full border transition-colors duration-150 ${
               activeTab === 'settings'
-                ? 'bg-contrast text-on-contrast'
-                : 'bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+                ? 'border-contrast bg-contrast text-on-contrast'
+                : 'border-line-interactive bg-surface text-text-secondary hover:bg-surface-hover hover:text-text-primary'
             }`}
           >
             <SlidersHorizontal className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -202,14 +213,14 @@ export function AppShell({
 
       {/* Main Workspace: 3-Panel Row on Desktop, Full Canvas on Mobile */}
       <div
-        className={`flex min-h-0 flex-1 gap-2 md:p-2 ${
-          hasActivePlayer ? 'md:pb-22' : 'md:pb-2'
+        className={`relative z-10 flex min-h-0 flex-1 gap-3 md:p-3 ${
+          hasActivePlayer ? 'md:pb-24' : 'md:pb-3'
         }`}
       >
-        {/* PC Desktop Only Left Rail: Hover-to-Expand Navigation & Quick Access (No search box, no user switcher) */}
+        {/* PC Desktop Only Left Rail: Hover-to-Expand Navigation */}
         <aside
           aria-label="Primary sidebar"
-          className="group/sidebar hidden w-[64px] shrink-0 flex-col rounded-2xl border border-line bg-dock p-2 shadow-xl transition-[width] duration-200 ease-out hover:w-60 focus-within:w-60 md:flex"
+          className="group/sidebar editorial-card hidden w-[64px] shrink-0 flex-col p-2 transition-[width] duration-200 ease-out hover:w-60 focus-within:w-60 md:flex"
         >
           <div className="no-scrollbar flex h-full flex-col gap-2.5 overflow-x-hidden overflow-y-auto">
             <nav className="flex flex-col gap-1" aria-label="Main navigation">
@@ -224,9 +235,9 @@ export function AppShell({
                     title={label}
                     aria-label={label}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`flex h-11 min-w-0 items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors ${
+                    className={`flex h-11 min-w-0 items-center gap-3 rounded-full px-3.5 text-sm font-medium transition-colors duration-150 ${
                       isActive
-                        ? 'bg-surface-hover text-text-primary'
+                        ? 'bg-contrast text-on-contrast'
                         : 'text-text-secondary hover:bg-tint hover:text-text-primary'
                     }`}
                   >
@@ -242,13 +253,13 @@ export function AppShell({
         </aside>
 
         {/* Center Main Workspace (Independently Scrollable Panel) */}
-        <div className="bg-atmosphere flex min-w-0 flex-1 flex-col overflow-hidden md:rounded-xl md:border md:border-line md:bg-surface/35">
-          {/* Global Top Filter Bar: All | Music | Podcasts | Audiobooks ONLY */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-transparent md:rounded-[12px]">
+          {/* Global Top Filter Bar: All | Audiobooks | Video Knowledge */}
           <header
             aria-label="Global media filter bar"
-            className="no-scrollbar sticky top-0 z-20 flex shrink-0 items-center gap-2 overflow-x-auto bg-canvas/95 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:bg-transparent md:px-6 md:pt-3 md:pb-2"
+            className="no-scrollbar sticky top-0 z-20 flex shrink-0 items-center gap-2 overflow-x-auto border-b border-line bg-canvas px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:bg-transparent md:px-4 md:pt-1 md:pb-3"
           >
-            <div role="tablist" aria-label="Global media filter" className="flex items-center gap-1.5">
+            <div role="tablist" aria-label="Global media filter" className="flex items-center gap-2">
               {GLOBAL_CATEGORY_CHIPS.map((chip) => {
                 const active = activeCategory === chip.id;
                 return (
@@ -258,10 +269,10 @@ export function AppShell({
                     role="tab"
                     aria-selected={active}
                     onClick={() => onSelectCategory?.(chip.id)}
-                    className={`h-8 shrink-0 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-colors sm:px-3.5 ${
+                    className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors duration-150 md:min-h-9 md:text-xs ${
                       active
-                        ? 'bg-accent text-on-accent'
-                        : 'bg-tint text-text-primary hover:bg-tint-strong'
+                        ? 'bg-contrast text-on-contrast'
+                        : 'border border-line-interactive bg-surface text-text-primary hover:bg-surface-hover'
                     }`}
                   >
                     {chip.label}
@@ -272,10 +283,10 @@ export function AppShell({
           </header>
 
           <main
-            className={`min-w-0 flex-1 overflow-y-auto px-3 pt-2 sm:px-4 md:px-6 md:pb-6 ${
+            className={`min-w-0 flex-1 overflow-y-auto px-3 pt-4 sm:px-4 md:px-4 md:pb-6 ${
               hasActivePlayer
-                ? 'pb-[calc(9.5rem+env(safe-area-inset-bottom))]'
-                : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]'
+                ? 'pb-[calc(9.75rem+env(safe-area-inset-bottom))]'
+                : 'pb-[calc(5.75rem+env(safe-area-inset-bottom))]'
             }`}
           >
             {children}
@@ -286,13 +297,13 @@ export function AppShell({
         {activeItem && rightDrawerOpen ? (
           <aside
             aria-label="Now Playing queue panel"
-            className="hidden w-72 shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-dock p-3.5 xl:flex"
+            className="editorial-card hidden w-72 shrink-0 flex-col gap-3 overflow-y-auto p-4 xl:flex"
           >
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => onOpenBook?.(activeItem.id)}
-                className="min-w-0 truncate text-xs font-semibold text-text-primary hover:underline"
+                className="min-w-0 truncate text-xs font-medium text-text-primary hover:underline"
               >
                 {activeItem.title}
               </button>
@@ -300,7 +311,7 @@ export function AppShell({
                 type="button"
                 onClick={() => setRightDrawerOpen(false)}
                 aria-label="Close Now Playing panel"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-secondary hover:bg-tint hover:text-text-primary"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-secondary transition-colors duration-150 hover:bg-tint hover:text-text-primary"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -311,40 +322,36 @@ export function AppShell({
               coverMimeType={activeItem.coverMimeType}
               mediaCategory={activeItem.mediaCategory}
               title={activeItem.title}
-              className="aspect-square w-full rounded-xl shadow-md"
+              className="aspect-square w-full rounded-[12px]"
             />
 
             <div className="space-y-0.5">
-              <p className="truncate text-sm font-bold text-text-primary">
+              <p className="truncate font-display text-xl leading-tight text-text-primary">
                 {currentChapter?.title ?? activeItem.title}
               </p>
               <p className="truncate text-xs text-text-secondary">{activeItem.author}</p>
             </div>
 
             {nextChapter && nextItem && nextChapterIndex !== null ? (
-              <div className="mt-1 rounded-xl border border-line bg-surface p-3">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                    {shuffle ? 'Shuffled next' : 'Next in queue'}
-                  </span>
-                </div>
+              <div className="mt-1 border-t border-line pt-3">
+                <p className="mb-2 text-xs font-medium text-text-muted">Next chapter</p>
                 <button
                   type="button"
                   onClick={() => void playerActions?.selectChapterIndex(nextChapterIndex)}
-                  className="flex w-full items-center gap-2.5 rounded-lg p-1 text-left transition-colors hover:bg-tint"
+                  className="flex w-full items-center gap-2.5 rounded-[8px] p-1.5 text-left transition-colors duration-150 hover:bg-tint"
                 >
                   <BookCover
                     coverSource={nextItem.coverSource}
                     coverMimeType={nextItem.coverMimeType}
                     mediaCategory={nextItem.mediaCategory}
                     title={nextItem.title}
-                    className="h-10 w-10 shrink-0 rounded-md"
+                    className="h-10 w-10 shrink-0 rounded-[6px]"
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-medium text-text-primary">
                       {nextChapter.title}
                     </p>
-                    <p className="truncate text-[11px] text-text-secondary">{nextItem.title}</p>
+                    <p className="truncate text-[11px] text-text-muted">{nextItem.title}</p>
                   </div>
                 </button>
               </div>
@@ -353,10 +360,10 @@ export function AppShell({
         ) : null}
       </div>
 
-      {/* Transparent Mobile Bottom Navigation ONLY (< 768px, Zero Sidepanel on Phone) */}
+      {/* Flat Mobile Bottom Navigation ONLY (< 768px, Zero Sidepanel on Phone) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around bg-gradient-to-t from-canvas via-canvas/95 to-transparent px-1 pt-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-line bg-canvas px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
       >
         <button
           type="button"

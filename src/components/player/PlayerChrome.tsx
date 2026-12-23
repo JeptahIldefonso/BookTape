@@ -1,7 +1,7 @@
 import {
   ChevronDown,
   Gauge,
-  ListMusic,
+  List,
   Maximize2,
   Moon,
   Pause,
@@ -10,7 +10,6 @@ import {
   Repeat,
   RotateCcw,
   RotateCw,
-  Shuffle,
   SkipBack,
   SkipForward,
   Timer,
@@ -173,7 +172,6 @@ export function PlayerChrome() {
   const volume = usePlayerStore((s) => s.volume);
   const muted = usePlayerStore((s) => s.muted);
   const autoNext = usePlayerStore((s) => s.autoNext);
-  const shuffle = usePlayerStore((s) => s.shuffle);
   const sleepMode = usePlayerStore((s) => s.sleepMode);
   const expanded = usePlayerStore((s) => s.expanded);
   const actions = usePlayerStore((s) => s.actions);
@@ -224,7 +222,7 @@ export function PlayerChrome() {
               }
             }}
             style={miniDragY > 0 ? { transform: `translateY(${miniDragY}px)` } : undefined}
-            className="fixed inset-x-2 bottom-[calc(4.15rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-xl border border-line bg-surface/95 shadow-lg transition-transform sm:inset-x-3 md:hidden"
+            className="editorial-overlay fixed inset-x-2 bottom-[calc(4.15rem+env(safe-area-inset-bottom))] z-30 overflow-hidden transition-transform sm:inset-x-3 md:hidden"
           >
         <div className="flex items-center gap-1.5 px-2.5 py-1.5">
           <button
@@ -314,20 +312,6 @@ export function PlayerChrome() {
               className="h-8 rounded-full px-2.5 text-xs font-semibold tabular-nums text-text-secondary hover:bg-tint hover:text-text-primary"
             >
               {playbackRate}x
-            </button>
-            <button
-              type="button"
-              onClick={() => actions?.toggleShuffle()}
-              aria-label="Toggle shuffle"
-              aria-pressed={shuffle}
-              title={shuffle ? 'Shuffle: On' : 'Shuffle: Off'}
-              className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-                shuffle
-                  ? 'bg-tint text-accent'
-                  : 'text-text-secondary hover:text-text-primary'
-              }`}
-            >
-              <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -488,10 +472,9 @@ export function PlayerChrome() {
               <ChevronDown className="h-6 w-6" aria-hidden="true" />
             </button>
             <div className="min-w-0 flex-1 text-center">
-              <p className="text-[10px] font-medium uppercase tracking-widest text-text-secondary">
-                Playing from BookTape
+              <p className="truncate font-display text-lg italic leading-tight text-text-primary">
+                {activeItem.title}
               </p>
-              <p className="truncate text-xs font-semibold text-text-primary">{activeItem.title}</p>
             </div>
             <button
               type="button"
@@ -504,7 +487,7 @@ export function PlayerChrome() {
             </button>
           </div>
 
-          {/* Main Centered Artwork + Track Info + Single-Row Controls */}
+          {/* Main Centered Artwork + Chapter Info + Single-Row Controls */}
           <div className="mx-auto mt-4 flex w-full max-w-md flex-1 flex-col justify-between gap-5 pb-2">
             <div className="flex flex-1 items-center justify-center">
               {chapter.hasVideo ? (
@@ -515,13 +498,13 @@ export function PlayerChrome() {
                   coverMimeType={activeItem.coverMimeType}
                   mediaCategory={activeItem.mediaCategory}
                   title={activeItem.title}
-                  className="aspect-square w-64 max-w-[74vw] rounded-2xl shadow-2xl sm:w-72"
+                  className="aspect-square w-64 max-w-[74vw] rounded-[12px] sm:w-72"
                 />
               )}
             </div>
 
             <div className="space-y-4">
-              {/* Track Title & Author */}
+              {/* Chapter Title & Author */}
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-lg font-bold text-text-primary sm:text-xl">
@@ -536,46 +519,21 @@ export function PlayerChrome() {
                     </p>
                   ) : null}
                 </div>
-
-                {activeItem.mediaCategory !== 'music' ? (
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => actions?.seekBy(-15)}
-                      aria-label="Rewind 15 seconds"
-                      className="inline-flex h-9 items-center gap-1 rounded-full bg-tint px-2.5 text-[11px] font-semibold text-text-primary hover:bg-tint-strong"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>15s</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => actions?.seekBy(30)}
-                      aria-label="Forward 30 seconds"
-                      className="inline-flex h-9 items-center gap-1 rounded-full bg-tint px-2.5 text-[11px] font-semibold text-text-primary hover:bg-tint-strong"
-                    >
-                      <span>30s</span>
-                      <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                ) : null}
               </div>
 
               {/* Scrubber */}
               <TransientScrubber />
 
-              {/* Single-Row Transport Controls: Shuffle, Prev, Play/Pause, Next, Sleep Timer */}
+              {/* Single-Row Transport Controls: -15s, Prev, Play/Pause, Next, +30s */}
               <div className="relative flex items-center justify-between px-1">
                 <button
                   type="button"
-                  onClick={() => actions?.toggleShuffle()}
-                  aria-label="Toggle shuffle"
-                  aria-pressed={shuffle}
-                  className={`flex min-h-11 min-w-11 flex-col items-center justify-center rounded-full transition-colors ${
-                    shuffle ? 'text-accent' : 'text-text-secondary hover:text-text-primary'
-                  }`}
+                  onClick={() => actions?.seekBy(-15)}
+                  aria-label="Rewind 15 seconds"
+                  className="flex min-h-11 min-w-11 items-center justify-center gap-0.5 rounded-full px-2 text-xs font-semibold text-text-secondary hover:bg-tint hover:text-text-primary"
                 >
-                  <Shuffle className="h-5 w-5" aria-hidden="true" />
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  <span>15</span>
                 </button>
 
                 <button
@@ -591,7 +549,7 @@ export function PlayerChrome() {
                   type="button"
                   onClick={() => void actions?.togglePlayPause()}
                   aria-label={isPlaying ? 'Pause' : 'Play'}
-                  className="flex h-16 w-16 items-center justify-center rounded-full bg-contrast text-on-contrast shadow-xl transition hover:scale-105"
+                  className="flex h-16 w-16 items-center justify-center rounded-full bg-contrast text-on-contrast transition-colors duration-150 hover:bg-accent-hover"
                 >
                   {isPlaying ? (
                     <Pause className="h-7 w-7 fill-current" aria-hidden="true" />
@@ -611,23 +569,56 @@ export function PlayerChrome() {
 
                 <button
                   type="button"
-                  onClick={() => setActivePopover((p) => (p === 'sleep' ? null : 'sleep'))}
-                  aria-label="Sleep timer"
-                  aria-expanded={activePopover === 'sleep'}
-                  className={`flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors ${
-                    sleepMode !== 'off'
-                      ? 'text-accent'
-                      : 'text-text-secondary hover:text-text-primary'
-                  }`}
+                  onClick={() => actions?.seekBy(30)}
+                  aria-label="Forward 30 seconds"
+                  className="flex min-h-11 min-w-11 items-center justify-center gap-0.5 rounded-full px-2 text-xs font-semibold text-text-secondary hover:bg-tint hover:text-text-primary"
                 >
-                  <Timer className="h-5 w-5" aria-hidden="true" />
+                  <span>30</span>
+                  <RotateCw className="h-4 w-4" aria-hidden="true" />
                 </button>
+              </div>
+
+              {/* Compact Bottom Utility Icon Strip */}
+              <div className="relative flex items-center justify-between border-t border-line/50 pt-2 text-text-secondary">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setActivePopover((p) => (p === 'speed' ? null : 'speed'))}
+                    aria-label="Playback speed"
+                    aria-expanded={activePopover === 'speed'}
+                    className={`inline-flex min-h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors ${
+                      playbackRate !== 1
+                        ? 'text-accent'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    <Gauge className="h-4 w-4" aria-hidden="true" />
+                    <span>{playbackRate}x</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActivePopover((p) => (p === 'sleep' ? null : 'sleep'))}
+                    aria-label="Sleep timer"
+                    aria-expanded={activePopover === 'sleep'}
+                    className={`inline-flex min-h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors ${
+                      sleepMode !== 'off'
+                        ? 'text-accent'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    <Timer className="h-4 w-4" aria-hidden="true" />
+                    {sleepMode !== 'off' ? (
+                      <span>{sleepMode === 'end_of_chapter' ? 'Ch' : sleepMode}</span>
+                    ) : null}
+                  </button>
+                </div>
 
                 {activePopover === 'sleep' ? (
                   <div
                     role="menu"
                     aria-label="Sleep timer options"
-                    className="absolute right-0 bottom-14 z-50 w-40 rounded-xl border border-line bg-surface p-1.5 shadow-2xl"
+                    className="editorial-overlay absolute left-12 bottom-12 z-50 w-40 p-1.5"
                   >
                     {SLEEP_OPTIONS.map((opt) => (
                       <button
@@ -651,30 +642,12 @@ export function PlayerChrome() {
                     ))}
                   </div>
                 ) : null}
-              </div>
-
-              {/* Compact Bottom Utility Icon Strip */}
-              <div className="relative flex items-center justify-between border-t border-line/50 pt-2 text-text-secondary">
-                <button
-                  type="button"
-                  onClick={() => setActivePopover((p) => (p === 'speed' ? null : 'speed'))}
-                  aria-label="Playback speed"
-                  aria-expanded={activePopover === 'speed'}
-                  className={`inline-flex min-h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors ${
-                    playbackRate !== 1
-                      ? 'text-accent'
-                      : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  <Gauge className="h-4 w-4" aria-hidden="true" />
-                  <span>{playbackRate}x</span>
-                </button>
 
                 {activePopover === 'speed' ? (
                   <div
                     role="menu"
                     aria-label="Playback speed options"
-                    className="absolute left-0 bottom-12 z-50 w-32 rounded-xl border border-line bg-surface p-1.5 shadow-2xl"
+                    className="editorial-overlay absolute left-0 bottom-12 z-50 w-32 p-1.5"
                   >
                     {SPEED_OPTIONS.map((rate) => (
                       <button
@@ -733,7 +706,7 @@ export function PlayerChrome() {
                       showChapters ? 'text-accent' : 'text-text-secondary hover:text-text-primary'
                     }`}
                   >
-                    <ListMusic className="h-4 w-4" aria-hidden="true" />
+                    <List className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               </div>

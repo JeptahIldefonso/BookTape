@@ -339,11 +339,11 @@ function LookupModalBody({
             </span>
 
             {result?.match ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-500">
-                🎧 Official audio · {Math.round(result.match.confidence * 100)}%
+              <span className="inline-flex items-center gap-1 rounded-full bg-success-bg px-2.5 py-1 font-mono text-[11px] font-medium text-success-text">
+                Official audio · {Math.round(result.match.confidence * 100)}%
               </span>
             ) : result ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-line bg-canvas px-2.5 py-1 text-[11px] font-semibold text-amber-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-warn-bg px-2.5 py-1 text-[11px] font-medium text-warn-text">
                 <Globe className="h-3 w-3" aria-hidden="true" />
                 <span>Online Only</span>
               </span>
@@ -387,16 +387,16 @@ function LookupModalBody({
           ) : result?.match ? (
             <div className="space-y-4">
               {/* Matched Show Header */}
-              <div className="flex gap-3.5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">
+              <div className="flex gap-3.5 rounded-[12px] border border-line bg-success-bg p-3.5">
                 {result.match.coverUrl ? (
                   <img
                     src={result.match.coverUrl}
                     alt={result.match.showTitle}
-                    className="h-20 w-20 shrink-0 rounded-lg object-cover shadow"
+                    className="editorial-media-frame h-20 w-20 shrink-0 rounded-[8px] object-cover"
                   />
                 ) : null}
                 <div className="min-w-0 flex-1 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-500">
+                  <p className="text-[11px] font-medium text-success-text">
                     Official audio found: {result.match.showTitle}
                   </p>
                   <h3 className="line-clamp-2 text-sm font-bold text-text-primary sm:text-base">
@@ -429,7 +429,7 @@ function LookupModalBody({
                       onClose();
                       onOpenSavedBook(activeSaved.id);
                     }}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-full border border-emerald-500/50 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-500 transition hover:bg-emerald-500/25"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-success-bg px-4 text-xs font-medium text-success-text transition-colors duration-150 hover:opacity-90"
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     <span>Offline Ready · Open in Library</span>
@@ -562,15 +562,6 @@ function LookupModalBody({
                     className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-text-primary hover:bg-tint-strong md:min-h-8"
                   >
                     <span>YouTube / Premium</span>
-                    <ExternalLink className="h-3 w-3 text-accent" aria-hidden="true" />
-                  </a>
-                  <a
-                    href={result.deepLinks.youtubeMusic}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-text-primary hover:bg-tint-strong md:min-h-8"
-                  >
-                    <span>YouTube Music</span>
                     <ExternalLink className="h-3 w-3 text-accent" aria-hidden="true" />
                   </a>
                   {result.deepLinks.applePodcasts ? (

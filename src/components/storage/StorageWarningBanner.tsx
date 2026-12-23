@@ -13,7 +13,7 @@ export function StorageWarningBanner({ capabilities }: StorageWarningBannerProps
     return (
       <div
         role="alert"
-        className="mb-5 flex items-start gap-3 rounded-xl border border-warn-border bg-warn-bg p-4 text-sm text-warn-text"
+        className="mb-5 flex items-start gap-3 rounded-[12px] border border-warn-border bg-warn-bg p-4 text-sm text-warn-text"
       >
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warn-icon" aria-hidden="true" />
         <div className="space-y-1">
@@ -32,7 +32,7 @@ export function StorageWarningBanner({ capabilities }: StorageWarningBannerProps
     return (
       <div
         role="note"
-        className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-line bg-surface p-4 text-sm text-text-primary"
+        className="editorial-card mb-5 flex items-start justify-between gap-3 p-4 text-sm text-text-primary"
       >
         <div className="flex items-start gap-3">
           <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
